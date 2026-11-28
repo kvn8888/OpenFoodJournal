@@ -1,0 +1,33 @@
+# iOS builds and data isolation
+
+On 2026-07-31, running a SwiftUI preview on the connected iPhone replaced the TestFlight app with a developer build. Ten days of journal entries became invisible, and recovery required a manual CloudKit export and import. Developer verification must not put the user's real journal at risk.
+
+## Verify on Cloud CI
+
+Do not run local `xcodebuild` for the shipping iOS app or use the physical iPhone for local development previews or app runs. Local verification previously interfered with signing artifacts in shared DerivedData. The availability of local simulator destinations can also change; never allow a development run to fall back to hardware. Authorized device UAT uses the separately installed OFJ Preview TestFlight app, not a local build.
+
+[Cloud CI](../../../../.github/workflows/cloud-ci.yml) compiles all app and test targets on the hosted `xcode-27` runner, using isolated DerivedData, then executes the non-UI unit tests on a hosted simulator. Pull requests to `testflight` and `app-store` run it automatically. For an explicitly authorized manual verification run:
+
+```sh
+gh workflow run cloud-ci.yml --ref <branch>
+```
+
+Report compilation and test status based on observed results, not an unrun build. The isolated macOS Journal design playground is separate from the shipping iOS target; follow its own README for use.
+
+## Preserve Debug, Preview, and Release isolation
+
+| Contract | Release | Preview TestFlight | Debug |
+|---|---|---|---|
+| Bundle identifier | `k3vnc.OpenFoodJournal` | `k3vnc.OpenFoodJournal.preview` | `k3vnc.OpenFoodJournal.dev` |
+| Display name | OpenFoodJournal | OFJ Preview | OFJ Dev |
+| Entitlements | `OpenFoodJournal.entitlements` | `OpenFoodJournal-Preview.entitlements` | `OpenFoodJournal-Debug.entitlements` |
+| CloudKit container | `iCloud.k3vnc.OpenFoodJournal` | `iCloud.k3vnc.OpenFoodJournal.preview` | `iCloud.k3vnc.OpenFoodJournal.dev` |
+| HealthKit | User opt-in | Off by default; explicit warning and opt-in for shared Apple Health | Unavailable |
+| Turso mirror | User opt-in | Optional; dedicated Preview database only | Disabled |
+| Build number | Allocated by CI | Allocated by CI (`0` in project) | `0` |
+
+Do not collapse these identities or let Debug or Preview reach the production CloudKit container. CloudKit separation is by container identifier, not just the signing environment. HealthKit is shared on a device: Preview explicitly warns before opt-in and skips the onboarding step; do not enable it for routine UAT. New external services must preserve the same isolation. The [build isolation contract checks](../../../../.github/scripts/test-debug-isolation.sh) run in Cloud CI.
+
+## Release verification is not deployment
+
+Pushes to protected release branches can trigger deployment workflows. `testflight` creates a separate Preview UAT build. `app-store` verifies an eligible Preview manifest, then produces a Release candidate from the verified source or reuses the matching production RC; Preview itself cannot be submitted to the production listing. See [the release workflow guide](../../../../docs/cloud-release-workflow.md) and actual workflow files for details. Do not infer a shipped build number from the checkout's project file.
