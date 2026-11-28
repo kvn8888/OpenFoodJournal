@@ -1,0 +1,140 @@
+// OpenFoodJournal — Assistant composer motion demo (Debug only)
+// AGPL-3.0 License
+//
+// A deterministic path for recording the composer on a cloud simulator with
+// no camera, no Photos access, no user data, and no provider request:
+//
+//   OFJ_UI_TEST_MODE=1   (required: in-memory store + scripted UI-test proxy)
+//   launch argument      -ofj-composer-demo [interactive|autoplay]
+//   or environment       OFJ_COMPOSER_DEMO=1|interactive|autoplay
+//
+// The demo drives the *production* composer: Take Photo opens the real
+// camera surface fed by a generated sample image, Photo Library stages a
+// generated sample, and sends go through ChatService into the existing
+// `AssistantUITestModelProxy`. Autoplay presses the same controls a person
+// would, in order. Nothing here is compiled into Preview or Release.
+
+import SwiftUI
+import UIKit
+
+enum AssistantComposerDemo {
+    enum Mode: String, Equatable {
+        case interactive
+        case autoplay
+    }
+
+    static let launchArgument = "-ofj-composer-demo"
+    static let environmentKey = "OFJ_COMPOSER_DEMO"
+
+    static var isActive: Bool { mode != nil }
+
+    #if DEBUG
+    static let mode: Mode? = resolve(
+        arguments: ProcessInfo.processInfo.arguments,
+        environment: ProcessInfo.processInfo.environment
+    )
+    #else
+    static let mode: Mode? = nil
+    #endif
+
+    /// The demo only exists on top of the UI-test launch mode, which is what
+    /// guarantees an in-memory store and the network-free scripted proxy.
+    static func resolve(arguments: [String], environment: [String: String]) -> Mode? {
+        guard environment["OFJ_UI_TEST_MODE"] == "1" else { return nil }
+        if let index = arguments.firstIndex(of: launchArgument) {
+            let next = arguments.indices.contains(index + 1) ? arguments[index + 1] : ""
+            return Mode(rawValue: next) ?? .interactive
+        }
+        if let value = environment[environmentKey] {
+            if value == "1" { return .interactive }
+            return Mode(rawValue: value)
+        }
+        return nil
+    }
+
+    /// Simulated provider latency so the streaming → Stop state is visible
+    /// on video. Applies only inside the scripted UI-test proxy.
+    static let responseDelay: Duration = .milliseconds(1600)
+}
+
+#if DEBUG
+extension AssistantComposerDemo {
+    /// Generated 3:4 meal photo (same aspect as the camera card and draft
+    /// tile). Deterministic per index; contains no real or personal imagery.
+    static func sampleImage(index: Int) -> UIImage {
+        let variant = ((index % 3) + 3) % 3
+        if let cached = sampleCache[variant] { return cached }
+        let image = drawSample(variant: variant)
+        sampleCache[variant] = image
+        return image
+    }
+
+    private static var sampleCache: [Int: UIImage] = [:]
+
+    private static func drawSample(variant: Int) -> UIImage {
+        let size = CGSize(width: 900, height: 1200)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let cg = context.cgContext
+            let tables: [(UIColor, UIColor)] = [
+                (UIColor(red: 0.69, green: 0.74, blue: 0.67, alpha: 1), UIColor(red: 0.84, green: 0.84, blue: 0.76, alpha: 1)),
+                (UIColor(red: 0.77, green: 0.68, blue: 0.58, alpha: 1), UIColor(red: 0.90, green: 0.84, blue: 0.74, alpha: 1)),
+                (UIColor(red: 0.62, green: 0.69, blue: 0.76, alpha: 1), UIColor(red: 0.82, green: 0.86, blue: 0.88, alpha: 1)),
+            ]
+            let (dark, light) = tables[variant]
+            if let gradient = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                colors: [dark.cgColor, light.cgColor, dark.cgColor] as CFArray,
+                locations: [0, 0.55, 1]
+            ) {
+                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            }
+            // Table grain.
+            cg.setStrokeColor(UIColor.white.withAlphaComponent(0.12).cgColor)
+            cg.setLineWidth(3)
+            for row in 0..<9 {
+                let y = CGFloat(row) * 150 + 60
+                cg.move(to: CGPoint(x: 0, y: y))
+                cg.addLine(to: CGPoint(x: size.width, y: y - 90))
+            }
+            cg.strokePath()
+
+            // Plate, slightly rotated per variant like a different angle.
+            cg.saveGState()
+            cg.translateBy(x: size.width / 2, y: size.height * 0.52)
+            cg.rotate(by: CGFloat(variant - 1) * 0.14)
+            cg.setShadow(offset: CGSize(width: 10, height: 26), blur: 40, color: UIColor.black.withAlphaComponent(0.32).cgColor)
+            UIColor(red: 0.97, green: 0.96, blue: 0.92, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: -380, y: -395, width: 760, height: 790)).fill()
+            cg.setShadow(offset: .zero, blur: 0, color: nil)
+            UIColor(red: 0.92, green: 0.90, blue: 0.84, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: -330, y: -345, width: 660, height: 690)).fill()
+
+            // Grain (rice), greens, protein — macro-palette friendly.
+            UIColor(red: 0.95, green: 0.89, blue: 0.74, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: -270, y: -250, width: 300, height: 330)).fill()
+            UIColor(red: 0.33, green: 0.50, blue: 0.27, alpha: 1).setFill()
+            for (x, y, r) in [(60.0, -230.0, 46.0), (120, -180, 52), (170, -110, 48), (90, -120, 40), (200, -40, 44)] {
+                UIBezierPath(ovalIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).fill()
+            }
+            UIColor(red: 0.55, green: 0.70, blue: 0.38, alpha: 1).setFill()
+            for (x, y, r) in [(70.0, -240.0, 18.0), (130, -190, 20), (175, -120, 17), (205, -50, 16)] {
+                UIBezierPath(ovalIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).fill()
+            }
+            UIColor(red: 0.78, green: 0.49, blue: 0.24, alpha: 1).setFill()
+            for (x, y) in [(-120.0, 90.0), (-10, 60), (90, 110), (-70, 190), (40, 200), (150, 210)] {
+                let piece = UIBezierPath(roundedRect: CGRect(x: x - 55, y: y - 38, width: 110, height: 76), cornerRadius: 22)
+                piece.apply(CGAffineTransform(rotationAngle: CGFloat(x + y) / 300))
+                piece.fill()
+            }
+            UIColor(red: 0.91, green: 0.55, blue: 0.29, alpha: 1).setFill()
+            for (x, y) in [(170.0, 40.0), (230, 120)] {
+                UIBezierPath(roundedRect: CGRect(x: x - 34, y: y - 22, width: 68, height: 44), cornerRadius: 10).fill()
+            }
+            cg.restoreGState()
+        }
+    }
+}
+#endif

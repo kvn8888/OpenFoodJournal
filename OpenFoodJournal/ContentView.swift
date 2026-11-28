@@ -83,6 +83,12 @@ struct ContentView: View {
             if let source = AssistantScanHandoffFixture.requestedSource() {
                 navigation.openAssistant(withPhotos: AssistantScanHandoffFixture.handoff(source: source))
             }
+            // `-ofj-composer-demo` (UI-test mode only) opens the Assistant
+            // for composer recordings.
+            if AssistantComposerDemo.isActive {
+                showWhatsNew = false
+                selectedTab = .assistant
+            }
         }
         #endif
         .sheet(isPresented: $showWhatsNew, onDismiss: {

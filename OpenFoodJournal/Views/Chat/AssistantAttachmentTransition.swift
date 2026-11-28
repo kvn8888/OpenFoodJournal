@@ -20,6 +20,8 @@ import Observation
 
 enum AssistantTransitionAnchorKey: Hashable {
     case scanSource
+    /// The in-composer camera card; its frozen frame contracts into a tile.
+    case cameraCapture
     case composerAttachment(UUID)
 }
 
@@ -34,6 +36,14 @@ struct AssistantAttachmentFlightPlan: Equatable {
         case crossfade
     }
 
+    enum Motion: Equatable {
+        /// Scan handoff: bowed arc, tilt, landing ring.
+        case toss
+        /// Camera capture: the frozen preview contracts into the tile along
+        /// the axis-specific send trajectory, keeping its crop.
+        case contract
+    }
+
     let style: Style
     let source: CGRect
     let target: CGRect
@@ -42,6 +52,7 @@ struct AssistantAttachmentFlightPlan: Equatable {
     /// tray rather than sliding.
     let arcControlPoint: CGPoint
     let duration: TimeInterval
+    var motion: Motion = .toss
 
     static let crossfadeOnly = AssistantAttachmentFlightPlan(
         style: .crossfade, source: .zero, target: .zero, arcControlPoint: .zero, duration: 0
@@ -89,6 +100,29 @@ struct AssistantAttachmentFlightPlan: Equatable {
             target: target,
             arcControlPoint: clamp(control, to: container.insetBy(dx: 8, dy: 8)),
             duration: duration
+        )
+    }
+
+    /// Axis-specific contraction used by the composer camera. The same
+    /// fallbacks apply as for `make`.
+    static func contraction(
+        source: CGRect?,
+        target: CGRect?,
+        container: CGRect,
+        reduceMotion: Bool
+    ) -> AssistantAttachmentFlightPlan {
+        guard !reduceMotion,
+              let source, let target,
+              isUsable(source), isUsable(target), isUsable(container),
+              container.intersects(source), container.intersects(target)
+        else { return .crossfadeOnly }
+        return AssistantAttachmentFlightPlan(
+            style: .flight,
+            source: source,
+            target: target,
+            arcControlPoint: CGPoint(x: (source.midX + target.midX) / 2, y: (source.midY + target.midY) / 2),
+            duration: AssistantCameraReveal.contractDuration,
+            motion: .contract
         )
     }
 
@@ -158,6 +192,10 @@ final class AssistantAttachmentTransitionCoordinator {
     static let landingTimeout: Duration = .milliseconds(1400)
 
     @ObservationIgnored var reduceMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+    /// Corner radius of the composer's tiles; the motion composer uses
+    /// larger portrait tiles than the established strip.
+    @ObservationIgnored var landingCornerRadius: CGFloat = AssistantComposerAttachmentMetrics.cornerRadius
+    @ObservationIgnored private var motion: AssistantAttachmentFlightPlan.Motion = .toss
     @ObservationIgnored private var anchors: [AssistantTransitionAnchorKey: WeakAnchor] = [:]
     @ObservationIgnored private var overlay: AssistantTransitionOverlay?
     @ObservationIgnored private var stagingTimeoutTask: Task<Void, Never>?
@@ -185,9 +223,16 @@ final class AssistantAttachmentTransitionCoordinator {
     /// frame. Call before dismissing the scan sheet. With Reduce Motion, no
     /// source anchor, or no snapshot this records the handoff without any
     /// overlay so `land` simply reveals the tile.
-    func stage(handoffID: UUID, snapshot: UIImage?, cornerRadius: CGFloat) {
+    func stage(
+        handoffID: UUID,
+        snapshot: UIImage?,
+        cornerRadius: CGFloat,
+        source: AssistantTransitionAnchorKey = .scanSource,
+        motion: AssistantAttachmentFlightPlan.Motion = .toss
+    ) {
         finish()
         phase = .staged(handoffID: handoffID)
+        self.motion = motion
 
         stagingTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.stagingTimeout)
@@ -197,7 +242,7 @@ final class AssistantAttachmentTransitionCoordinator {
 
         guard !reduceMotion(),
               let snapshot,
-              let view = anchors[.scanSource]?.view,
+              let view = anchors[source]?.view,
               let window = view.window,
               let scene = window.windowScene
         else { return }
@@ -209,7 +254,9 @@ final class AssistantAttachmentTransitionCoordinator {
             return
         }
         overlay.present(snapshot: snapshot, frame: frame, cornerRadius: cornerRadius)
-        overlay.lift()
+        if motion == .toss {
+            overlay.lift()
+        }
         self.overlay = overlay
     }
 
@@ -261,25 +308,37 @@ final class AssistantAttachmentTransitionCoordinator {
             finish()
             return
         }
-        let plan = AssistantAttachmentFlightPlan.make(
-            source: overlay.snapshotFrame,
-            target: target,
-            container: overlay.bounds,
-            reduceMotion: reduceMotion()
-        )
+        let plan = motion == .contract
+            ? AssistantAttachmentFlightPlan.contraction(
+                source: overlay.snapshotFrame,
+                target: target,
+                container: overlay.bounds,
+                reduceMotion: reduceMotion()
+            )
+            : AssistantAttachmentFlightPlan.make(
+                source: overlay.snapshotFrame,
+                target: target,
+                container: overlay.bounds,
+                reduceMotion: reduceMotion()
+            )
         guard plan.style == .flight else {
             finish()
             return
         }
         phase = .flying(handoffID: handoffID)
-        overlay.fly(plan, targetCornerRadius: AssistantComposerAttachmentMetrics.cornerRadius) { [weak self] in
+        let landingRadius = landingCornerRadius
+        overlay.fly(plan, targetCornerRadius: landingRadius) { [weak self] in
             guard let self, self.phase == .flying(handoffID: handoffID) else { return }
             // Reveal the real tile underneath the layer before the layer
             // fades, so there is never a frame without the photo.
             self.concealedAttachmentID = nil
             self.phase = .idle
             self.overlay = nil
-            overlay.land()
+            if plan.motion == .contract {
+                overlay.settle()
+            } else {
+                overlay.land(cornerRadius: landingRadius)
+            }
         }
     }
 
@@ -295,6 +354,7 @@ final class AssistantAttachmentTransitionCoordinator {
         landingTask = nil
         concealedAttachmentID = nil
         phase = .idle
+        motion = .toss
         overlay?.fadeOut()
         overlay = nil
     }
@@ -387,6 +447,10 @@ private final class AssistantTransitionOverlay {
         targetCornerRadius: CGFloat,
         completion: @escaping @MainActor () -> Void
     ) {
+        if plan.motion == .contract {
+            flyContraction(plan, targetCornerRadius: targetCornerRadius, completion: completion)
+            return
+        }
         let startPosition = carrier.presentation()?.position ?? carrier.position
         let startBounds = carrier.bounds
         let endPosition = CGPoint(x: plan.target.midX, y: plan.target.midY)
@@ -395,7 +459,6 @@ private final class AssistantTransitionOverlay {
         let path = UIBezierPath()
         path.move(to: startPosition)
         path.addQuadCurve(to: endPosition, controlPoint: plan.arcControlPoint)
-
         CATransaction.begin()
         CATransaction.setAnimationDuration(plan.duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.22, 0.86, 0.26, 1))
@@ -415,8 +478,7 @@ private final class AssistantTransitionOverlay {
         carrier.bounds = endBounds
         carrier.add(carrierBounds, forKey: "fly.bounds")
 
-        // A small tilt-and-recover gives the toss its OFJ character without
-        // borrowing any platform transition.
+        // A small tilt-and-recover gives the scan toss its OFJ character.
         let tilt = CAKeyframeAnimation(keyPath: "transform")
         tilt.values = [
             CATransform3DMakeScale(0.94, 0.94, 1),
@@ -453,9 +515,71 @@ private final class AssistantTransitionOverlay {
         CATransaction.commit()
     }
 
+    /// Camera photos use the measured send path, not a paced straight line.
+    /// Every property shares the same explicit time samples to keep the
+    /// image's bounds, center and clipping radius perfectly synchronized.
+    private func flyContraction(
+        _ plan: AssistantAttachmentFlightPlan,
+        targetCornerRadius: CGFloat,
+        completion: @escaping @MainActor () -> Void
+    ) {
+        let samples = AssistantSendPath.samples
+        let frames = samples.map {
+            AssistantCameraReveal.contractFrame(from: plan.source, to: plan.target, at: $0.t)
+        }
+        let startRadius = imageLayer.cornerRadius
+        let radii = samples.map {
+            AssistantCameraReveal.contractRadius(from: startRadius, to: targetCornerRadius, at: $0.t)
+        }
+        let bounds = frames.map { CGRect(origin: .zero, size: $0.size) }
+        let endBounds = CGRect(origin: .zero, size: plan.target.size)
+        let startShadow = carrier.shadowOpacity
+        let keyTimes = samples.map { NSNumber(value: $0.t) }
+
+        func keyframes(_ path: String, values: [Any]) -> CAKeyframeAnimation {
+            let animation = CAKeyframeAnimation(keyPath: path)
+            animation.values = values
+            animation.keyTimes = keyTimes
+            // `.paced` or a second easing curve would discard the measured
+            // timing of the independent horizontal and vertical samples.
+            animation.calculationMode = .linear
+            animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            animation.duration = plan.duration
+            return animation
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated { completion() }
+        }
+
+        carrier.position = CGPoint(x: plan.target.midX, y: plan.target.midY)
+        carrier.bounds = endBounds
+        carrier.shadowOpacity = 0.08
+        imageLayer.bounds = endBounds
+        imageLayer.position = CGPoint(x: endBounds.midX, y: endBounds.midY)
+        imageLayer.cornerRadius = targetCornerRadius
+
+        carrier.add(keyframes("position", values: frames.map {
+            NSValue(cgPoint: CGPoint(x: $0.midX, y: $0.midY))
+        }), forKey: "contract.position")
+        carrier.add(keyframes("bounds", values: bounds.map { NSValue(cgRect: $0) }), forKey: "contract.bounds")
+        carrier.add(keyframes("shadowOpacity", values: samples.map {
+            NSNumber(value: startShadow + (0.08 - startShadow) * Float($0.x))
+        }), forKey: "contract.shadow")
+        imageLayer.add(keyframes("bounds", values: bounds.map { NSValue(cgRect: $0) }), forKey: "contract.imageBounds")
+        imageLayer.add(keyframes("position", values: bounds.map {
+            NSValue(cgPoint: CGPoint(x: $0.midX, y: $0.midY))
+        }), forKey: "contract.imagePosition")
+        imageLayer.add(keyframes("cornerRadius", values: radii.map { NSNumber(value: Double($0)) }), forKey: "contract.radius")
+
+        CATransaction.commit()
+    }
+
     /// Landing: a ring in the Journal macro palette ripples out from the tile
     /// while the layered copy dissolves into the real attachment.
-    func land() {
+    func land(cornerRadius: CGFloat) {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6)
 
         let frame = carrier.frame
@@ -476,7 +600,7 @@ private final class AssistantTransitionOverlay {
         mask.frame = ring.bounds
         mask.path = UIBezierPath(
             roundedRect: ring.bounds.insetBy(dx: 1.5, dy: 1.5),
-            cornerRadius: AssistantComposerAttachmentMetrics.cornerRadius + 5
+            cornerRadius: cornerRadius + 5
         ).cgPath
         mask.fillColor = UIColor.clear.cgColor
         mask.strokeColor = UIColor.black.cgColor
@@ -510,6 +634,22 @@ private final class AssistantTransitionOverlay {
         carrier.opacity = 0
         carrier.add(dissolve, forKey: "land.dissolve")
 
+        CATransaction.commit()
+    }
+
+    /// Contraction landing: the real tile is already visible underneath, so
+    /// the copy simply dissolves.
+    func settle() {
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [self] in
+            MainActor.assumeIsolated { tearDown() }
+        }
+        let dissolve = CABasicAnimation(keyPath: "opacity")
+        dissolve.fromValue = 1
+        dissolve.toValue = 0
+        dissolve.duration = 0.1
+        carrier.opacity = 0
+        carrier.add(dissolve, forKey: "settle.dissolve")
         CATransaction.commit()
     }
 
