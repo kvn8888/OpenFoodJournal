@@ -22,7 +22,11 @@ struct AssistantComposerAttachmentStrip: View {
     let attachments: [ChatDraftAttachment]
     let scanContext: AssistantComposerScanContext?
     let transition: AssistantAttachmentTransitionCoordinator
+    var isSoftened: Bool = false
     let onRemove: (ChatDraftAttachment) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var imageIDs: [UUID] {
         attachments.filter(\.isImage).map(\.id)
@@ -43,14 +47,46 @@ struct AssistantComposerAttachmentStrip: View {
                         transition: transition,
                         onRemove: { onRemove(attachment) }
                     )
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .scale(scale: 0.86).combined(with: .opacity)
+                    )
                 }
             }
             .padding(.top, AssistantComposerAttachmentMetrics.badgeOverhang)
             .padding(.trailing, AssistantComposerAttachmentMetrics.badgeOverhang)
         }
         .scrollClipDisabled()
+        // When a contextual composer overlay sits above staged thumbnails, apply
+        // a subtle graded softness over the strip and release it immediately
+        // when dismissed so offscreen blur work never lingers.
+        .overlay {
+            if isSoftened {
+                softnessVeil
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .blur(radius: isSoftened && !reduceTransparency && !reduceMotion ? 1.8 : 0)
+        .animation(
+            OFJMotion.resolved(OFJMotion.softnessTransition, reduceMotion: reduceMotion),
+            value: isSoftened
+        )
         .accessibilityIdentifier("assistant.attachments")
+    }
+
+    private var softnessVeil: some View {
+        LinearGradient(
+            stops: OFJProgressiveSoftnessCurve.maskStops(
+                progress: 1,
+                color: Color(.systemBackground),
+                maxOpacity: reduceTransparency ? 0.45 : 0.22
+            ),
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .clipShape(.rect(cornerRadius: AssistantComposerAttachmentMetrics.cornerRadius, style: .continuous))
     }
 }
 
@@ -151,6 +187,7 @@ private struct AssistantComposerAttachmentTile: View {
         }
         .buttonStyle(.plain)
         .frame(width: Metrics.removeGlyphSize, height: Metrics.removeGlyphSize)
+        .ofjPreservesKeyboardFocus()
         .accessibilityLabel(removeLabel)
         .accessibilityIdentifier("assistant.attachment.remove")
     }
@@ -217,6 +254,7 @@ struct AssistantScanSuggestionTray: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .ofjPreservesKeyboardFocus()
                 .accessibilityLabel("Hide scan suggestions")
             }
 

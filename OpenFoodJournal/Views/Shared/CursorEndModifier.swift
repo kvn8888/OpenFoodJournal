@@ -18,6 +18,13 @@ extension View {
     func cursorAtEnd() -> some View {
         modifier(CursorEndModifier())
     }
+
+    /// Marks an interactive control region (such as composer triggers,
+    /// attachment remove badges, or anchored composer panels) so the app-root
+    /// tap-outside keyboard dismisser leaves the active text input focused.
+    func ofjPreservesKeyboardFocus() -> some View {
+        background(KeyboardFocusPreservingProbe())
+    }
 }
 
 // MARK: - Tap outside to dismiss keyboard
@@ -81,7 +88,7 @@ private final class KeyboardDismissCoordinator: NSObject, UIGestureRecognizerDel
 
         let location = recognizer.location(in: window)
         if let tappedView = window.hitTest(location, with: nil),
-           tappedView.isInsideTextInput {
+           tappedView.isInsideTextInput || tappedView.preservesKeyboardFocus {
             return
         }
 
@@ -93,11 +100,41 @@ private final class KeyboardDismissCoordinator: NSObject, UIGestureRecognizerDel
     }
 }
 
+private struct KeyboardFocusPreservingProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeyboardFocusPreservingView {
+        KeyboardFocusPreservingView()
+    }
+
+    func updateUIView(_ uiView: KeyboardFocusPreservingView, context: Context) {}
+}
+
+private final class KeyboardFocusPreservingView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
 private extension UIView {
     var isInsideTextInput: Bool {
         if self is UITextField || self is UITextView {
             return true
         }
         return superview?.isInsideTextInput ?? false
+    }
+
+    var preservesKeyboardFocus: Bool {
+        if self is KeyboardFocusPreservingView {
+            return true
+        }
+        if subviews.contains(where: { $0 is KeyboardFocusPreservingView }) {
+            return true
+        }
+        return superview?.preservesKeyboardFocus ?? false
     }
 }
