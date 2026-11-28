@@ -1,5 +1,7 @@
 # From Scattered Prompts to a Private Skills Registry: Building an Agent Memory System That Actually Works
 
+> Repository layout update (2026-11-28): [`.agents/skills/`](../.agents/skills/) is now the sole maintained skills directory. The legacy Claude copies and VS Code Stretch preset described below have been retired; [AGENTS.md](../AGENTS.md) points all agents to the current skills. The original paths and prompts below are preserved as historical context.
+
 I started this session wondering if the Vercel Skills CLI could help me keep agent prompts in sync across repos. I ended up redesigning how AI agents maintain project knowledge — because the real problem wasn't distribution, it was that agents kept forgetting what they learned.
 
 ## The Starting Point

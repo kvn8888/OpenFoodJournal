@@ -13,13 +13,13 @@ This is the single source of truth for any LLM agent working on this project. Re
 |-----|-------|
 | Platform | iOS 26.2+ (iPhone) |
 | UI Framework | SwiftUI + Liquid Glass (no `#available` gating needed) |
-| Data Layer | SwiftData (`@Model`) + CloudKit Private Database (`iCloud.k3vnc.OpenFoodJournal`) + optional push-only Turso mirror |
+| Data Layer | SwiftData (`@Model`) + separate CloudKit Private Databases (Release: `iCloud.k3vnc.OpenFoodJournal`; Preview: `iCloud.k3vnc.OpenFoodJournal.preview`; Debug: `iCloud.k3vnc.OpenFoodJournal.dev`) + optional push-only Turso mirror outside Debug |
 | State Pattern | `@Observable` + `@Environment` injection (no singletons) |
-| Bundle ID | `k3vnc.OpenFoodJournal` |
+| Bundle IDs | Release: `k3vnc.OpenFoodJournal`; Preview: `k3vnc.OpenFoodJournal.preview` (`OFJ Preview`); Debug: `k3vnc.OpenFoodJournal.dev` (`OFJ Dev`) |
 | Build System | Xcode (xcodebuild), no SPM dependencies |
-| Build Verify Command | `xcodebuild -project OpenFoodJournal.xcodeproj -scheme OpenFoodJournal -destination generic/platform=iOS build` |
-| Build Notes | No iOS simulators installed. Use `generic/platform=iOS` for compile-only verification. Physical device (iPhone 18,3) available when connected. Device support symbols at `/Volumes/DevDisk/Developer/Xcode/iOS DeviceSupport/`. |
-| Release Automation | GitHub `xcode-27` cloud CI pinned to stable Xcode 27.2; `testflight` builds once and uploads internally; `app-store` promotes the exact tested build |
+| Build Verification | GitHub Cloud CI (`cloud-ci.yml`) runs hosted compile and unit tests. For an authorized manual run: `gh workflow run cloud-ci.yml --ref <branch>`. |
+| Build Notes | Do not build the shipping iOS app locally or run local development previews on the physical iPhone. Preserve Debug/Preview/Release data isolation; use isolated OFJ Preview TestFlight for authorized device UAT. See [build safety](references/build-safety.md). |
+| Release Automation | GitHub `xcode-27` Cloud CI pinned to stable Xcode 27.2; `testflight` builds OFJ Preview for UAT; `app-store` validates a reachable Preview manifest and builds or reuses the production Release candidate. |
 | AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
 | App Entry | `MacrosApp` in `OpenFoodJournalApp.swift` |
 
@@ -341,7 +341,7 @@ iOS App (SwiftData + CloudKit)
       ↳ detailed AI diagnostics: append-only events with 14-day retention
 ```
 
-**Strategy**: SwiftData's `ModelConfiguration(cloudKitDatabase: .private("iCloud.k3vnc.OpenFoodJournal"))` handles Apple-device sync automatically. Optional Turso mirroring is a debuggable external copy for SQL inspection; it does not replace SwiftData/iCloud and does not restore data.
+**Strategy**: SwiftData's `ModelConfiguration(cloudKitDatabase: .private(...))` handles Apple-device sync automatically using `OFJBuildEnvironment`'s build-specific container identifier. Debug and Preview use separate `.dev` and `.preview` containers. Turso is disabled in Debug; Preview must use a dedicated database if mirroring is opted into. The mirror is a debuggable external copy for SQL inspection; it does not replace SwiftData/iCloud and does not restore data. See [build safety](references/build-safety.md) for the isolation contract.
 
 **CloudKit requirements enforced on all models**:
 - All stored properties have defaults (including fully qualified enum defaults: `MealType.snack` not `.snack`)
@@ -472,7 +472,7 @@ Settings → Data → Export AI Logs
 
 ## Known Gotchas
 
-1. **`xcodebuild` is stricter than Xcode IDE** — missing `import SwiftData` may compile in previews but fail in CLI builds. Always verify with `xcodebuild`.
+1. **`xcodebuild` is stricter than Xcode IDE** — missing `import SwiftData` may compile in previews but fail in CLI builds. Verify the shipping iOS app with hosted Cloud CI, not local `xcodebuild`.
 2. **`.easeInOut` is a static property** — don't write `.easeInOut(value:)`. The `value:` belongs to `.animation(_:value:)`.
 3. **Ternary type mismatch** — `.primary` is `HierarchicalShapeStyle`, `.orange` is `Color`. Use `Color.primary` to unify.
 4. **`@ObservationIgnored` on `@AppStorage`** — required in `UserGoals` to avoid double-wrapper conflict. Every new `@AppStorage` property needs it.
@@ -508,18 +508,15 @@ Already configured in `OpenFoodJournal.entitlements`:
 - `aps-environment`: development (auto-switches to production on Archive)
 - `UIBackgroundModes`: remote-notification
 
-**Still needed** (must add to entitlements):
-- `com.apple.developer.healthkit` (HealthKit usage compiles but entitlement missing)
+Release and Preview include `com.apple.developer.healthkit`. Preview uses `OpenFoodJournal-Preview.entitlements`, its own CloudKit container, and an explicit Apple Health opt-in warning; Debug uses `OpenFoodJournal-Debug.entitlements`, omits HealthKit, and uses its own CloudKit container.
 
-**Still needed** (provisioning profile):
-- Enable iCloud + Push Notifications capabilities in Apple Developer portal
-- Regenerate provisioning profile
+Provisioning profiles must match their respective bundle ID, container identifier, and capabilities. Release signing assets are managed by the protected cloud workflow.
 
 ## Branches
 
-- **`main`** — Original Turso sync architecture. `SyncService.swift` present, all views have fire-and-forget sync Tasks. Treat this as legacy branch history, not the current app-store architecture.
-- **`testflight`** — Protected integration/beta branch. Pull requests run cloud compile and non-UI unit/provider-contract tests. Trusted pushes allocate a remote-safe build number, archive once on the GitHub `xcode-27` runner pinned to stable Xcode 27.2 (27B52), upload to internal TestFlight, and create an immutable `testflight/<version>-<build>` prerelease manifest.
-- **`app-store`** — Protected production-promotion branch for the CloudKit architecture. It must promote a reachable, manifest-backed TestFlight build without rebuilding the binary. App-affecting changes after the selected TestFlight tag block promotion. Normal pushes stage metadata, attach the exact build, and validate; App Review submission requires an explicit manual input plus protected-environment approval.
+- **`main`** — Older legacy checkout with its own branch-specific skill reference; it is not the current production architecture.
+- **`testflight`** — Protected integration/UAT branch. Pull requests run cloud compile and non-UI unit/provider-contract tests. Trusted pushes allocate a remote-safe build number, archive the Preview configuration on the GitHub `xcode-27` runner pinned to stable Xcode 27.2 (27B52), upload to the separate OFJ Preview app's internal TestFlight group, and create an immutable `preview/<version>-<build>` UAT manifest.
+- **`app-store`** — Protected production branch. Promotion verifies a reachable Preview UAT manifest, builds the production Release RC once from the verified source or reuses an already staged matching RC, and stages production metadata. Preview is never submitted as the production binary. App Review submission requires an explicit manual input plus protected-environment approval.
 
 ## Cloud CI and release workflow
 
@@ -530,8 +527,8 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 - `.github/workflows/cloud-ci.yml` runs release-workflow contract tests, compiles all targets, and executes `OpenFoodJournalUnitTests` on a hosted simulator. It never runs UI tests or receives deployment/provider secrets.
 - `.github/workflows/screenshots.yml` is optional: manual CLI dispatch on a selected branch (verified after registration by a labeled PR run) or the `ci:screenshots` label on PRs to `testflight`/`app-store`. The web Run Workflow button depends on the default-branch workflow file. It builds `OpenFoodJournalScreenshots` once and exports Journal, Scan, Food Bank, Log Food, History, Assistant, and Settings in light/dark mode as PNGs plus an offline gallery and commit/hash manifest. It is not a release gate and receives no secrets. `ScreenshotFixtures.swift` contains Debug-only sample data; both `OFJ_UI_TEST_MODE=1` and `OFJ_SCREENSHOT_MODE=1` are required for fixed presentation dates and fixture setup. Test stores explicitly disable CloudKit. The Scan capture uses the real `ScanCameraControls` over white, with simulated zoom/torch and inert shutter/library actions; it never creates a camera controller or requests permissions. Ordinary UI tests retain their existing mocked Assistant scenario. Keep real service/persistence clocks on `Date`; `AppPresentationDate.now` only stabilizes visual dates in screenshot mode. See `docs/screenshots.md` for inputs, artifact retention, and extension guidance.
 - `.github/workflows/release-credentials-check.yml` is a manual, read-only smoke workflow. It checks App Store Connect app/build access from both deployment environments and independently validates the TestFlight certificate/password and provisioning profile without allocating a build number, archiving, uploading, staging, or submitting.
-- `.github/workflows/testflight.yml` is gated by `ENABLE_TESTFLIGHT_AUTOMATION=true` and the `testflight-internal` GitHub environment. It validates the source-controlled marketing version, allocates only the build number automatically, drafts version-specific public notes with GitHub Models plus deterministic fallback, validates the 4,000-character/locale contract, uses ephemeral signing assets, distributes internally, and publishes an immutable schema-2 commit/build/IPA/notes manifest. DerivedData, archives, IPA files, and signing material are not retained.
-- `.github/workflows/app-store.yml` is gated by `ENABLE_APP_STORE_AUTOMATION=true`. Its unprivileged prepare job resolves and displays the exact TestFlight binary and hash-bound public notes before the protected `app-store-production` environment asks for approval. The approved job reverifies the artifact, stages the existing `VALID` build without recompiling, copies prior public metadata, applies the reviewed notes, and runs strict readiness checks. A normal push never submits; submission requires `workflow_dispatch` with `submit_for_review=true` plus environment approval.
+- `.github/workflows/testflight.yml` is gated by `ENABLE_TESTFLIGHT_AUTOMATION=true` and the `testflight-internal` GitHub environment. It validates the Preview identity and matching marketing version, allocates the Preview build number, drafts version-specific notes, uses ephemeral signing assets, distributes to the Preview internal group, and publishes an immutable schema-3 `preview-uat` manifest. DerivedData, archives, IPA files, and signing material are not retained.
+- `.github/workflows/app-store.yml` is gated by `ENABLE_APP_STORE_AUTOMATION=true`. Its prepare job verifies a reachable Preview UAT manifest and checks for a matching staged production RC; the protected `app-store-production` job builds Release once when needed or reuses that RC, stages production metadata, and runs strict readiness checks. A normal push never submits; submission requires `workflow_dispatch` with `submit_for_review=true` plus environment approval.
 - `ci/release-config.json` owns non-secret Apple identifiers, toolchain pins, and the default GitHub Models release-note model. Credentials stay in protected GitHub environment secrets or an external secrets manager.
 - GitHub Models receives only bounded commit-derived release evidence through a short-lived `GITHUB_TOKEN` with `models: read`. AI may draft public copy, but deterministic automation validates and seals the artifact. Build numbers, signing, build identity, upload/promotion, state changes, legal/privacy/export/health declarations, and public submission remain outside AI authority.
 
@@ -546,7 +543,7 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 - **Comments**: Explain *why*, not *what*. Entry-level devs should understand each function's purpose.
 - **File creation**: Build large files in small chunks to avoid network errors.
 - **Retrospectives**: Live in `docs/`. Update when later fixes change the story.
-- **Skills**: This file is the project skill. Update it when architecture or requirements change.
+- **Skills**: `.agents/skills/` is the only maintained skill directory. This file is the living project skill; update it and its affected references in the same change set as architecture, requirements, models, services, views, APIs, conventions, or newly discovered gotchas. Use `docs/` for human-facing retrospectives, not as a substitute for these updates.
 - **Commits (Kevin, 2026-08-30)**: Commit previously completed work before beginning a new change. Prefer frequent local checkpoint commits after each agent-owned file edit, with descriptive messages; intermediate checkpoints may be incomplete until the final verified commit. Stage only the intended file/hunks, never secrets or another session's unapproved work. This preference does not authorize pushing or releasing without an explicit request.
 
 **DailyLogView container**: Uses a `List` (not ScrollView+LazyVStack) with `.listStyle(.plain)` + `.scrollContentBackground(.hidden)`. `WeeklyCalendarStrip` and `MacroSummaryBar` are plain List rows with `listRowBackground(Color.clear)` + `listRowSeparator(.hidden)`. Meal sections use `MealSectionView` which returns a `Section{}` that becomes a proper sticky List section header in a List context. All swipe actions are on the `MealSectionView` Button wrapper (not on `EntryRowView`).
@@ -583,7 +580,7 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 - App structure complete: all models, services, and views implemented
 - 4-tab layout: Journal, Food Bank, History, Assistant. Settings is pushed from the Journal's top-right toolbar; Containers remain accessible via RadialMenuButton.
 - **Assistant tab (agent foundations 2026-08-27)**: persistent CloudKit-synced agentic chat with independent Gemini/OpenRouter/Azure/OpenAI/Anthropic/Muse Spark generation and independent model-native/Tavily/Parallel/Exa research. Model-response context menus expose a Response Info sheet containing the former completed-run metadata plus current context-window estimate, limit, reserves, last reported/cached input, compaction state, cost, retries, and request IDs; do not restore the always-visible composer context meter or the separate completed-run boxes.
-- App and full unit/UI test targets compile with `xcodebuild ... build-for-testing` against `generic/platform=iOS`; generic unsigned Release and signed App Store archives also succeed. The installed simulator runtime works with an isolated `/private/tmp` device set, but this Mac's default CoreSimulator store is symlinked to an external volume that CoreSimulatorService cannot write, so XCTest execution needs that host configuration repaired or a safe signed device destination.
+- App and full unit/UI test targets have previously compiled with `xcodebuild ... build-for-testing` against `generic/platform=iOS`. Cloud CI is the verification path for new changes and runs non-UI tests on a hosted simulator. Do not rely on historical local simulator availability or fall back to the physical device.
 - SwiftData + CloudKit Private Database for data persistence and sync
 - AI scans/searches call the selected BYOK provider directly from the device; Gemini Interactions remains the default, OpenRouter chat completions can be selected in Settings, and no Render proxy is used by the current app path
 - Food Bank: save foods from scan/manual entry, build composite foods from snapshot ingredient portions, manually generate missing emojis/images from Settings or per-row context menus with sequential selected-provider calls, optionally show circular Gemini Flash Lite image icons for saved foods, browse/search/sort/filter active foods, filter by runtime-derived brand buckets including Unbranded, bulk-consolidate one brand string into another across all saved foods, auto-hide foods unused for over 14 days, manually archive/unarchive foods, log archived foods from search or Archive
