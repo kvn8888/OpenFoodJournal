@@ -46,6 +46,25 @@ struct ChatView: View {
     @State private var scanHandoffContext: AssistantComposerScanContext?
     @State private var scanHandoffNotice: String?
 
+    // Motion composer (Preview/Debug): morphing `+` panel, in-app camera,
+    // and shared-element sends. See AssistantMotionComposer.swift.
+    private let usesMotionComposer = AssistantComposerMotionFeature.isEnabled()
+    @State private var sendFlight = AssistantSendFlightCoordinator()
+    @State private var composerFrames = AssistantComposerFrameStore()
+    @State private var menuProgress: Double = 0
+    @State private var menuSurfaceVisible = false
+    @State private var menuGeometry: AssistantAttachmentMorphGeometry?
+    @State private var menuContentSize = CGSize(width: AssistantMotionComposerMetrics.panelWidth, height: 182)
+    @State private var closesMenuInstantly = false
+    @State private var cameraRequest: AssistantComposerCameraRequest?
+    @State private var cameraShutterSignal = 0
+    @State private var refocusAfterPicker = false
+    @State private var stageSize: CGSize = .zero
+    @State private var hasStartedComposerDemo = false
+    #if DEBUG
+    @State private var isPlayingComposerDemo = false
+    #endif
+
     // Calculator review flow (create/update_calculator permission cards)
     @State private var calculatorReview: CalculatorReviewSession?
     @State private var calculatorResolved = false
@@ -90,6 +109,21 @@ struct ChatView: View {
                     }
                     .disabled(chatService.isStreaming || messages.isEmpty)
                 }
+                #if DEBUG
+                if AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            isPlayingComposerDemo = true
+                            Task { @MainActor in
+                                await runComposerDemoAutoplay()
+                                isPlayingComposerDemo = false
+                            }
+                        } label: {
+                            Label("Play Composer Demo", systemImage: "play.fill")
+                        }
+                    }
+                }
+                #endif
             }
             .sheet(isPresented: $showThreadList) {
                 ChatThreadListView(activeThread: $activeThread)
@@ -139,7 +173,36 @@ struct ChatView: View {
             ) { result in
                 importPDF(result)
             }
+            .fullScreenCover(item: $cameraRequest) { request in
+                AssistantComposerCameraSurface(
+                    request: request,
+                    transition: navigation.attachmentTransition,
+                    shutterSignal: cameraShutterSignal,
+                    onCapture: attachComposerCameraCapture,
+                    onDismiss: { dismissComposerCamera() }
+                )
+                .presentationBackground(.clear)
+            }
+            .onChange(of: showPhotoPicker) { _, presented in
+                if !presented, refocusAfterPicker {
+                    refocusAfterPicker = false
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(250))
+                        inputFocused = true
+                    }
+                }
+            }
         }
+        .onAppear {
+            if usesMotionComposer {
+                navigation.attachmentTransition.landingCornerRadius = AssistantMotionComposerMetrics.tileRadius
+            }
+        }
+        #if DEBUG
+        .task(id: isSelected) {
+            await startComposerDemoIfNeeded()
+        }
+        #endif
         .onChange(of: isSelected, initial: true) {
             acceptAssistantHandoff()
             acceptAssistantPhotoHandoff()
@@ -147,6 +210,7 @@ struct ChatView: View {
                 // Leaving mid-flight: drop the decoration, keep the photos,
                 // and dismiss any transient composer overlay.
                 navigation.attachmentTransition.cancel()
+                sendFlight.cancel()
                 composerState.handleContextReset()
             }
         }
@@ -162,6 +226,7 @@ struct ChatView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 navigation.attachmentTransition.cancel()
+                sendFlight.cancel()
                 composerState.handleContextReset()
             }
         }
@@ -188,6 +253,10 @@ struct ChatView: View {
             withAnimation(composerSurfaceAnimation) {
                 composerState.updateStreaming(streaming)
             }
+        }
+        .onChange(of: composerState.overlay == .attachments) { _, isOpen in
+            guard usesMotionComposer else { return }
+            syncAttachmentMenu(open: isOpen)
         }
         .alert("Assistant attachments", isPresented: Binding(
             get: { scanHandoffNotice != nil },
@@ -224,6 +293,9 @@ struct ChatView: View {
                         if chatService.activeThreadID == currentThread?.id,
                            chatService.activeRunID != nil {
                             liveRunCard
+                                // Reserve the run's layout, but don't put its
+                                // status surface behind the travelling message.
+                                .opacity(usesMotionComposer && sendFlight.flight != nil ? 0 : 1)
                                 .id("active-run")
                         }
 
@@ -276,6 +348,7 @@ struct ChatView: View {
                     }
                 }
                 .onChange(of: currentThread?.id) {
+                    sendFlight.cancel()
                     cancelEditing()
                     dismissComposerOverlay()
                 }
@@ -296,20 +369,63 @@ struct ChatView: View {
                     anchoredComposerOverlay
                         .padding(.horizontal, 16)
 
-                    inputBar
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.size.height
-                        } action: { newHeight in
-                            let clamped = max(OFJLayout.assistantComposerRestingHeight + 24, newHeight)
-                            if abs(measuredComposerHeight - clamped) > 0.5 {
-                                measuredComposerHeight = clamped
-                            }
+                    Group {
+                        if usesMotionComposer {
+                            motionInputBar
+                        } else {
+                            inputBar
                         }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { newHeight in
+                        let clamped = max(OFJLayout.assistantComposerRestingHeight + 24, newHeight)
+                        if abs(measuredComposerHeight - clamped) > 0.5 {
+                            measuredComposerHeight = clamped
+                        }
+                    }
                 }
                 .zIndex(2)
+
+                if usesMotionComposer, menuSurfaceVisible, let menuGeometry {
+                    AssistantAttachmentMorphSurface(
+                        progress: menuProgress,
+                        target: composerState.overlay == .attachments ? 1 : 0,
+                        geometry: menuGeometry,
+                        options: attachmentMenuOptions,
+                        onSelect: handleAttachmentMenuAction,
+                        onSurfaceTap: handleMenuSurfaceTap,
+                        onDismiss: dismissComposerOverlay,
+                        onContentSize: { size in
+                            guard abs(size.height - menuContentSize.height) > 0.5 else { return }
+                            menuContentSize = size
+                            refreshMenuGeometry()
+                        }
+                    )
+                    .transition(.opacity)
+                    .zIndex(3)
+                }
             }
+            .coordinateSpace(.named(AssistantComposerStage.coordinateSpace))
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { frame in
+                composerFrames.stageGlobalOrigin = frame.origin
+                if stageSize != frame.size { stageSize = frame.size }
+            }
+            .overlay {
+                if usesMotionComposer {
+                    AssistantSendFlightLayer(coordinator: sendFlight)
+                }
+            }
+            .environment(sendFlight)
             .animation(composerSoftnessAnimation, value: composerState.showsProgressiveSoftness)
-            .animation(composerAnchoredAnimation, value: composerState.overlay)
+            // The motion composer's attachment panel runs on its own springs;
+            // only the model-mode panel uses the shared anchored animation.
+            .animation(composerAnchoredAnimation, value: usesMotionComposer
+                ? composerState.overlay == .modelMode
+                : composerState.overlay != .none)
+            .animation(composerAnchoredAnimation, value: usesMotionComposer ? false : composerState.overlay == .modelMode)
         }
     }
 
@@ -598,6 +714,9 @@ struct ChatView: View {
         switch composerState.overlay {
         case .none:
             EmptyView()
+        case .attachments where usesMotionComposer:
+            // The motion composer's `+` grows into its own panel surface.
+            EmptyView()
         case .attachments:
             AssistantAttachmentActionPanel(
                 canAttachCamera: remainingImageAttachmentSlots > 0
@@ -805,6 +924,321 @@ struct ChatView: View {
         .padding(.top, 8)
         .padding(.bottom, 4)
         .animation(composerOpacityAnimation, value: composerState.showsScanSuggestionTray)
+    }
+
+    // MARK: - Motion composer (Preview/Debug)
+
+    private var motionInputBar: some View {
+        VStack(spacing: 6) {
+            if composerState.showsScanSuggestionTray,
+               let scanHandoffContext,
+               scanHandoffContext.isVisible(with: pendingAttachments) {
+                AssistantScanSuggestionTray(
+                    context: scanHandoffContext,
+                    imageLimit: Self.maximumImageAttachments,
+                    onSelect: applySuggestion,
+                    onDismiss: {
+                        withAnimation(composerSurfaceAnimation) {
+                            self.scanHandoffContext = nil
+                        }
+                    }
+                )
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .opacity.combined(with: .move(edge: .bottom))
+                )
+            }
+
+            AssistantMotionComposer(
+                draft: $draft,
+                inputFocused: $inputFocused,
+                attachments: pendingAttachments,
+                scanContext: scanHandoffContext,
+                isExpanded: composerState.surfaceMode == .expanded,
+                isEditing: editingMessageID != nil,
+                isStreaming: chatService.isStreaming,
+                canSend: !sendDisabled,
+                hidesAddControl: menuSurfaceVisible,
+                isMenuOpen: composerState.overlay == .attachments,
+                softensAttachments: composerState.softensUnderlyingAttachments,
+                modelPreference: selectedModelPreference,
+                isModelPanelOpen: composerState.isModelModeOverlayOpen,
+                transition: navigation.attachmentTransition,
+                images: sendFlight.images,
+                frames: composerFrames,
+                onAddButtonFrame: { _ in
+                    if menuSurfaceVisible { refreshMenuGeometry() }
+                },
+                onToggleMenu: { toggleComposerOverlay(.attachments) },
+                onToggleModelMode: { toggleComposerOverlay(.modelMode) },
+                onRemove: removePendingAttachment,
+                onSend: sendMotionDraft,
+                onStop: { chatService.cancelCurrentRun() },
+                onCancelEdit: cancelEditing
+            )
+            .sensoryFeedback(.impact(flexibility: .soft), trigger: composerState.overlay)
+
+            // App Store 1.4.1: health content requires visible sourcing and
+            // disclaimers — keep this footer on screen at all times.
+            NavigationLink {
+                HealthDisclaimerView()
+            } label: {
+                Text("AI-generated — not medical advice")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .underline()
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 13)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .animation(composerOpacityAnimation, value: composerState.showsScanSuggestionTray)
+    }
+
+    private var composerCameraAvailable: Bool {
+        AssistantComposerDemo.isActive || UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
+
+    private var attachmentMenuOptions: [AssistantAttachmentMenuOption] {
+        AssistantAttachmentMenuOption.options(
+            remainingImageSlots: remainingImageAttachmentSlots,
+            cameraAvailable: composerCameraAvailable,
+            isSample: AssistantComposerDemo.isActive
+        )
+    }
+
+    /// Opens or folds the `+` surface. One spring value drives the morph;
+    /// retargeting mid-flight reverses from wherever it is.
+    private func syncAttachmentMenu(open: Bool) {
+        var immediate = Transaction()
+        immediate.disablesAnimations = true
+        if open {
+            refreshMenuGeometry()
+            guard menuGeometry != nil else { return }
+            if reduceMotion {
+                // No geometry motion: the finished panel crossfades in.
+                withTransaction(immediate) { menuProgress = 1 }
+                withAnimation(.easeInOut(duration: 0.15)) { menuSurfaceVisible = true }
+                return
+            }
+            if !menuSurfaceVisible {
+                withTransaction(immediate) {
+                    menuProgress = 0
+                    menuSurfaceVisible = true
+                }
+            }
+            withAnimation(AssistantAttachmentMorphGeometry.openSpring) { menuProgress = 1 }
+            return
+        }
+
+        guard menuSurfaceVisible else { return }
+        if closesMenuInstantly {
+            closesMenuInstantly = false
+            withTransaction(immediate) {
+                menuProgress = 0
+                menuSurfaceVisible = false
+            }
+            return
+        }
+        if reduceMotion {
+            withAnimation(.easeInOut(duration: 0.12)) {
+                menuSurfaceVisible = false
+            } completion: {
+                if composerState.overlay != .attachments {
+                    var reset = Transaction()
+                    reset.disablesAnimations = true
+                    withTransaction(reset) { menuProgress = 0 }
+                }
+            }
+            return
+        }
+        withAnimation(AssistantAttachmentMorphGeometry.closeSpring) {
+            menuProgress = 0
+        } completion: {
+            // A re-open during the fold keeps the surface.
+            if composerState.overlay != .attachments {
+                menuSurfaceVisible = false
+            }
+        }
+    }
+
+    /// Folds back into the `+` wherever it is now (attaching a photo or the
+    /// keyboard moving re-lays out the composer while the panel is up).
+    private func refreshMenuGeometry() {
+        let add = composerFrames.addButton
+        guard AssistantAttachmentFlightPlan.isUsable(add) else { return }
+        let geometry = AssistantAttachmentMorphGeometry(
+            addButton: add,
+            contentSize: CGSize(width: AssistantMotionComposerMetrics.panelWidth, height: menuContentSize.height),
+            horizontalLimit: stageSize.width > 0 ? stageSize.width - 8 : nil
+        )
+        if geometry != menuGeometry {
+            menuGeometry = geometry
+        }
+    }
+
+    /// Tapping the growing surface before it settles reverses it; tapping a
+    /// folding surface (still covering the `+`) re-opens it.
+    private func handleMenuSurfaceTap(progress: Double) {
+        let isOpen = composerState.overlay == .attachments
+        if isOpen, progress < AssistantAttachmentMorphGeometry.interactiveThreshold {
+            dismissComposerOverlay()
+        } else if !isOpen {
+            toggleComposerOverlay(.attachments)
+        }
+    }
+
+    private func handleAttachmentMenuAction(_ action: AssistantAttachmentMenuOption.Action) {
+        switch action {
+        case .camera:
+            openComposerCamera()
+        case .library:
+            #if DEBUG
+            if AssistantComposerDemo.isActive {
+                dismissComposerOverlay()
+                attachDemoSamplePhoto()
+                return
+            }
+            #endif
+            refocusAfterPicker = inputFocused
+            dismissComposerOverlay()
+            showPhotoPicker = true
+        case .pdf:
+            refocusAfterPicker = false
+            dismissComposerOverlay()
+            showFileImporter = true
+        }
+    }
+
+    private func openComposerCamera() {
+        guard remainingImageAttachmentSlots > 0, composerCameraAvailable else { return }
+        let panel = menuGeometry.map { $0.rect(at: menuProgress) }
+        let origin = panel.map {
+            $0.offsetBy(dx: composerFrames.stageGlobalOrigin.x, dy: composerFrames.stageGlobalOrigin.y)
+        }
+        inputFocused = false
+        closeAttachmentMenuInstantly()
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            cameraRequest = AssistantComposerCameraRequest(
+                origin: origin,
+                originRadius: menuGeometry?.cornerRadius(at: menuProgress) ?? AssistantMotionComposerMetrics.panelRadius,
+                usesSample: AssistantComposerDemo.isActive
+            )
+        }
+    }
+
+    private func closeAttachmentMenuInstantly() {
+        if composerState.overlay == .attachments {
+            closesMenuInstantly = true
+        }
+        composerState.dismissOverlay()
+    }
+
+    private func dismissComposerCamera() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            cameraRequest = nil
+        }
+    }
+
+    /// The frozen camera frame is lifted into the transition layer at its
+    /// exact on-screen frame before the camera goes away, then contracts into
+    /// its tile once the composer lays the tile out. The photo is staged in
+    /// the draft first; the decoration can never lose it.
+    private func attachComposerCameraCapture(_ capture: AssistantCapturedPhoto) {
+        guard remainingImageAttachmentSlots > 0 else {
+            dismissComposerCamera()
+            return
+        }
+        let attachment = ChatDraftAttachment(data: capture.jpeg, mimeType: "image/jpeg", filename: "camera-photo.jpg")
+        sendFlight.images.store(
+            AssistantComposerImageCache.Entry(thumbnail: capture.snapshot, pixelSize: capture.snapshot.size),
+            for: attachment.id
+        )
+        let handoffID = UUID()
+        let transition = navigation.attachmentTransition
+        transition.stage(
+            handoffID: handoffID,
+            snapshot: capture.snapshot,
+            cornerRadius: AssistantMotionComposerMetrics.cameraRadius,
+            source: .cameraCapture,
+            motion: .contract
+        )
+        // The contraction itself is the insertion animation. Lay out the
+        // concealed destination at its final position behind the camera
+        // before letting the snapshot fly. Animating the strip insertion
+        // independently makes its UIKit anchor report a transient position
+        // below the final tile, producing a visible jump on the handoff.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            transition.land(handoffID: handoffID, on: attachment.id)
+            pendingAttachments.append(attachment)
+            composerState.updateAttachments(
+                count: pendingAttachments.count,
+                hasScanSuggestions: scanHandoffContext?.isVisible(with: pendingAttachments) ?? false
+            )
+        }
+        UIAccessibility.post(notification: .announcement, argument: "Photo added to your message. Nothing is sent until you tap Send.")
+    }
+
+    /// Sends the draft and flies its photos and text from their composer
+    /// frames to their transcript destinations while the composer and the
+    /// keyboard contract. A streaming run turns the control into Stop.
+    private func sendMotionDraft() {
+        if chatService.isStreaming {
+            chatService.cancelCurrentRun()
+            return
+        }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !pendingAttachments.isEmpty else { return }
+
+        // Capture every source before anything changes.
+        let draftImages = pendingAttachments.filter(\.isImage)
+        let imageSources: [(ChatDraftAttachment, CGRect, UIImage)] = draftImages.compactMap { attachment in
+            guard let frame = composerFrames.tiles[attachment.id],
+                  let image = sendFlight.images.entry(for: attachment.id)?.thumbnail
+            else { return nil }
+            return (attachment, frame, image)
+        }
+        let textSource = composerFrames.textField
+        closeAttachmentMenuInstantly()
+
+        guard let messageID = submitDraft(text),
+              let message = currentThread?.safeMessages.first(where: { $0.id == messageID })
+        else { return }
+
+        var items: [AssistantSendFlightCoordinator.Item] = []
+        let sentImages = message.safeAttachments.filter(\.isImage)
+        var claimed = Set<UUID>()
+        for (draftAttachment, frame, image) in imageSources {
+            guard let sent = sentImages.first(where: { !claimed.contains($0.id) && $0.data == draftAttachment.data }) else {
+                continue
+            }
+            claimed.insert(sent.id)
+            sendFlight.images.alias(draftAttachment.id, to: sent.id)
+            items.append(.init(
+                id: .attachment(sent.id),
+                source: frame,
+                content: .image(
+                    image,
+                    sourceRadius: AssistantMotionComposerMetrics.tileRadius,
+                    targetRadius: AssistantMotionComposerMetrics.sentPhotoRadius
+                )
+            ))
+        }
+        if !text.isEmpty {
+            items.append(.init(id: .text(messageID: messageID), source: textSource, content: .text(text)))
+        }
+        // Ghosts appear at their sources in the same update that clears the
+        // draft, so nothing blinks.
+        sendFlight.begin(messageID: messageID, items: items)
+        inputFocused = false
     }
 
     private var editingHeaderRow: some View {
@@ -1110,8 +1544,15 @@ struct ChatView: View {
     }
 
     private func sendMessage(_ text: String) {
+        _ = submitDraft(text)
+    }
+
+    /// Persists and starts the run through ChatService; on acceptance clears
+    /// the composer and returns the new user message's ID.
+    @discardableResult
+    private func submitDraft(_ text: String) -> UUID? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || !pendingAttachments.isEmpty, !chatService.isStreaming else { return }
+        guard !trimmed.isEmpty || !pendingAttachments.isEmpty, !chatService.isStreaming else { return nil }
 
         let thread: ChatThread
         if let current = currentThread {
@@ -1136,15 +1577,15 @@ struct ChatView: View {
             result = chatService.submit(trimmed, attachments: attachments, in: thread)
         }
 
-        if case .accepted = result {
-            withAnimation(composerSurfaceAnimation) {
-                pendingAttachments = []
-                draft = ""
-                self.editingMessageID = nil
-                scanHandoffContext = nil
-                composerState.handleMessageSubmitted()
-            }
+        guard case .accepted(_, let messageID) = result else { return nil }
+        withAnimation(composerSurfaceAnimation) {
+            pendingAttachments = []
+            draft = ""
+            self.editingMessageID = nil
+            scanHandoffContext = nil
+            composerState.handleMessageSubmitted()
         }
+        return messageID
     }
 
     private func beginEditing(_ message: ChatMessage) {
@@ -1182,6 +1623,105 @@ struct ChatView: View {
         activeThread = thread
     }
 }
+
+#if DEBUG
+// MARK: - Composer motion demo (Debug only)
+
+/// Drives the production composer for screen recordings. See
+/// `AssistantComposerDemo` for launch requirements; every step below calls
+/// the same handlers the on-screen controls call.
+extension ChatView {
+    fileprivate func startComposerDemoIfNeeded() async {
+        guard AssistantComposerDemo.isActive, isSelected, !hasStartedComposerDemo else { return }
+        hasStartedComposerDemo = true
+        // A fresh conversation in the UI-test in-memory store.
+        if !messages.isEmpty || currentThread == nil {
+            startNewThread()
+        }
+        if AssistantComposerDemo.mode == .autoplay {
+            await runComposerDemoAutoplay()
+        }
+    }
+
+    fileprivate func attachDemoSamplePhoto() {
+        guard remainingImageAttachmentSlots > 0 else { return }
+        let index = pendingAttachments.count + 1
+        let image = AssistantComposerDemo.sampleImage(index: index)
+        Task { @MainActor in
+            guard let capture = await AssistantComposerCaptureEncoder.prepare(image),
+                  remainingImageAttachmentSlots > 0 else { return }
+            let attachment = ChatDraftAttachment(data: capture.jpeg, mimeType: "image/jpeg", filename: "sample-photo-\(index).jpg")
+            sendFlight.images.store(
+                AssistantComposerImageCache.Entry(thumbnail: capture.snapshot, pixelSize: capture.snapshot.size),
+                for: attachment.id
+            )
+            withAnimation(composerSurfaceAnimation) {
+                pendingAttachments.append(attachment)
+                syncComposerAttachmentsState()
+            }
+        }
+    }
+
+    private func runComposerDemoAutoplay() async {
+        func pause(_ milliseconds: Int) async -> Bool {
+            try? await Task.sleep(for: .milliseconds(milliseconds))
+            return !Task.isCancelled && isSelected
+        }
+        func type(_ text: String) async -> Bool {
+            for character in text {
+                draft.append(character)
+                guard await pause(45) else { return false }
+            }
+            return true
+        }
+        func waitUntilIdle() async -> Bool {
+            for _ in 0..<80 where chatService.isStreaming {
+                guard await pause(100) else { return false }
+            }
+            return await pause(1_200)
+        }
+
+        // 1. `+` grows into the panel → Take Photo → capture contracts into a tile.
+        guard await pause(1_400) else { return }
+        toggleComposerOverlay(.attachments)
+        guard await pause(1_000) else { return }
+        handleAttachmentMenuAction(.camera)
+        guard await pause(1_400) else { return }
+        cameraShutterSignal += 1
+        guard await pause(1_400) else { return }
+
+        // 2. Focus persists while the panel adds a second photo.
+        inputFocused = true
+        guard await pause(800) else { return }
+        toggleComposerOverlay(.attachments)
+        guard await pause(900) else { return }
+        handleAttachmentMenuAction(.library)
+        guard await pause(1_000) else { return }
+
+        // 3. Photos + text send; Stop is visible while the scripted reply runs.
+        guard await type("What's in this meal?") else { return }
+        guard await pause(700) else { return }
+        sendMotionDraft()
+        guard await waitUntilIdle() else { return }
+
+        // 4. Text-only send.
+        inputFocused = true
+        guard await pause(700) else { return }
+        guard await type("How am I doing today?") else { return }
+        guard await pause(600) else { return }
+        sendMotionDraft()
+        guard await waitUntilIdle() else { return }
+
+        // 5. Image-only send.
+        toggleComposerOverlay(.attachments)
+        guard await pause(900) else { return }
+        handleAttachmentMenuAction(.library)
+        guard await pause(1_100) else { return }
+        sendMotionDraft()
+        _ = await waitUntilIdle()
+    }
+}
+#endif
 
 // MARK: - Direct transcript observation
 
@@ -1489,16 +2029,69 @@ private struct ChatResponseInfoView: View {
 struct ChatBubble: View {
     let message: ChatMessage
 
+    /// Present while the motion composer is active; destinations report
+    /// their frames to it and stay hidden until their copy lands.
+    @Environment(AssistantSendFlightCoordinator.self) private var sendFlight: AssistantSendFlightCoordinator?
+
     var body: some View {
-        bubbleContent
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .glassEffect(
-                message.role == .user
-                    ? .regular.tint(.blue.opacity(0.35))
-                    : .regular,
-                in: .rect(cornerRadius: 20)
-            )
+        if message.role == .user, AssistantComposerMotionFeature.isEnabled() {
+            motionUserBody
+        } else {
+            bubbleContent
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .glassEffect(
+                    message.role == .user
+                        ? .regular.tint(.blue.opacity(0.35))
+                        : .regular,
+                    in: .rect(cornerRadius: 20)
+                )
+        }
+    }
+
+    // MARK: Motion composer destinations (Preview/Debug)
+
+    /// Photos sit outside the text bubble, right-aligned, at their own
+    /// aspect; the text bubble follows. Each is the landing target of the
+    /// matching draft element.
+    private var motionUserBody: some View {
+        let attachments = message.safeAttachments
+        let photos = attachments.filter(\.isImage)
+        let documents = attachments.filter { !$0.isImage }
+        let showsFill = sendFlight?.showsBubbleFill(messageID: message.id) ?? true
+        return VStack(alignment: .trailing, spacing: 7) {
+            if !photos.isEmpty {
+                AssistantTrailingFlowLayout(spacing: 8) {
+                    ForEach(photos, id: \.id) { photo in
+                        AssistantSentPhoto(attachment: photo, images: sendFlight?.images)
+                            .assistantSendDestination(.attachment(photo.id), coordinator: sendFlight)
+                    }
+                }
+            }
+            if !message.text.isEmpty || !documents.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(documents, id: \.id) { attachment in
+                        attachmentView(attachment)
+                    }
+                    if !message.text.isEmpty {
+                        Text(message.text)
+                            .font(.body)
+                            .textSelection(.enabled)
+                            .assistantSendDestination(.text(messageID: message.id), coordinator: sendFlight)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background {
+                    if showsFill {
+                        Color.clear
+                            .glassEffect(.regular.tint(.blue.opacity(0.35)), in: .rect(cornerRadius: 20))
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: AssistantSendPath.duration * 0.3), value: showsFill)
+            }
+        }
     }
 
     private var bubbleContent: some View {
