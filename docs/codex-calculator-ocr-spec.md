@@ -3,11 +3,8 @@
 ## Project context
 - **App:** OpenFoodJournal — iOS 26.2+ food journal. SwiftUI + Liquid Glass, SwiftData + CloudKit (private DB), no SPM deps.
 - **Branch:** `app-store`.
-- **Build/verify (compile-only; no simulators installed):**
-  ```
-  xcodebuild -project OpenFoodJournal.xcodeproj -scheme OpenFoodJournal -destination generic/platform=iOS build
-  ```
-- Optional but helpful: read `.claude/skills/openfoodjournal/SKILL.md` for conventions.
+- **Build/verify:** Follow the current [build-safety and Cloud CI guidance](../.agents/skills/openfoodjournal/references/build-safety.md).
+- Read [the project skill](../.agents/skills/openfoodjournal/SKILL.md) for conventions.
 
 ## Why
 The "Nutrition Calculator" feature lets a user build a restaurant meal (e.g. a Chipotle bowl) from saved ingredients. Its prior OCR import was backwards and confusing: it dumped a whole image at Gemini, asked Gemini to extract *many* rows and *invent* a group/ingredient/portion structure, then auto-binned them by fuzzy name match. The user never named anything.
