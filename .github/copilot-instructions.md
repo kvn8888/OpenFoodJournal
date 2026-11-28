@@ -1,3 +1,7 @@
+# OpenFoodJournal
+
+Read [AGENTS.md](../AGENTS.md) for repository guidance and the canonical skills under `.agents/skills/`. Do not maintain a second copy of project knowledge in Copilot-specific instructions.
+
 <!-- ROCKETRIDE:BEGIN -->
 
 # RocketRide — AI Pipeline Builder
