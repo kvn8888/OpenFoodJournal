@@ -191,9 +191,10 @@ struct AssistantComposerChoreographyTests {
     @Test("camera card is 3:4 like the capture and tile, and the reveal grows from the panel")
     func cameraReveal() {
         let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let card = AssistantCameraReveal.cardFrame(in: bounds, bottomInset: 15)
+        let bottomInset: CGFloat = 15
+        let card = AssistantCameraReveal.cardFrame(in: bounds, bottomInset: bottomInset)
         #expect(abs(card.width / card.height - 0.75) < 0.01)
-        #expect(card.maxY == 874 - 15)
+        #expect(abs(card.maxY - (bounds.maxY - bottomInset)) < 0.0001)
         #expect(bounds.contains(card))
 
         let panel = CGRect(x: 10, y: 600, width: 248, height: 182)
