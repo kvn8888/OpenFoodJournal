@@ -5,7 +5,7 @@ description: Living project knowledge for OpenFoodJournal — an iOS 26 food jou
 
 # OpenFoodJournal — Project Knowledge
 
-This is the single source of truth for any LLM agent working on this project. Read this before writing code. Update it when things change.
+This is the branch-local project skill. Read it before changing this checkout and update it when things change. `main` is a legacy July 2026 snapshot, not the current `testflight` or `app-store` architecture; use the skills on the branch you are working on.
 
 ## Quick Facts
 
@@ -17,6 +17,7 @@ This is the single source of truth for any LLM agent working on this project. Re
 | State Pattern | `@Observable` + `@Environment` injection (no singletons) |
 | Bundle ID | `k3vnc.OpenFoodJournal` |
 | Build System | Xcode (xcodebuild), no SPM dependencies |
+| Build Notes | This branch predates Debug/Preview isolation and iOS Cloud CI. See [build and data safety](references/build-safety.md); do not build/install the shipping iOS app locally. |
 | AI Backend | Direct Gemini REST API (BYOK — user provides own API key, stored in Keychain) |
 | App Entry | `MacrosApp` in `OpenFoodJournalApp.swift` |
 
@@ -42,11 +43,11 @@ MacrosApp (creates ModelContainer w/ CloudKit + 4 @Observable services)
 See [references/models.md](references/models.md) for full property lists.
 
 - **`DailyLog`** — `@Model`, keyed by `date` normalized to midnight (no `@Attribute(.unique)` — CloudKit can't enforce uniqueness; app-level dedup in `fetchOrCreateLog(for:)`). Owns `[NutritionEntry]?` (optional for CloudKit) via cascade delete. Uses `safeEntries` computed property for reads.
-- **`NutritionEntry`** — `@Model`, stores core macros (cal/protein/carbs/fat) + dynamic `micronutrients: [String: MicronutrientValue]` + brand/serving/servingCount/servingQuantity/servingUnit/servingMappings. `@Attribute(.externalStorage)` on `sourceImage`.
+- **`NutritionEntry`** — `@Model`, stores core macros (cal/protein/carbs/fat) + dynamic `micronutrients: [String: MicronutrientValue]` + brand/serving/servingCount/servingQuantity/servingUnit/servingMappings. Source image data is not stored on this branch.
 - **`SavedFood`** — `@Model`, reusable food template in Food Bank. Same fields as NutritionEntry minus meal/log context. Includes `lastUsedAt: Date` (defaults to `createdAt`) for "Last Used" sorting. Created from entries, manual input, or directly from ManualEntryView's "Add to Journal & Food Bank" action.
 - **`TrackedContainer`** — `@Model`, weight-based container tracking. Snapshots food nutrition at creation time. Start weight → final weight → derived consumption via `consumedServings` math.
 - **`UserGoals`** — `@Observable @MainActor`, uses `@ObservationIgnored @AppStorage` for each goal property to avoid property-wrapper conflicts.
-- **`Preferences`** — `@Model`, singleton row for UI customization. Stores `ringSlot1..5` (nutrient IDs for MacroSummaryBar configurable rings). `Preferences.current(in:)` static factory fetches-or-creates the singleton. Synced to Turso via `GET/PUT /api/preferences`. Added to `ModelContainer` in app init. Sheets use `@Bindable var prefs: Preferences` for direct binding.
+- **`Preferences`** — `@Model`, singleton row for UI customization. Stores `ringSlot1..5` (nutrient IDs for MacroSummaryBar configurable rings). `Preferences.current(in:)` static factory fetches-or-creates the singleton. Persisted locally with SwiftData and synced via CloudKit. Added to `ModelContainer` in app init. Sheets use `@Bindable var prefs: Preferences` for direct binding.
 - **`MealType`** — enum: `.breakfast`, `.lunch`, `.dinner`, `.snack`
 - **`ScanMode`** — enum: `.label`, `.foodPhoto`, `.barcode`, `.manual`
 - **`ServingSize`** — enum: `.mass(grams:)`, `.volume(ml:)`, `.both(grams:ml:)`. Stores canonical SI values. Has `availableUnits: [String]` (dimension-appropriate unit list), `convert(_:from:to:) -> Double?` (handles same-dimension and cross-dimension via density for `.both`). Static tables: `massConversions` (g/oz/kg/lb), `volumeConversions` (mL/cup/tbsp/tsp/fl oz/L). `type: String` returns "mass"/"volume"/"both" for JSON serialization.
@@ -112,7 +113,7 @@ User taps "Search Open Food Facts" in Food Bank "+" menu
   → User reviews/edits pre-filled data → saves to journal
 ```
 
-## CloudKit Sync Architecture (app-store branch)
+## CloudKit Sync Architecture
 
 ```
 iOS App (SwiftData + CloudKit)
@@ -134,33 +135,11 @@ iOS App (SwiftData + CloudKit)
 
 **Data migration**: TursoMigrationView was deleted — CloudKit replaced Turso and the migration tool is dead code. All data now syncs via CloudKit Private Database automatically.
 
-**Server**: Express.js on Render — exists in repo for `main` branch usage but is NOT used by the `app-store` branch at all. The iOS app calls Gemini REST API directly (BYOK). No server dependency.
-
-**Turso migration pattern** (`server/db.js`): Use `PRAGMA table_info(table_name)` to check existing columns before running `ALTER TABLE ... ADD COLUMN`. Idempotent on re-deploy. Example:
-```javascript
-const info = await db.execute("PRAGMA table_info(nutrition_entries)");
-const cols = info.rows.map(r => r.name);
-if (!cols.includes("serving_type")) {
-  await db.execute("ALTER TABLE nutrition_entries ADD COLUMN serving_type TEXT");
-  // ...
-}
-```
-
-**Server tables**: `daily_logs`, `nutrition_entries`, `saved_foods`, `tracked_containers`, `user_goals` — schema in `server/db.js`.
-
-**API endpoints** (mounted at `/api`):
-- `GET /api/sync?since=ISO_TIMESTAMP` — Full or incremental data pull
-- `POST/GET/PUT/DELETE /api/entries`, `/api/foods`, `/api/containers`
-- `GET/PUT /api/goals`
-- Entries auto-create their parent `daily_log` on POST
-
-**Sync integration points** — CloudKit sync is fully automatic. No per-view sync calls needed. All SwiftData mutations are automatically pushed to CloudKit.
-
-**Environment vars** (Render): `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (falls back to `file:local.db` for dev)
+**Server**: No server code or runtime proxy is present in this checkout; the app calls Gemini directly. CloudKit sync is fully automatic, with no per-view sync calls required.
 
 ## Known Gotchas
 
-1. **`xcodebuild` is stricter than Xcode IDE** — missing `import SwiftData` may compile in previews but fail in CLI builds. Always verify with `xcodebuild`.
+1. **`xcodebuild` is stricter than Xcode IDE** — missing `import SwiftData` may compile in previews but fail in CLI builds. See [build and data safety](references/build-safety.md) for branch-specific verification guidance.
 2. **`.easeInOut` is a static property** — don't write `.easeInOut(value:)`. The `value:` belongs to `.animation(_:value:)`.
 3. **Ternary type mismatch** — `.primary` is `HierarchicalShapeStyle`, `.orange` is `Color`. Use `Color.primary` to unify.
 4. **`@ObservationIgnored` on `@AppStorage`** — required in `UserGoals` to avoid double-wrapper conflict. Every new `@AppStorage` property needs it.
@@ -183,7 +162,7 @@ if (!cols.includes("serving_type")) {
 
 **v1.1 features**: Open Food Facts search, barcode scanning, faster food photo scans (lite model default), reorderable nutrient rings, nutrition history navigation (day/week/month with date picker).
 
-## Entitlements (app-store branch)
+## Entitlements
 
 Already configured in `OpenFoodJournal.entitlements`:
 - `com.apple.developer.icloud-services`: CloudKit
@@ -191,25 +170,21 @@ Already configured in `OpenFoodJournal.entitlements`:
 - `aps-environment`: development (auto-switches to production on Archive)
 - `UIBackgroundModes`: remote-notification
 
-**Still needed** (must add to entitlements):
-- `com.apple.developer.healthkit` (HealthKit usage compiles but entitlement missing)
-
-**Still needed** (provisioning profile):
-- Enable iCloud + Push Notifications capabilities in Apple Developer portal
-- Regenerate provisioning profile
+HealthKit is also enabled in `OpenFoodJournal.entitlements`. Both configurations use this production identity, so do not install development builds on the user's device.
 
 ## Branches
 
-- **`main`** — Original Turso sync architecture. `SyncService.swift` present, all views have fire-and-forget sync Tasks. Used for developer's personal Turso instance.
-- **`app-store`** — CloudKit sync, no Turso dependency. `SyncService.swift` deleted, all sync Tasks removed. `TursoMigrationView` for one-time data import. This is the App Store submission branch.
+- **`main`** — Legacy checkout of the CloudKit and direct-Gemini app; no server or `SyncService` is present.
+- **`testflight`** — Current integration and Preview UAT branch; consult its branch-local project skill for the newer architecture and build safety.
+- **`app-store`** — Current default and production release branch; consult its branch-local skill.
 
 ## Conventions
 
 - **Comments**: Explain *why*, not *what*. Entry-level devs should understand each function's purpose.
 - **File creation**: Build large files in small chunks to avoid network errors.
 - **Retrospectives**: Live in `docs/`. Update when later fixes change the story.
-- **Skills**: This file is the project skill. Update it when architecture or requirements change.
-- **Commits**: Descriptive messages. Push after every significant change.
+- **Skills**: `.agents/skills/` is the only maintained skill directory. Update this living project skill and affected references in the same change set as architecture, requirements, models, services, views, APIs, conventions, or newly discovered gotchas.
+- **Commits**: Use descriptive messages. Do not push or release unless requested.
 
 **DailyLogView container**: Uses a `List` (not ScrollView+LazyVStack) with `.listStyle(.plain)` + `.scrollContentBackground(.hidden)`. `WeeklyCalendarStrip` and `MacroSummaryBar` are plain List rows with `listRowBackground(Color.clear)` + `listRowSeparator(.hidden)`. Meal sections use `MealSectionView` which returns a `Section{}` that becomes a proper sticky List section header in a List context. All swipe actions are on the `MealSectionView` Button wrapper (not on `EntryRowView`).
 
@@ -223,14 +198,13 @@ Already configured in `OpenFoodJournal.entitlements`:
 
 **EditEntryView**: Has full serving-mappings section (same as LogFoodSheet). Uses shared `AddServingMappingSheet` (defined in LogFoodSheet.swift, internal not private). `addMapping()` calls `nutritionStore.saveEntry(entry)`.
 
-## Current State (Last Updated: 2026-04-02)
+## Historical feature summary (2026-04-02; verify against the checkout)
 
-- **Branch: `app-store`** — CloudKit migration complete, all Turso sync code removed
+- CloudKit migration complete; legacy Turso sync code is absent from this checkout.
 - App structure complete: all models, services, and views implemented
 - 4-tab layout: Journal, Food Bank, History, Settings (Containers accessed via RadialMenuButton)
-- Builds successfully with `xcodebuild` (generic/platform=iOS, signing disabled)
+- Historical generic iOS compile passed; current verification status is not implied.
 - SwiftData + CloudKit Private Database for data persistence and sync
-- Render proxy deployed at `openfoodjournal.onrender.com` (Gemini scan proxy only)
 - Food Bank: save foods from scan/manual entry, browse/search/sort, log to journal
 - **Open Food Facts integration**: search 4M+ products, add to journal/food bank, debounced search, per-serving nutrition
 - **Food Bank "+" toolbar menu**: Search Open Food Facts, Manual Entry (replaces empty-state-only guidance)
@@ -261,9 +235,7 @@ Already configured in `OpenFoodJournal.entitlements`:
 **First submission rejected (Guideline 1.4.1 — Physical Harm)**: App provided health/nutrition data without citations. Fixed by adding `HealthDisclaimerView` (Settings → Sources & Disclaimers) with FDA Daily Values links, Atwater system reference, AI estimation disclaimer, and general medical disclaimer. Inline citations added to NutritionDetailView, ScanResultCard, and GoalsEditorView.
 
 **Other audit findings to address before next submission:**
-- README.md describes `main` branch architecture (Turso/Express), not `app-store` branch. Update README or add branch-specific note.
 - Reviewer notes previously contained false HealthKit claim ("data is never read") — corrected to list all read/write types.
-- `server/` directory and `render.yaml` are dead code on `app-store` branch — reviewers clicking the GitHub link may be confused.
 - AGPL-3.0 license has App Store exception in LICENSE_NOTICE.md — Apple may or may not flag this.
 - Privacy policy is web-only (GitHub link) — fails offline. Consider embedding a copy in-app.
 
