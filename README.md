@@ -1,101 +1,113 @@
 # OpenFoodJournal
 
-A privacy-first iOS food journal with AI-powered nutrition scanning. Point your camera at a nutrition label or a plate of food and get instant macro/micronutrient tracking — no manual data entry required.
+A privacy-first iOS food journal with AI-powered nutrition scanning, an integrated nutrition assistant, and Siri food logging. Point your camera at a nutrition label, a barcode, or a plate of food, or log by voice with Siri to track macros and micronutrients with minimal manual entry.
 
-Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
+Built with SwiftUI, SwiftData, App Intents, and Liquid Glass for iOS 26.2+.
 
 ---
 
 ## Features
 
-### AI-Powered Scanning
-- **Nutrition label scan** — Capture up to 4 angles of a product label. Gemini Flash combines the photos to extract macros and micronutrients.
-- **Food photo recognition** — Capture up to 4 angles of one meal portion. Gemini combines the photos to estimate calories, protein, carbs, fat, and common micros.
-- **AI food search** — Search by text from the Food Bank. Gemini uses Google Search grounding to find nutrition data, then opens the editable review form.
-- **Review before logging** — Every scan result is editable before committing to your journal.
+### AI-Powered Scanning and Barcode Lookup
+- **Nutrition label scan**: Capture up to 4 angles of a product label to extract macros, serving details, and micronutrients.
+- **Food photo recognition**: Capture up to 4 angles of a meal with an optional text prompt to estimate calories, macros, and common micronutrients in Lite or Pro mode.
+- **Camera controls**: Opens directly to the live preview with 0.5x, 1x, and 2x zoom controls, torch and photo library buttons, exact visible-frame cropping, and redo support without recapturing photos.
+- **Barcode scanning**: Detects barcodes on-device with Vision and looks up product nutrition via the Open Food Facts API.
+- **Multi-provider BYOK scanning**: Connects directly from your device to Google Gemini (with streamed thinking summaries), OpenRouter (with editable model slugs and optional Google Vertex routing), or any OpenAI-compatible endpoint.
+- **Review before logging**: Every scan or barcode result opens in an editable review card before saving to your journal, or directly to your Food Bank and Container Tracker. In `OFJ Preview` and Debug builds, food-photo and label scans can also hand staged photos straight into the Assistant composer for review before sending.
+
+### Siri and App Shortcuts
+- **Log Food Bank items by voice**: Use Siri or Shortcuts ("Log [food] in OpenFoodJournal" / "Add [food] to OpenFoodJournal") to log saved foods with stored serving conversions and a confirmation step before saving.
+- **Spoken meal logging with Assistant fallback**: Speak freeform meals ("Log food / Log a meal / Track food in OpenFoodJournal") with spoken-portion parsing, Food Bank search and disambiguation, Assistant nutrition estimation when no saved item matches, and confirmation before logging.
+- **Assistant handoff**: Launch directly into the Assistant ("Ask OpenFoodJournal Assistant to log food") when a meal needs extended research or custom editing.
+- **Authenticated writes**: Siri logging intents require device authentication and commit idempotently through the same SwiftData and Apple Health pipeline as the app.
+
+### AI Nutrition Assistant
+- **Persistent synced conversations**: Chat over your nutrition data in CloudKit-synced threads with streaming responses, coordinated composer motion, and an activity banner when switching tabs.
+- **Bring your own model**: Supports Google Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Meta Muse Spark, or any OpenAI-compatible endpoint (such as LiteLLM or self-hosted vLLM).
+- **Independent web research**: Pair any conversation model with model-native search, Tavily, Parallel, or Exa, plus direct URL fetching and saved conversation source artifacts.
+- **Tool-assisted actions**: Query daily summaries, entries, goals, saved foods, nutrition calculators, and Apple Health active energy; create or update journal entries, foods, goals, and calculators with confirmation and idempotency safeguards.
+- **Attachments, context, and background recovery**: Attach images or PDFs, choose a context budget (`Efficient`, `Balanced`, or `Maximum`), rely on automatic context compaction that preserves original thread history, resume cleanly across backgrounding, and inspect per-response tokens, cost, and request details from the Response Info sheet.
 
 ### Daily Journal
-- **Weekly calendar strip** — Horizontally scrollable with momentum snapping, progress rings per day, 52 weeks of history.
-- **Macro summary bar** — At-a-glance calorie count + protein/carbs/fat progress rings + two configurable micronutrient ring slots (long-press to edit).
-- **Meal sections** — Breakfast, lunch, dinner, snack. Swipe to edit or delete entries. Tap to view full nutrition detail.
-- **Radial action menu** — Bottom-center FAB fans out into Scan / Manual Entry / Containers / Food Bank shortcuts.
+- **Weekly calendar strip**: Horizontally scrollable 52-week strip with momentum snapping, adaptive calorie progress rings, and a subtle selected-day calorie gradient.
+- **Macro summary bar**: Daily calorie total, macro progress rings, and configurable nutrient ring slots (long-press to customize).
+- **Meal sections and schedule**: Breakfast, lunch, dinner, and snack sections with configurable local-time meal windows in Settings. Swipe to edit, delete, or save any logged entry to the Food Bank.
+- **Food imagery**: Optionally display Food Bank icons alongside logged journal entries.
+- **Radial action menu**: Bottom-center Liquid Glass menu (tap or press-and-drag) fanning out into Scan, Manual Entry, Containers, and Food Bank shortcuts.
 
 ### Food Bank
-- **Save foods for reuse** — Any scanned or manually entered food can be saved to your personal library.
-- **Composite foods** — Combine saved foods into one reusable portion while keeping ingredient snapshots independent from future source-food edits.
-- **Nutrition calculators** — Build restaurant or brand calculators with runtime groups, user-defined portion labels, Gemini OCR import from screenshots, reusable presets, and journal logs that snapshot the selected nutrition.
-- **Search, sort, log** — Find saved foods by name, sort by last used or alphabetical, swipe right to log directly.
-- **Cosmetic archive** — Foods not logged in over two weeks hide from the main list, but stay searchable and available from the Archive menu.
-- **Serving mappings** — Define per-food unit conversions (e.g., "1 cup = 244g") for accurate re-logging in different portions.
+- **Personal food library**: Save scanned, searched, or manually entered foods for reuse, with search, sorting (including Last Used, Alphabetical, and Brand Name), brand filters, and bulk brand consolidation (`Manage Brands`).
+- **Open Food Facts search**: Search the Open Food Facts database directly from the Food Bank `+` menu, with zero-nutrition placeholder entries filtered out automatically.
+- **Shelf Recommendations ("Good Fits")**: Mark foods you currently have on hand. Once your daily calories reach a configurable threshold, an on-device deterministic engine suggests portion-sized fits based on your Energy Intent (`Cut`, `Maintain`, `Bulk`, `Custom`), Nutrition Emphasis (`Balanced`, `Protein Focus`, `Fiber Focus`, `Low Sodium`, `Custom`), optional guarded rolling-week context, and optional calorie or sodium hard caps. Runs completely locally without AI or network calls.
+- **Composite foods**: Combine saved foods into reusable multi-ingredient portions whose snapshots stay independent from later edits to source foods.
+- **Nutrition calculators**: Build restaurant or brand meal calculators with ingredient portions, AI OCR import from screenshots or photos, reusable saved customizations, and snapshot-based journal logging.
+- **Generated food icons**: Optionally generate text emojis or circular food icon images (via Gemini or an OpenAI-compatible `/images/generations` endpoint) with on-device Apple Vision foreground masking for transparent icons.
+- **Cosmetic archive**: Foods unused for more than 14 days (unless placed on the Shelf) hide from the active list while remaining searchable and accessible from the Archive view.
+- **Serving conversions and repeat logging**: Supports mass, volume, and custom per-food serving mappings (such as "1 cup = 244g"), locale-aware numeric entry, and automatic recall of your last-used quantity and unit when re-logging.
 
 ### Container Tracking
-- **Weight-based tracking** — For bulk items like protein tubs or cereal boxes. Enter start weight, weigh when done, and the app derives exact consumption.
-- **Recently used** — Quick access to the last 8 foods you've tracked in containers.
+- **Weight-based tracking**: Track bulk items such as protein tubs or cereal boxes by entering a starting weight and recording the final weight to calculate exact consumption, with the last completed weight prefilled for repeat runs.
+- **Immediate tare logging**: Use the `Use Tare` flow to weigh an empty and loaded container and log a gram-based entry immediately without keeping an active container open.
+- **Quick restart**: The food picker prioritizes foods by recent container activity, and completed containers can launch a new run directly.
 
-### Micronutrient Tracking
-- **30 FDA-recognized nutrients** — Vitamins A through K, minerals, fiber, cholesterol, and more, each with daily value targets.
-- **Configurable summary rings** — Choose which two micronutrients appear on your daily dashboard.
-- **Full breakdown view** — Expandable progress bars for every tracked micronutrient.
+### Micronutrient Tracking, History, and Charts
+- **37 tracked micronutrients**: Covers 13 vitamins, 14 minerals, and 10 other nutrients (fiber, total and added sugars, saturated/mono/polyunsaturated/trans fats, cholesterol, water, and caffeine) with FDA Daily Value targets.
+- **Calendar and trend views**: Month calendar grid with color-coded progress indicators, plus Week and Month macro bar charts with recorded-day averages and visible coverage.
+- **Drill-downs and pinned nutrients**: Browse an alphabetical strip of tracked micronutrients (long-press to pin favorites), tap any day for full breakdowns, or inspect all nutrients contributed by a specific food.
 
-### History & Charts
-- **Calendar grid** — Month view with color-coded progress indicators per day.
-- **Macro bar charts** — Weekly/monthly trends for each macro, with over-goal visual indicators.
-- **Nutrition detail** — Tap any day to see full macro and micro breakdowns.
-
-### Health & Sync
-- **Apple HealthKit** — Opt-in idempotent sync for calories, protein, carbs, fat, and 10+ micronutrients. Writes use deterministic sample identifiers so edits replace OpenFoodJournal-owned samples instead of duplicating them. Reads active energy burned for net calorie display.
-- **iCloud sync** — Local-first SwiftData with automatic CloudKit sync across all your Apple devices.
-- **Optional Turso integration** — Push a debuggable copy of local/iCloud app data and append redacted AI diagnostics to your own Turso database for SQL inspection. SwiftData remains the source of truth for app state.
-- **Spreadsheet CSV export** — Export journal entries with stable IDs, ISO dates, macros, serving basics, and micronutrient columns for analysis.
-- **Backup export/import** — Versioned JSON backup restores journal entries, Food Bank foods, containers, preferences, and goals by UUID without duplicating repeated imports.
-- **Appearance themes** — Blue, Harvest Orange, Leaf Green, and Berry Purple tint the app; the Log Food sheet pairs the selected accent with a compact quantity, nutrition, micronutrient, unit, and meal workflow.
-- **AI diagnostic export** — Export the last 14 days of redacted scan, search, Assistant, tool, latency, token, and cost telemetry from your configured Turso database. Prompts, answers, journal/HealthKit values, sources, attachments, and API keys are excluded.
-- **Gemini usage total** — Settings shows a local running estimate of Gemini token cost and token usage, with reset controls.
-
-### Sources & Disclaimers
-- **FDA citations** — Daily Value percentages linked to 21 CFR §101.9 and FDA guidelines.
-- **AI accuracy notes** — Inline disclaimers on scan results noting estimates may differ from actual values.
-- **Health disclaimer** — Clear "Not Medical Advice" notice with links to all data sources.
+### Health, Sync, Privacy, and Data
+- **Apple HealthKit**: Opt-in idempotent sync for calories, macros, and 35 dietary micronutrients using deterministic sample identifiers so edits replace OpenFoodJournal-owned samples instead of creating duplicates. Includes automatic reconciliation on launch/foreground, incremental sync and repair tools in Settings, and active energy burned read support.
+- **iCloud sync**: Local-first SwiftData storage with automatic CloudKit private database sync across your Apple devices.
+- **Isolated build lanes**: Separate bundle IDs and CloudKit containers isolate `OFJ Dev` (Debug), `OFJ Preview` (pre-prod UAT TestFlight), and `OpenFoodJournal` (Production) so testing never touches production iCloud data.
+- **Optional Turso integration**: Push a debuggable SQL mirror of local/iCloud data and append 14-day redacted AI diagnostics to your own Turso database over SQL-over-HTTP. SwiftData and CloudKit remain the sole source of truth.
+- **Exports and backups**: Export spreadsheet-friendly CSV files, create and restore versioned JSON backups (idempotent by UUID, excluding API keys and HealthKit state), or export 14 days of redacted AI diagnostic CSV telemetry from Turso.
+- **Appearance and cost tracking**: Choose from Blue, Harvest Orange, Leaf Green, or Berry Purple themes, and track local running estimates of token usage and cost in Settings.
+- **Sources and disclaimers**: Includes FDA 21 CFR 101.9 Daily Value citations, Atwater system references, inline AI estimation notices, and a "Not Medical Advice" disclaimer. See [PRIVACY.md](PRIVACY.md) for full data handling details.
 
 ---
 
 ## Architecture
 
+```text
++-------------------------------------------------------------------+
+|  iOS App (SwiftUI + SwiftData + App Intents + Liquid Glass)       |
+|                                                                   |
+|  MacrosApp (OpenFoodJournalApp.swift)                             |
+|    |- NutritionStore (CRUD, journal/HealthKit sync, backup/CSV)   |
+|    |- ScanService (camera/OCR/icons -> Gemini/OpenRouter/Custom)  |
+|    |- ChatService (provider-neutral Assistant agent + tools)      |
+|    |- SiriFoodLoggingService (App Intents + spoken query parser)  |
+|    |- OpenFoodFactsService (product search + barcode lookup)      |
+|    |- ShelfRecommendationEngine (local deterministic scorer)      |
+|    |- HealthKitService (idempotent Apple Health read/write)       |
+|    |- TursoMirrorService (optional SQL mirror + redacted logs)    |
+|    |- RuntimeModelCatalog (models.dev metadata cache + fallback)  |
+|    |- KeychainService (API keys + optional Turso credentials)     |
+|    `- UserGoals / MealTimeSettings (@Observable + @AppStorage)    |
+|                                                                   |
+|  ContentView (4-tab TabView)                                      |
+|    |- Journal   -> DailyLogView (pushes SettingsView in toolbar)  |
+|    |- Food Bank -> FoodBankView                                   |
+|    |- History   -> HistoryView                                    |
+|    `- Assistant -> ChatView                                       |
++----------------+-----------------------+--------------------------+
+                 |                       |
+   Direct HTTPS (BYOK / public APIs)     | CloudKit (automatic)
+                 v                       v
++-------------------------------+  +----------------------------+
+| AI & Research Providers       |  | iCloud Private Database    |
+| (Gemini, OpenRouter, OpenAI,  |  | (isolated per lane:        |
+|  Azure, Anthropic, Muse Spark,|  |  Production / Preview /    |
+|  OpenAI-compatible, Tavily,   |  |  Dev)                      |
+|  Parallel, Exa, OFF,          |  +----------------------------+
+|  models.dev, optional Turso)  |
++-------------------------------+
 ```
-┌─────────────────────────────────────────────┐
-│  iOS App (SwiftUI + SwiftData)              │
-│                                             │
-│  OpenFoodJournalApp                         │
-│    ├─ NutritionStore (CRUD + queries)       │
-│    ├─ ScanService (camera → Gemini REST)    │
-│    ├─ TursoMirrorService (mirror + AI logs) │
-│    ├─ HealthKitService (Apple Health)       │
-│    ├─ KeychainService (API key storage)     │
-│    └─ UserGoals (@Observable + @AppStorage) │
-│                                             │
-│  ContentView (4-tab TabView)                │
-│    ├─ Journal  → DailyLogView               │
-│    ├─ Food Bank → FoodBankView              │
-│    ├─ History  → HistoryView                │
-│    └─ Settings → SettingsView               │
-└──────────────┬──────────────────────────────┘
-               │
-    ┌──────────┴──────────┐
-    │ HTTPS (BYOK)        │ CloudKit (automatic)  │ optional SQL-over-HTTP
-    ▼                     ▼                       ▼
-┌────────────┐  ┌─────────────────┐       ┌─────────────────┐
-│ Gemini API │  │ iCloud Private  │       │ User Turso DB   │
-│ (Google)   │  │ Database        │       │ mirror + AI logs│
-└────────────┘  └─────────────────┘       └─────────────────┘
-```
 
-**Local-first**: SwiftData writes happen immediately for instant UI. CloudKit sync is automatic — the private database keeps all devices in sync transparently.
-
-**BYOK (Bring Your Own Key)**: Users provide their own Gemini API key (free from aistudio.google.com). The key is stored in the iOS Keychain and API calls go directly from the device — no proxy server involved.
-
-**Optional Turso integration**: Users can add their own Turso database URL and auth token in Settings → Data → Turso Integration. The app uses Turso SQL-over-HTTP directly. Journal/configuration/usage tables are push-only generation mirrors; detailed AI telemetry uses a separate append-only table with 14-day retention and a bounded local-only delivery outbox. Turso is never the source of truth for conversations or nutrition data.
-
-**Service injection**: All services are created at app launch and passed through SwiftUI's `@Environment`. No singletons.
+- **Local-first**: SwiftData writes happen immediately for responsive UI, and CloudKit syncs your private database across devices automatically. `OFJ Dev` (`iCloud.k3vnc.OpenFoodJournal.dev`) and `OFJ Preview` (`iCloud.k3vnc.OpenFoodJournal.preview`) stay isolated from production (`iCloud.k3vnc.OpenFoodJournal`).
+- **No backend proxy**: The app communicates directly from the device to the AI, research, and database services you choose. API keys and optional Turso credentials stay in the iOS Keychain and are never included in backups or diagnostics.
+- **Environment injection**: All services are initialized in `MacrosApp` and injected via SwiftUI `@Environment` rather than global singletons.
 
 ---
 
@@ -103,27 +115,32 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 
 | Model | Purpose |
 |-------|---------|
-| `DailyLog` | One per day, keyed by midnight-normalized date. Owns entries via cascade delete. |
-| `NutritionEntry` | Single food log — macros, micros, brand, serving info, optional calculator selection summary, and Apple Health sync metadata. |
-| `SavedFood` | Reusable food template in the Food Bank. Supports single foods, composite foods, and runtime nutrition calculators, plus last-used and archive display state. |
-| `TrackedContainer` | Weight-based container. Snapshots food nutrition at creation, derives consumption from weight delta. |
-| `AIDiagnosticEvent` | Provider-neutral redacted telemetry envelope written directly to Turso. Legacy `GeminiScanLog`/`ChatDiagnosticSpan` models remain only for one-time CloudKit migration compatibility. |
-| `GeminiCostAccumulator` | Local running estimate of Gemini token cost and token usage, shown in Settings. |
-| `UserGoals` | Daily calorie/protein/carbs/fat targets. Persisted via `@AppStorage`. |
+| `DailyLog` | One record per calendar day (midnight-normalized). Owns `NutritionEntry` rows via cascade delete. |
+| `NutritionEntry` | Logged food item with macros, dynamic micronutrients, serving info/mappings, optional calculator summary, and Apple Health sync metadata. |
+| `SavedFood` | Reusable Food Bank item supporting single foods, composite foods, nutrition calculators, saved customizations, Shelf membership, icons, last-used tracking, and archive state. |
+| `TrackedContainer` | Weight-based container tracker that snapshots food nutrition at creation and derives consumption from weight deltas. |
+| `Preferences` | Synced singleton storing configurable macro-bar nutrient ring slots and Shelf recommendation policies. |
+| `ChatThread`, `ChatMessage`, `ChatAttachment`, `ChatContextCheckpoint`, `ChatSourceArtifact`, `ChatAgentRun` | CloudKit-safe Assistant conversation history, uploads, durable web/file sources, compaction checkpoints, and run-recovery state. |
+| `AIDiagnosticEvent` | Redacted telemetry payload written to optional Turso diagnostics (prompts, answers, journal/HealthKit values, sources, attachments, and keys are omitted). |
+| `GeminiCostAccumulator` | Local running estimate of token counts and USD cost shown in Settings. |
+| `UserGoals` / `MealTimeSettings` | Daily macro targets and local-time meal boundaries persisted via `@AppStorage`. |
 
 ---
 
 ## Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| UI | SwiftUI + Liquid Glass (iOS 26) |
-| Local Data | SwiftData (`@Model`) |
+|-------|------------|
+| Platform | iOS 26.2+ (iPhone), zero third-party SPM dependencies |
+| UI | SwiftUI + Liquid Glass |
+| Persistence | SwiftData (`@Model`) |
 | State | `@Observable` + `@Environment` |
-| AI | Google Gemini latest aliases (`gemini-flash-latest` for labels/lite scans/search, `gemini-pro-latest` for Pro food photos/search) — BYOK |
-| Sync | CloudKit (iCloud Private Database), optional Turso SQL-over-HTTP mirror |
-| Security | iOS Keychain (API key storage) |
-| Health | Apple HealthKit |
+| Sync | CloudKit (iCloud Private Database), optional push-only Turso SQL-over-HTTP mirror |
+| System Integration | App Intents / Siri Shortcuts, Apple HealthKit |
+| Scanning & OCR | AVFoundation, Vision, Google Gemini / OpenRouter / OpenAI-compatible APIs, Open Food Facts REST API |
+| Assistant & Research | Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Meta Muse Spark, OpenAI-compatible endpoints; native, Tavily, Parallel, or Exa search |
+| Model Metadata | Runtime `models.dev` cache with bundled offline fallback |
+| Security | iOS Keychain (Security framework) |
 
 ---
 
@@ -131,51 +148,69 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 
 ### Prerequisites
 
-- **Xcode 26+** (macOS)
-- A **Google Gemini API key** (optional, for scan functionality — get one free at [aistudio.google.com](https://aistudio.google.com/apikey))
+- **Xcode 27.2+** on macOS (targeting iOS 26.2+; cloud CI is pinned to Xcode 27.2)
+- Optional **AI provider API key** for scanning, Assistant, or Siri fallback features (for example, a Google Gemini key from [aistudio.google.com](https://aistudio.google.com/apikey), OpenRouter, OpenAI, Anthropic, Azure OpenAI, Meta Muse Spark, or a custom OpenAI-compatible server)
 
-### Build & Run
+### Build and Test
 
 ```bash
 # Clone the repo
 git clone https://github.com/kvn8888/OpenFoodJournal.git
 cd OpenFoodJournal
 
-# Build from terminal
+# Compile the iOS app target
 xcodebuild -project OpenFoodJournal.xcodeproj \
   -scheme OpenFoodJournal \
   -destination generic/platform=iOS \
   build
+
+# Compile the isolated OFJ Preview (UAT) scheme
+xcodebuild -project OpenFoodJournal.xcodeproj \
+  -scheme OpenFoodJournalPreview \
+  -destination generic/platform=iOS \
+  build
+
+# Build unit tests (or run with a simulator destination)
+xcodebuild -project OpenFoodJournal.xcodeproj \
+  -scheme OpenFoodJournalUnitTests \
+  -destination generic/platform=iOS \
+  build-for-testing
 ```
 
-Or open `OpenFoodJournal.xcodeproj` in Xcode and run on a simulator or device.
-
-> **Note:** The `server/` directory contains a legacy Express.js proxy from an earlier architecture. It is **not used** by the app. The current app communicates directly with Gemini, CloudKit, and optional Turso SQL-over-HTTP — no proxy server is required to build, run, or use OpenFoodJournal.
+You can also open `OpenFoodJournal.xcodeproj` in Xcode and run `OpenFoodJournal` or `OpenFoodJournalPreview` on an iOS simulator or physical iPhone. Live provider contract tests are opt-in and skipped by default unless explicitly enabled with credentials.
 
 ---
 
 ## Project Structure
 
-```
+```text
 OpenFoodJournal/
-├── Models/           # SwiftData models + enums + mock data
-├── Services/         # NutritionStore, ScanService, TursoMirrorService, HealthKitService, KeychainService
+├── Intents/               # App Shortcuts, SavedFoodEntity, Siri food logging intents, runtime
+├── Models/                # SwiftData models, settings types, nutrient references, analytics
+├── Services/              # Store, Scan, Chat/Assistant, Siri logging, HealthKit, OFF, Shelf, Turso, Keychain, Catalog
 ├── Views/
-│   ├── DailyLog/     # Journal tab — calendar strip, macro bar, meal sections
-│   ├── FoodBank/     # Saved foods — search, sort, edit, log
-│   ├── Container/    # Weight-based container tracking
-│   ├── History/      # Calendar grid + macro charts
-│   ├── ManualEntry/  # Manual food logging + entry editing
-│   ├── Scan/         # Camera capture + scan result review
-│   ├── Settings/     # Goals editor, app settings, sources & disclaimers
-│   ├── Onboarding/   # 6-page onboarding with API key setup
-│   └── Shared/       # Reusable components (MacroRingView, RadialMenuButton, etc.)
-├── Assets.xcassets/  # App icon + accent color
-└── ContentView.swift # Root 4-tab navigation
+│   ├── Chat/              # Assistant tab, streaming messages, composer motion/attachments, tool/source views
+│   ├── Container/         # Weight-based container tracking and tare logging
+│   ├── DailyLog/          # Journal tab: calendar strip, macro bar, meal sections, row imagery
+│   ├── FoodBank/          # Saved foods, Shelf Good Fits, composites, calculators, OFF search, archive
+│   ├── History/           # Calendar grid, macro charts, pinned micronutrient trends
+│   ├── ManualEntry/       # Manual logging and entry editor
+│   ├── Onboarding/        # 6-page onboarding flow, radial menu demo, What's New sheet
+│   ├── Scan/              # Live camera controls, capture flow, editable scan result card
+│   ├── Settings/          # Goals, providers, meal schedule, Shelf, Turso, data/export, disclaimers
+│   └── Shared/            # Design system tokens, numeric input, rings, breakdowns, radial menu, mappings
+├── Assets.xcassets/       # Production and Preview app icons and visual assets
+├── ContentView.swift      # Root 4-tab navigation and active Assistant banner
+└── OpenFoodJournalApp.swift
+
+OpenFoodJournalTests/      # Unit, Siri, and provider-contract tests (OpenFoodJournalUnitTests scheme)
+OpenFoodJournalUITests/    # UI tests and automated light/dark screenshot capture
+DesignPlaygrounds/         # Isolated macOS visual design scratchpad for Journal/History exploration
+docs/                      # Architecture notes, release workflow docs, and session retrospectives
 ```
 
 ---
 
 ## License
 
-This project is licensed under the [AGPL-3.0](LICENSE).
+This project is licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE) with an [App Store Exception](LICENSE_NOTICE.md).
