@@ -43,7 +43,7 @@ struct AssistantComposerAttachmentStrip: View {
                         imageCount: imageIDs.count,
                         scanSource: scanContext?.attachmentIDs.contains(attachment.id) == true
                             ? scanContext?.source : nil,
-                        isConcealed: transition.concealedAttachmentID == attachment.id,
+                        isConcealed: transition.conceals(attachment.id),
                         transition: transition,
                         onRemove: { onRemove(attachment) }
                     )

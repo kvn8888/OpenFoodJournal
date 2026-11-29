@@ -297,13 +297,20 @@ struct AssistantComposerScanContext: Equatable {
 
 // MARK: - Encoding
 
-/// Prepared payload from the scan screen: upload-ready JPEGs plus an upright
-/// thumbnail for the shared-element layer (CALayer ignores UIImage
+/// Prepared payload from the scan screen: upload-ready JPEGs plus upright
+/// snapshots for the shared-element layer (CALayer ignores UIImage
 /// orientation, so camera photos must be redrawn before use).
 struct AssistantPhotoHandoffPayload: Sendable {
     let attachments: [ChatDraftAttachment]
     let leadAttachmentID: UUID?
-    let transitionSnapshot: UIImage?
+    /// Upright copy of every photo, keyed by attachment ID. The lead is
+    /// drawn at the resolution its review hero is displayed at, so the
+    /// lifted copy is pixel-equivalent to the photo it replaces.
+    let transitionSnapshots: [UUID: UIImage]
+
+    var transitionSnapshot: UIImage? {
+        leadAttachmentID.flatMap { transitionSnapshots[$0] }
+    }
 }
 
 nonisolated enum AssistantPhotoHandoffEncoder {
@@ -312,17 +319,40 @@ nonisolated enum AssistantPhotoHandoffEncoder {
     static let maxUploadDimension: CGFloat = 1200
     static let uploadQuality: CGFloat = 0.8
     static let snapshotDimension: CGFloat = 640
+    /// Non-lead photos fly from small thumbnails into composer tiles.
+    static let secondarySnapshotDimension: CGFloat = 480
+    static let maximumLeadSnapshotDimension: CGFloat = 2600
+
+    /// Longest-edge pixel size needed to draw `imageSize` aspect-filled into
+    /// `displaySize` points at `displayScale` without upsampling, capped by
+    /// the image itself and a memory ceiling.
+    static func leadSnapshotDimension(imageSize: CGSize, displaySize: CGSize, displayScale: CGFloat) -> CGFloat {
+        let longest = max(imageSize.width, imageSize.height)
+        guard imageSize.width > 0, imageSize.height > 0, longest.isFinite,
+              displaySize.width > 0, displaySize.height > 0,
+              displaySize.width.isFinite, displaySize.height.isFinite
+        else { return snapshotDimension }
+        let fill = max(displaySize.width / imageSize.width, displaySize.height / imageSize.height)
+        let needed = (longest * fill * max(1, displayScale)).rounded(.up)
+        return min(longest, maximumLeadSnapshotDimension, max(snapshotDimension, needed))
+    }
 
     /// Encodes off the main actor so a four-photo handoff does not stall the
     /// review screen. Drawing through UIGraphicsImageRenderer bakes in the
-    /// EXIF orientation, so uploads and the snapshot are both upright.
-    static func prepare(images: [UIImage], leadIndex: Int) async -> AssistantPhotoHandoffPayload {
+    /// EXIF orientation, so uploads and snapshots are all upright.
+    static func prepare(
+        images: [UIImage],
+        leadIndex: Int,
+        leadSnapshotDimension: CGFloat = snapshotDimension
+    ) async -> AssistantPhotoHandoffPayload {
         await Task.detached(priority: .userInitiated) {
             var attachments: [ChatDraftAttachment] = []
             var leadID: UUID?
-            var snapshot: UIImage?
+            var snapshots: [UUID: UIImage] = [:]
             for (index, image) in images.enumerated() {
-                guard let jpeg = jpegData(for: image) else { continue }
+                guard let upload = redraw(image, maxDimension: maxUploadDimension),
+                      let jpeg = upload.jpegData(compressionQuality: uploadQuality)
+                else { continue }
                 let attachment = ChatDraftAttachment(
                     data: jpeg,
                     mimeType: "image/jpeg",
@@ -331,13 +361,17 @@ nonisolated enum AssistantPhotoHandoffEncoder {
                 attachments.append(attachment)
                 if index == leadIndex {
                     leadID = attachment.id
-                    snapshot = redraw(image, maxDimension: snapshotDimension)
+                    snapshots[attachment.id] = redraw(image, maxDimension: leadSnapshotDimension)
+                } else {
+                    // Derive from the upright upload copy: far cheaper than
+                    // redrawing the full-resolution original again.
+                    snapshots[attachment.id] = redraw(upload, maxDimension: secondarySnapshotDimension)
                 }
             }
             return AssistantPhotoHandoffPayload(
                 attachments: attachments,
                 leadAttachmentID: leadID ?? attachments.first?.id,
-                transitionSnapshot: snapshot
+                transitionSnapshots: snapshots
             )
         }.value
     }

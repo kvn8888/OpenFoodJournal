@@ -214,8 +214,8 @@ struct AssistantComposerChoreographyTests {
         #expect(plan.duration == AssistantSendPath.duration)
         #expect(AssistantAttachmentFlightPlan.contraction(source: source, target: target, container: container, reduceMotion: true) == .crossfadeOnly)
         #expect(AssistantAttachmentFlightPlan.contraction(source: nil, target: target, container: container, reduceMotion: false) == .crossfadeOnly)
-        // The scan handoff keeps its toss.
-        #expect(AssistantAttachmentFlightPlan.make(source: source, target: target, container: container, reduceMotion: false).motion == .toss)
+        // The Lightbox scan handoff lands with momentum instead.
+        #expect(AssistantAttachmentFlightPlan.momentum(source: source, target: target, container: container, reduceMotion: false).motion == .momentum)
     }
 
     @Test("camera contraction uses the measured independent axes and keeps the photo within horizontal bounds")

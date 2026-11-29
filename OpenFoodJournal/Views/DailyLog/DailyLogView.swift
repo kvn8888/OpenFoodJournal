@@ -174,6 +174,17 @@ struct DailyLogView: View {
                 }
             }
         }
+        #if DEBUG
+        .task {
+            // `-ofj-scan-review-demo` (UI-test mode only) opens the real scan
+            // sheet on a synthetic camera for Lightbox recordings.
+            guard ScanLightboxDemo.isActive, !ScanLightboxDemo.didOpenScan, presentedSheet == nil else { return }
+            ScanLightboxDemo.didOpenScan = true
+            try? await Task.sleep(for: .milliseconds(600))
+            scanDate = selectedDate
+            presentedSheet = .scan
+        }
+        #endif
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
             case .scan:

@@ -49,6 +49,7 @@ enum DailyLogSheet: Identifiable {
   - `nonisolated` delegate method hops back to MainActor
 - **UI**: mode toggle, torch button, capture button (ring + fill), ProgressView while scanning
 - **Result**: `ScanResultCard` with editable fields, Retake/Add buttons
+- **Review**: Release and barcode use the legacy `promptOverlay`. Preview/Debug Scan Food and Food Label use `ScanLightboxReview` (`Views/Scan/ScanLightboxReview.swift`) layered over the still-running viewfinder; the root `ZStack` defines the `ScanLightboxMetrics.coordinateSpace` shared by the viewfinder, hero card, camera-reveal mask, and the `ScanCaptureFlightLayer` overlay. The review is masked by `ScanLightboxCameraRevealMask` while Add angle/Retake opens the camera over it. `CapturedScanPhoto` (full image, stable ID) is shared by both reviews.
 
 ### ManualEntryView (`Views/ManualEntry/ManualEntryView.swift`)
 - **Form sections**: Food info, core macros (MacroInputRow), additional details (DisclosureGroup)
@@ -112,4 +113,7 @@ enum DailyLogSheet: Identifiable {
 | `EntryRowView` | `Views/DailyLog/EntryRowView.swift` | List cell with swipe-to-delete |
 | `MealSectionView` | `Views/DailyLog/MealSectionView.swift` | Collapsible per-MealType section |
 | `CameraPreviewView` | `Views/Scan/CameraPreviewView.swift` | UIViewRepresentable for AVCaptureVideoPreviewLayer |
+| `ScanLightboxReview` | `Views/Scan/ScanLightboxReview.swift` | Preview/Debug post-capture review: hero pager, angle strip, context, Ask Assistant |
+| `ScanLightboxMotion` | `Views/Scan/ScanLightboxMotion.swift` | Pure Lightbox metrics, capture flight, camera reveal, rules, Debug demo gate |
+| `AssistantMomentumLanding` | `Views/Chat/AssistantMomentumLanding.swift` | Analytic springs + measured-launch momentum landing for scan → composer flights |
 | `GoalsEditorView` | `Views/Settings/GoalsEditorView.swift` | 4 goal inputs with derived calorie sanity check |

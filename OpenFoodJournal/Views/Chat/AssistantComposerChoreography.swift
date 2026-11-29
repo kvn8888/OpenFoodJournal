@@ -133,6 +133,19 @@ nonisolated enum AssistantSendPath {
         return (a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
     }
 
+    /// Slope of the sampled path (progress per unit of normalized time) on
+    /// the segment containing `time`. Matches `progress(at:)`'s bracketing,
+    /// so a segment's slope is also the velocity arriving at its end sample.
+    static func slope(at time: Double) -> (x: Double, y: Double) {
+        guard time.isFinite, time > 0, time < 1 else { return (0, 0) }
+        var upper = 1
+        while upper < samples.count - 1, samples[upper].t < time { upper += 1 }
+        let a = samples[upper - 1], b = samples[upper]
+        let span = b.t - a.t
+        guard span > 0 else { return (0, 0) }
+        return ((b.x - a.x) / span, (b.y - a.y) / span)
+    }
+
     /// Frame of a travelling element. Its center follows the measured path
     /// toward the (possibly moving) destination; when `scalesToTarget` its
     /// size follows the vertical progress so a draft tile becomes the sent
