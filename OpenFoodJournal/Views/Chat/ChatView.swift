@@ -54,6 +54,8 @@ struct ChatView: View {
     private let usesMotionComposer = AssistantComposerMotionFeature.isEnabled()
     @State private var sendFlight = AssistantSendFlightCoordinator()
     @State private var composerFrames = AssistantComposerFrameStore()
+    @State private var modeSurfaceVisible = false
+    @State private var modeProgress = 0.0
     @State private var menuProgress: Double = 0
     @State private var menuSurfaceVisible = false
     @State private var menuGeometry: AssistantAttachmentMorphGeometry?
@@ -265,6 +267,22 @@ struct ChatView: View {
             guard usesMotionComposer else { return }
             syncAttachmentMenu(open: isOpen)
         }
+        .onChange(of: composerState.isModelModeOverlayOpen) { _, open in
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            if open {
+                withTransaction(instant) { modeSurfaceVisible = true }
+            }
+            let animation = reduceMotion ? Animation.easeOut(duration: 0.12) :
+                (open ? AssistantAttachmentMorphGeometry.openSpring : AssistantAttachmentMorphGeometry.closeSpring)
+            withAnimation(animation, completionCriteria: .removed) {
+                modeProgress = open ? 1 : 0
+            } completion: {
+                if !composerState.isModelModeOverlayOpen && modeProgress == 0 {
+                    withTransaction(instant) { modeSurfaceVisible = false }
+                }
+            }
+        }
         .alert("Assistant attachments", isPresented: Binding(
             get: { scanHandoffNotice != nil },
             set: { if !$0 { scanHandoffNotice = nil } }
@@ -419,24 +437,20 @@ struct ChatView: View {
                         let right = min(proxy.size.width - 8, max(width + 8, chip.maxX))
                         let offset = chip.minX - (right - width)
                         ZStack(alignment: .bottomTrailing) {
-                            if composerState.isModelModeOverlayOpen {
+                            if modeSurfaceVisible {
                                 modelModePanel
                                     .padding(OFJSpace.s8)
                                     .frame(width: width)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .background { AssistantMenuDismissRegion(dismiss: dismissComposerOverlay) }
+                                    .background { AssistantMenuDismissRegion(active: composerState.isModelModeOverlayOpen, dismiss: dismissComposerOverlay) }
                                     .ofjPreservesKeyboardFocus()
                                     .accessibilityAction(.escape, dismissComposerOverlay)
-                                    .transition(.modifier(
-                                        active: AssistantModeMorph(progress: 0, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion),
-                                        identity: AssistantModeMorph(progress: 1, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion)
-                                    ))
+                                    .modifier(AssistantModeMorph(progress: modeProgress, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion))
+                                    .allowsHitTesting(composerState.isModelModeOverlayOpen)
+                                    .transition(.identity)
                             }
                         }
                         .frame(width: right, height: max(0, chip.maxY), alignment: .bottomTrailing)
-                        .animation(reduceMotion ? .easeOut(duration: 0.12) : (composerState.isModelModeOverlayOpen
-                            ? AssistantAttachmentMorphGeometry.openSpring : AssistantAttachmentMorphGeometry.closeSpring),
-                            value: composerState.isModelModeOverlayOpen)
                     }
                 }
             }
@@ -1041,7 +1055,7 @@ struct ChatView: View {
                 isMenuOpen: composerState.overlay == .attachments,
                 softensAttachments: composerState.softensUnderlyingAttachments,
                 modelPreference: selectedModelPreference,
-                isModelPanelOpen: composerState.isModelModeOverlayOpen,
+                isModelPanelOpen: modeSurfaceVisible,
                 transition: navigation.attachmentTransition,
                 images: sendFlight.images,
                 frames: composerFrames,
