@@ -96,6 +96,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_IDS: ${{ inputs.artifacts }}
+          VERIFY_ONLY: ${{ inputs.pages == 'verify-only' }}
         run: |
           mkdir -p output/captures
           for id in $RUN_IDS; do
@@ -113,12 +114,22 @@ jobs:
               fi
             done
           done
+          if [[ "$VERIFY_ONLY" == true ]]; then
+            swift .gallery/ocr.swift output/captures
+            mkdir -p verification
+            for name in after-phone after-pad; do
+              mkdir -p "verification/$name"
+              cp "output/captures/$name/ocr.json" "verification/$name/"
+              jq -e 'has("food-bank-long.png") and has("onboard-3.png")' "verification/$name/ocr.json"
+            done
+            exit 0
+          fi
           python3 -m venv "$RUNNER_TEMP/images"
           "$RUNNER_TEMP/images/bin/pip" -q install Pillow numpy opencv-python-headless
           "$RUNNER_TEMP/images/bin/python" .gallery/compose.py
           swift .gallery/ocr.swift output/captures
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: comparison
-          path: output
+          name: ${{ inputs.pages == 'verify-only' && 'verification' || 'comparison' }}
+          path: ${{ inputs.pages == 'verify-only' && 'verification' || 'output' }}
           retention-days: 14
