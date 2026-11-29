@@ -252,7 +252,7 @@ struct AssistantMotionComposer: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .opacity(isExpanded && !isStreaming ? 1 : 0)
+        .opacity(isExpanded && !isStreaming && !isModelPanelOpen ? 1 : 0)
         .allowsHitTesting(isExpanded && !isStreaming)
         .accessibilityHidden(!isExpanded || isStreaming)
         .ofjPreservesKeyboardFocus()

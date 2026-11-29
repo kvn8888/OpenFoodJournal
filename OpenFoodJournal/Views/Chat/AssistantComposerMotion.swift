@@ -332,14 +332,7 @@ struct AssistantAttachmentActionPanel: View {
 struct AssistantModelModePanel: View {
     let selection: ChatModelPreference
     let onSelect: (ChatModelPreference) -> Void
-    let onDismiss: () -> Void
-
     var body: some View {
-        OFJAnchoredComposerPanel(
-            alignment: .trailing,
-            maxWidth: 264,
-            onDismiss: onDismiss
-        ) {
             VStack(alignment: .leading, spacing: OFJSpace.s4) {
                 ForEach(ChatModelPreference.allCases) { mode in
                     let isSelected = mode == selection
@@ -388,7 +381,6 @@ struct AssistantModelModePanel: View {
                     .accessibilityIdentifier("assistant.model-mode.\(mode.rawValue)")
                 }
             }
-        }
         .accessibilityIdentifier("assistant.model-mode-panel")
     }
 }
@@ -406,5 +398,67 @@ extension ChatModelPreference {
         case .fast: "Quicker answers for everyday logging"
         case .smart: "Deeper reasoning for complex questions"
         }
+    }
+}
+
+/// The panel's final layout reserves its natural Dynamic Type height. Only
+/// the visible surface interpolates from the chip while the controls stay put.
+private struct ModeRevealShape: Shape {
+    let chip: CGSize
+    let offset: CGFloat
+    var progress: Double
+
+    func surface(in size: CGSize) -> CGRect {
+        let p = progress
+        return CGRect(x: offset * (1 - p), y: (size.height - chip.height) * (1 - p),
+                      width: max(1, chip.width + (size.width - chip.width) * p),
+                      height: max(1, chip.height + (size.height - chip.height) * p))
+    }
+
+    var radius: CGFloat {
+        AssistantMorphCurve.lerp(chip.height / 2, OFJRadius.card, AssistantMorphCurve.clamp(progress))
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: surface(in: rect.size), cornerRadius: radius, style: .continuous)
+    }
+}
+
+struct AssistantModeMorph: ViewModifier, Animatable {
+    var progress: Double
+    let chip: CGSize
+    let offset: CGFloat
+    let selection: ChatModelPreference
+    let reduceMotion: Bool
+
+    nonisolated var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let reveal = ModeRevealShape(chip: chip, offset: offset, progress: reduceMotion ? 1 : progress)
+        content
+            .opacity(reduceMotion ? 1 : AssistantMorphCurve.clamp((progress - 0.2) / 0.8))
+            .clipShape(reveal)
+            .background {
+                GeometryReader { proxy in
+                    let rect = reveal.surface(in: proxy.size)
+                    Color.clear
+                        .frame(width: rect.width, height: rect.height)
+                        .glassEffect(.regular, in: .rect(cornerRadius: reveal.radius, style: .continuous))
+                        .position(x: rect.midX, y: rect.midY)
+                    if !reduceMotion {
+                        Label(selection.displayName, systemImage: selection.composerSymbol)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .position(x: offset + chip.width / 2, y: proxy.size.height - chip.height / 2)
+                            .opacity(AssistantMorphCurve.clamp(1 - progress * 3))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .opacity(reduceMotion ? progress : 1)
     }
 }

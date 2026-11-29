@@ -417,16 +417,26 @@ struct ChatView: View {
                         let chip = proxy[anchor]
                         let width = min(280, max(1, proxy.size.width - 16))
                         let right = min(proxy.size.width - 8, max(width + 8, chip.maxX))
-                        let origin = UnitPoint(x: (chip.midX - right + width) / width, y: 1)
+                        let offset = chip.minX - (right - width)
                         ZStack(alignment: .bottomTrailing) {
                             if composerState.isModelModeOverlayOpen {
                                 modelModePanel
+                                    .padding(OFJSpace.s8)
                                     .frame(width: width)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .transition(reduceMotion ? .opacity : .scale(scale: 0.76, anchor: origin).combined(with: .opacity))
+                                    .background { AssistantMenuDismissRegion(dismiss: dismissComposerOverlay) }
+                                    .ofjPreservesKeyboardFocus()
+                                    .accessibilityAction(.escape, dismissComposerOverlay)
+                                    .transition(.modifier(
+                                        active: AssistantModeMorph(progress: 0, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion),
+                                        identity: AssistantModeMorph(progress: 1, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion)
+                                    ))
                             }
                         }
                         .frame(width: right, height: max(0, chip.maxY), alignment: .bottomTrailing)
+                        .animation(reduceMotion ? .easeOut(duration: 0.12) : (composerState.isModelModeOverlayOpen
+                            ? AssistantAttachmentMorphGeometry.openSpring : AssistantAttachmentMorphGeometry.closeSpring),
+                            value: composerState.isModelModeOverlayOpen)
                     }
                 }
             }
@@ -459,8 +469,7 @@ struct ChatView: View {
             onSelect: { preference in
                 chatModelPreferenceRawValue = preference.rawValue
                 dismissComposerOverlay()
-            },
-            onDismiss: dismissComposerOverlay
+            }
         )
     }
 
