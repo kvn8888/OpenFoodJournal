@@ -77,7 +77,7 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(source.waitForExistence(timeout: 5))
         XCTAssertTrue(source.label.contains("Test source"))
 
-        let input = app.textFields["assistant.input"]
+        let input = app.textViews["assistant.input"]
         XCTAssertTrue(input.waitForExistence(timeout: 2))
         input.tap()
         input.typeText("UI_TEST_BLOCK")

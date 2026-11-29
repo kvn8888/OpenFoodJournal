@@ -9,6 +9,7 @@
 
 import Foundation
 import Observation
+import SwiftUI
 
 /// Saved prompts and editable custom instructions ship to OFJ Dev and OFJ
 /// Preview first. Release keeps its established composer and instructions.
@@ -113,7 +114,7 @@ nonisolated struct AssistantStarterPrompt: Identifiable, Equatable, Sendable {
 /// Inserts a prompt into an existing draft without replacing what the user
 /// typed. With a selection, the prompt goes after it rather than over it.
 nonisolated enum AssistantPromptInsertion {
-    struct Result: Equatable {
+    nonisolated struct Result: Equatable {
         var text: String
         /// Caret position after insertion, in UTF-16 units.
         var caretUTF16Offset: Int

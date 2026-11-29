@@ -5,6 +5,7 @@
 // persist in SwiftData and sync via CloudKit.
 // AGPL-3.0 License
 
+import Combine
 import SwiftUI
 import SwiftData
 import PhotosUI
