@@ -98,6 +98,17 @@ for folder in sorted(cap.glob('*-*')):
     sources[folder.name]={basename(i):folder/i['file'] for i in items}
     try: coverage[folder.name]=dict(fullSettingsPixels=stitch(folder,items))
     except Exception as ex: coverage[folder.name]=dict(stitchGap=str(ex))
+    def route_action(r):
+        k=basename(r)
+        if k.startswith('settings-scroll-'): return 'Journal → Settings. Advance the normal scroll view and capture its settled content offset.'
+        if k=='settings': return 'Journal → Settings. Initial navigation destination.'
+        if k.startswith('settings-'): return 'Journal → Settings. Initialize the named built-in destination: '+k[9:]+'. Provider variants use temporary launch-domain preferences.'
+        if k.startswith('onboard-'): return 'Launch with onboarding incomplete. Select the existing onboarding TabView page '+k.split('-')[1]+'.'
+        actions={'sidebar':'Assistant → Show Chats (1.6) / Conversations sheet (1.5).','attachments':'Assistant → Add attachment, open menu.','composer':'Assistant, focus the composer and stage an unsent sample question.','reasoning':'Assistant, focus the composer then open the Fast/Smart selector.','scan':'Journal → Scan, camera-free fixture and real camera controls.','scan-review':'Journal → Scan, insert the same synthetic bowl image into the real captured-photo review state.'}
+        return actions.get(k, 'Select the '+k+' root tab with seeded data.')
+    m.update(configuration='Preview' if folder.name.startswith('after-') else 'Release',storeBuildReference='1.5 (4)' if folder.name.startswith('before-') else None,simulatorOnly=True)
+    for r in items: r['actionDescription']=route_action(r)
+    mfile.write_text(json.dumps(m,indent=2))
     names=[basename(i) for i in items if 'scroll-' not in i['file']]
     contents=''.join(card(n+'.png',n) for n in names)
     full='<a href="settings-full.png">Full-length Settings PNG</a> · ' if (folder/'settings-full.png').exists() else ''
