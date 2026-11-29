@@ -85,7 +85,10 @@ final class OpenFoodJournalUITests: XCTestCase {
     func testRapidRetarget() throws {
         app.launchArguments = ["-ofj-composer-demo", "menuReview", "-ofj-sidebar-interrupt-probe"]
         app.launch()
-        Thread.sleep(forTimeInterval: 4)
+        let open = app.buttons["assistant.sidebar.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 12))
+        open.tap()
+        XCTAssertTrue(app.staticTexts["review.reversal"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["assistant.sidebar.search"].isHittable)
     }
 

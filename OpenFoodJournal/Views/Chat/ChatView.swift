@@ -74,6 +74,7 @@ struct ChatView: View {
     // Previous-chats sidebar, day headers and send-time peek (Preview/Debug).
     private let usesHistorySidebar = AssistantHistoryFeature.isEnabled()
     @State private var sidebarProgress: CGFloat = 0
+    @State private var probeStage = 0
     @State private var sidebarTarget: CGFloat = 0
     @State private var sidebarMounted = false
     @State private var sidebarAnimator = AssistantSidebarAnimator()
@@ -1878,6 +1879,9 @@ struct ChatView: View {
                 onClose: closeSidebar,
                 onDelete: deleteThread
             )
+            .overlay(alignment: .topTrailing) {
+                if probeStage == 5 { Text("Reversal verified").accessibilityIdentifier("review.reversal") }
+            }
             .allowsHitTesting(sidebarTarget == 1 || sidebarDragOrigin != nil)
             .accessibilityHidden(sidebarTarget == 0)
         }
@@ -2021,9 +2025,31 @@ struct ChatView: View {
                 sidebarAnimator.stop()
                 sidebarProgress = target
                 if !open { sidebarMounted = false }
+                if open && probeStage == 4 { probeStage = 5 }
                 UIAccessibility.post(notification: .screenChanged, argument: nil)
             } else {
                 sidebarProgress = AssistantSidebarMotion.clamp(position)
+                if ProcessInfo.processInfo.arguments.contains("-ofj-sidebar-interrupt-probe"),
+                   position > 0.03, position < 0.97 {
+                    switch (probeStage, open) {
+                    case (0, true):
+                        probeStage = 1
+                        closeSidebar()
+                    case (1, false):
+                        probeStage = 2
+                        beginSidebarDrag()
+                        precondition(sidebarDragOrigin == sidebarProgress)
+                        updateSidebarDrag(.init(translation: 20, velocity: 350))
+                        endSidebarDrag(.init(translation: 20, velocity: 950))
+                    case (2, true):
+                        probeStage = 3
+                        closeSidebar()
+                    case (3, false):
+                        probeStage = 4
+                        openSidebar()
+                    default: break
+                    }
+                }
             }
         }
     }
@@ -2055,25 +2081,6 @@ extension ChatView {
         hasStartedComposerDemo = true
         if AssistantComposerDemo.mode == .menuReview {
             activeThread = AssistantComposerDemo.menuReviewThread(in: modelContext)
-            if ProcessInfo.processInfo.arguments.contains("-ofj-sidebar-interrupt-probe") {
-                try? await Task.sleep(for: .seconds(1))
-                openSidebar()
-                try? await Task.sleep(for: .milliseconds(100))
-                precondition(sidebarProgress > 0 && sidebarProgress < 1)
-                closeSidebar()
-                try? await Task.sleep(for: .milliseconds(50))
-                let interrupted = sidebarProgress
-                precondition(interrupted > 0 && interrupted < 1)
-                beginSidebarDrag()
-                precondition(sidebarDragOrigin == interrupted)
-                updateSidebarDrag(.init(translation: 20, velocity: 350))
-                endSidebarDrag(.init(translation: 20, velocity: 950))
-                try? await Task.sleep(for: .seconds(1))
-                precondition(sidebarMounted && sidebarProgress == 1)
-                closeSidebar()
-                try? await Task.sleep(for: .milliseconds(80))
-                openSidebar()
-            }
             return
         }
         if AssistantComposerDemo.mode == .history {
