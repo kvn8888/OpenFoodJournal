@@ -2265,7 +2265,10 @@ private struct ScopedChatTranscript: View {
                 .contextMenu {
                     bubbleMenu(for: message)
                 } preview: {
+                    // The system measures this bubble in a separate preview host.
+                    // Its photo views need the same service as the live transcript.
                     ChatBubble(message: message)
+                        .environment(chatService)
                         .frame(maxWidth: 320)
                 }
                 .modifier(AssistantTimestampAccessibility(date: message.timestamp))
