@@ -41,12 +41,18 @@ struct FoodBankView: View {
     // Filters by name and brand (case-insensitive) so users can quickly find a food.
     // Safe to compute here because the result is never held in @State — SwiftData
     // @Model objects must stay owned by the ModelContext, not captured in @State.
-    private var filteredFoods: [SavedFood] {
-        let visibleFoods = searchText.isEmpty
-            ? allFoods.filter { !$0.isArchivedInFoodBank }
-            : allFoods.filter(matchesSearch)
+    private var searchQuery: FoodBankSearchQuery { FoodBankSearchQuery(searchText) }
 
-        let filtered = visibleFoods.filter {
+    private var searchCandidates: [SavedFood] {
+        let query = searchQuery
+        return allFoods.filter {
+            query.includes(isArchived: $0.isArchivedInFoodBank, in: .foodBank)
+                && query.matches(name: $0.name, brand: $0.brand)
+        }
+    }
+
+    private var filteredFoods: [SavedFood] {
+        let filtered = searchCandidates.filter {
             FoodBankBrandCatalog.matches($0, filter: selectedBrandFilter)
         }
 
@@ -65,18 +71,15 @@ struct FoodBankView: View {
     }
 
     private var brandOptions: [FoodBankBrandOption] {
-        let candidates = searchText.isEmpty
-            ? allFoods.filter { !$0.isArchivedInFoodBank }
-            : allFoods.filter(matchesSearch)
-        return FoodBankBrandCatalog.options(in: candidates, includeUnbranded: true)
+        FoodBankBrandCatalog.options(in: searchCandidates, includeUnbranded: true)
     }
 
     private var showsResultSummary: Bool {
-        !searchText.isEmpty || selectedBrandFilter != .all
+        !searchQuery.isEmpty || selectedBrandFilter != .all
     }
 
     private var shelfRecommendations: [ShelfRecommendation] {
-        guard searchText.isEmpty, selectedBrandFilter == .all else { return [] }
+        guard searchQuery.isEmpty, selectedBrandFilter == .all else { return [] }
         return ShelfSuggestionProvider.recommendations(
             foods: allFoods,
             preferences: preferences.first,
@@ -279,9 +282,9 @@ struct FoodBankView: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                SavedFoodRowView(food: food)
+                SavedFoodRowView(food: food, isSearchResult: !searchQuery.isEmpty)
 
-                if !searchText.isEmpty && food.isArchivedInFoodBank {
+                if !searchQuery.isEmpty && food.isArchivedInFoodBank {
                     archiveStatusLine(for: food)
                 }
             }
@@ -394,8 +397,8 @@ struct FoodBankView: View {
     private var filteredEmptyState: some View {
         ContentUnavailableView {
             Label(
-                searchText.isEmpty ? "All Foods Archived" : "No Results",
-                systemImage: searchText.isEmpty ? "archivebox" : "magnifyingglass"
+                searchQuery.isEmpty ? "All Foods Archived" : "No Results",
+                systemImage: searchQuery.isEmpty ? "archivebox" : "magnifyingglass"
             )
         } description: {
             Text(filteredEmptyDescription)
@@ -403,7 +406,7 @@ struct FoodBankView: View {
     }
 
     private var filteredEmptyDescription: String {
-        if !searchText.isEmpty {
+        if !searchQuery.isEmpty {
             return "Try a different food name, brand, or filter."
         }
         if selectedBrandFilter != .all {
@@ -567,10 +570,7 @@ struct FoodBankView: View {
         return "Auto archived: not logged in over 2 weeks"
     }
 
-    private func matchesSearch(_ food: SavedFood) -> Bool {
-        food.name.localizedCaseInsensitiveContains(searchText) ||
-        (food.brand?.localizedCaseInsensitiveContains(searchText) ?? false)
-    }
+
 
     private func archive(_ food: SavedFood) {
         food.archiveForFoodBank()

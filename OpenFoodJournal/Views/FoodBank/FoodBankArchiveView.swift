@@ -20,23 +20,23 @@ struct FoodBankArchiveView: View {
     @State private var selectedFood: SavedFood?
     @State private var foodToEdit: SavedFood?
 
-    private var archivedFoods: [SavedFood] {
-        let foods = allFoods.filter { $0.isArchivedInFoodBank }
-
-        if searchText.isEmpty {
-            return foods
+    private func archivedFoods(for query: FoodBankSearchQuery) -> [SavedFood] {
+        allFoods.filter { food in
+            query.includes(isArchived: food.isArchivedInFoodBank, in: .archive)
+                && query.matches(name: food.name, brand: food.brand)
         }
-
-        return foods.filter(matchesSearch)
     }
 
     var body: some View {
+        let query = FoodBankSearchQuery(searchText)
+        let foods = archivedFoods(for: query)
+
         NavigationStack {
             Group {
-                if archivedFoods.isEmpty {
-                    emptyState
+                if foods.isEmpty {
+                    emptyState(isSearching: !query.isEmpty)
                 } else {
-                    archiveList
+                    archiveList(foods: foods, isSearching: !query.isEmpty)
                 }
             }
             .navigationTitle("Archive")
@@ -66,19 +66,19 @@ struct FoodBankArchiveView: View {
         }
     }
 
-    private var archiveList: some View {
+    private func archiveList(foods: [SavedFood], isSearching: Bool) -> some View {
         List {
-            Text("\(archivedFoods.count) archived food\(archivedFoods.count == 1 ? "" : "s")")
+            Text("\(foods.count) archived food\(foods.count == 1 ? "" : "s")")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .listRowBackground(Color.clear)
 
-            ForEach(archivedFoods) { food in
+            ForEach(foods) { food in
                 Button {
                     selectedFood = food
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        SavedFoodRowView(food: food)
+                        SavedFoodRowView(food: food, isSearchResult: isSearching)
                         archiveStatusLine(for: food)
                     }
                 }
@@ -112,11 +112,11 @@ struct FoodBankArchiveView: View {
         .scrollContentBackground(.hidden)
     }
 
-    private var emptyState: some View {
+    private func emptyState(isSearching: Bool) -> some View {
         ContentUnavailableView {
-            Label(searchText.isEmpty ? "No Archived Foods" : "No Results", systemImage: "archivebox")
+            Label(isSearching ? "No Results" : "No Archived Foods", systemImage: isSearching ? "magnifyingglass" : "archivebox")
         } description: {
-            Text(searchText.isEmpty
+            Text(!isSearching
                 ? "Foods you have not logged in over two weeks will appear here automatically."
                 : "Try a different food name or brand.")
         }
@@ -139,11 +139,6 @@ struct FoodBankArchiveView: View {
         }
 
         return "Auto archived: last logged \(food.lastUsedAt.formatted(date: .abbreviated, time: .omitted))"
-    }
-
-    private func matchesSearch(_ food: SavedFood) -> Bool {
-        food.name.localizedCaseInsensitiveContains(searchText) ||
-        (food.brand?.localizedCaseInsensitiveContains(searchText) ?? false)
     }
 
     private func restore(_ food: SavedFood) {

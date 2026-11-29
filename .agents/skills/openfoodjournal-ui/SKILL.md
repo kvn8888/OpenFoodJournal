@@ -488,7 +488,7 @@ Before merging any new view:
 - [ ] Shift calorie count from right edge to where source icons were (left-center area)
 - [ ] Add macro chips (P/C/F) to the right of each food row — same `MacroChip` pattern as `EntryRowView`
 - [ ] Add "Last Used" sort option and make it the **default** — newly added foods count as "last used" even before being logged, so recently saved foods surface to the top for better glanceability
-- [ ] Search should match `brand` field in addition to `name`
+- [x] Food Bank and Archive search all normalized query words across name and brand in either order; search-result rows allow two lines for each field
 
 ### Keyboard UX
 - [x] Tapping outside a text input dismisses the keyboard app-wide — handled once by `CursorEndModifier` with a non-canceling window tap recognizer, so normal button/list taps still work
