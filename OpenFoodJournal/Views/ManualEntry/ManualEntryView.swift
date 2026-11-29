@@ -77,6 +77,10 @@ struct ManualEntryView: View {
     @Environment(\.dismiss) private var dismiss
 
     let defaultDate: Date
+    private var scannedBarcode: String?
+    private var allowsContribution = false
+    @AppStorage("off.contributeEnabled") private var contributionsEnabled = false
+    @State private var sentLabel = false
 
     /// Optional food data to pre-fill the form with. OFF search and future
     /// providers use this so users can review/edit before saving.
@@ -118,6 +122,13 @@ struct ManualEntryView: View {
         self.prefill = nil
     }
 
+    init(defaultDate: Date, barcode: String, product: OFFProduct?, allowsContribution: Bool) {
+        self.defaultDate = defaultDate
+        self.prefill = product.map(ManualEntryPrefill.init(product:))
+        self.scannedBarcode = barcode
+        self.allowsContribution = allowsContribution
+    }
+
     /// Initializer with an OFF product to pre-fill the form
     init(defaultDate: Date, prefillProduct: OFFProduct) {
         self.defaultDate = defaultDate
@@ -147,6 +158,22 @@ struct ManualEntryView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let scannedBarcode {
+                    Section {
+                        LabeledContent("Barcode", value: scannedBarcode)
+                        if sentLabel {
+                            Label("Label photo shared", systemImage: "checkmark")
+                        } else if contributionsEnabled && allowsContribution {
+                            NavigationLink("Share a label photo") {
+                                OFFLabelContributionView(code: scannedBarcode) { sentLabel = true }
+                            }
+                        }
+                    } header: {
+                        Text(prefill == nil ? "No nutrition found on Open Food Facts" : "From Open Food Facts")
+                    } footer: {
+                        if prefill == nil { Text("Enter the package values to log this food.") }
+                    }
+                }
                 Section("Food Info") {
                     TextField("Food name", text: $name)
                         .focused($focusedField, equals: .name)

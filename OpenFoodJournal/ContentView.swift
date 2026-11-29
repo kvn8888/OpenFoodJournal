@@ -85,7 +85,7 @@ struct ContentView: View {
             }
             // `-ofj-composer-demo` (UI-test mode only) opens the Assistant
             // for composer recordings.
-            if AssistantComposerDemo.isActive {
+            if AssistantComposerDemo.isActive || AssistantPhotoStorageFixture.isRequested {
                 showWhatsNew = false
                 selectedTab = .assistant
             }

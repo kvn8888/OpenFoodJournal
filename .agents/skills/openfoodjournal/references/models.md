@@ -242,6 +242,7 @@ upserts remove acknowledged rows immediately.
 
 ## Assistant Runtime Models (`OpenFoodJournal/Models/ChatModels.swift`)
 
+- Assistant image attachments retain their SwiftData bytes until a private `OFJAssistantPhoto` asset has been read back and verified (byte count + SHA-256). The optional encoded reference identifies the immutable attachment and iCloud owner. Other attachments keep their previous representation. Deleting an image queues an `AssistantPhotoDeletion` with the transcript mutation so an offline delete can retry.
 - `ChatMessage` persists a deterministic `transcriptOrdinal` and optional `runID` so direct message queries remain stable across legacy and CloudKit merges.
 - `ChatAgentRun` is the durable run coordinator record. It stores the trigger/boundary, provider/model provenance, phase and timestamps, partial visible answer, pending calls/continuations, retryable failure, terminal outcome, and per-round usage/cost records.
 - `ChatToolRecord` stores queued/running/interrupted/cancelled/completed/denied/failed state, provider call/model-turn order, run ID, timings, arguments/results, and continuation metadata.

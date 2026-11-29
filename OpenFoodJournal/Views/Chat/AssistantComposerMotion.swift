@@ -163,75 +163,21 @@ struct AssistantComposerState: Equatable, Sendable {
     }
 }
 
-// MARK: - Bounded Progressive Softness Backdrop
-
-/// Spatially graded backdrop bounded to the lower transcript region behind an
-/// open anchored composer overlay. Strongest at the overlay boundary and
-/// smoothly feathered to completely sharp above it so upper conversation
-/// context stays legible and GPU work stays tightly scoped.
-struct OFJProgressiveSoftnessBackdrop: View {
-    let progress: Double
+/// Intercepts transcript taps while the composer menu is open. The scroll
+/// view supplies its own progressive blur through its bottom safe-area bar.
+struct AssistantComposerDismissBackdrop: View {
     let onDismiss: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    private static let regionHeight: CGFloat = 220
-
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Full-area transparent dismissal catcher so tapping anywhere
-            // outside the anchored panel dismisses it without losing focus.
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onDismiss)
-
-            softnessBand
-                .frame(height: Self.regionHeight)
-                .allowsHitTesting(false)
-        }
-        .ignoresSafeArea(edges: .horizontal)
-        .ofjPreservesKeyboardFocus()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Dismiss composer menu")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onDismiss() }
-        .accessibilityIdentifier("assistant.composer.backdrop")
-    }
-
-    @ViewBuilder
-    private var softnessBand: some View {
-        let tintColor = colorScheme == .dark ? Color.black : Color(.systemBackground)
-        let scrimMaxOpacity = reduceTransparency
-            ? (colorScheme == .dark ? 0.62 : 0.72)
-            : (colorScheme == .dark ? 0.34 : 0.42)
-
-        ZStack {
-            if !reduceTransparency {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .mask {
-                        LinearGradient(
-                            stops: OFJProgressiveSoftnessCurve.maskStops(
-                                progress: progress,
-                                maxOpacity: 0.92
-                            ),
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
-            }
-
-            LinearGradient(
-                stops: OFJProgressiveSoftnessCurve.maskStops(
-                    progress: progress,
-                    color: tintColor,
-                    maxOpacity: scrimMaxOpacity
-                ),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
+        Color.clear
+            .contentShape(.rect)
+            .onTapGesture(perform: onDismiss)
+            .ofjPreservesKeyboardFocus()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Dismiss composer menu")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onDismiss() }
+            .accessibilityIdentifier("assistant.composer.backdrop")
     }
 }
 
@@ -386,63 +332,56 @@ struct AssistantAttachmentActionPanel: View {
 struct AssistantModelModePanel: View {
     let selection: ChatModelPreference
     let onSelect: (ChatModelPreference) -> Void
-    let onDismiss: () -> Void
-
     var body: some View {
-        OFJAnchoredComposerPanel(
-            alignment: .trailing,
-            maxWidth: 264,
-            onDismiss: onDismiss
-        ) {
-            VStack(alignment: .leading, spacing: OFJSpace.s4) {
-                ForEach(ChatModelPreference.allCases) { mode in
-                    let isSelected = mode == selection
-                    Button {
-                        onSelect(mode)
-                    } label: {
-                        HStack(spacing: OFJSpace.s12) {
-                            Image(systemName: mode.composerSymbol)
+        VStack(alignment: .leading, spacing: OFJSpace.s4) {
+            ForEach(ChatModelPreference.allCases) { mode in
+                let isSelected = mode == selection
+                Button {
+                    onSelect(mode)
+                } label: {
+                    HStack(spacing: OFJSpace.s12) {
+                        Image(systemName: mode.composerSymbol)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .frame(width: 32, height: 32)
+                            .background(
+                                (isSelected ? Color.accentColor : Color.secondary).opacity(0.14),
+                                in: .rect(cornerRadius: OFJRadius.badge, style: .continuous)
+                            )
+
+                        VStack(alignment: .leading, spacing: OFJSpace.s1) {
+                            Text(mode.displayName)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                                .frame(width: 32, height: 32)
-                                .background(
-                                    (isSelected ? Color.accentColor : Color.secondary).opacity(0.14),
-                                    in: .rect(cornerRadius: OFJRadius.badge, style: .continuous)
-                                )
-
-                            VStack(alignment: .leading, spacing: OFJSpace.s1) {
-                                Text(mode.displayName)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text(mode.composerSubtitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-
-                            Spacer(minLength: 0)
-
-                            if isSelected {
-                                Image(systemName: "checkmark")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color.accentColor)
-                            }
+                                .foregroundStyle(.primary)
+                            Text(mode.composerSubtitle)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
-                        .padding(.horizontal, OFJSpace.s8)
-                        .padding(.vertical, OFJSpace.s6)
-                        .frame(minHeight: OFJLayout.minimumHitTarget)
-                        .background(
-                            isSelected ? Color.accentColor.opacity(0.10) : Color.clear,
-                            in: .rect(cornerRadius: OFJRadius.control, style: .continuous)
-                        )
-                        .contentShape(.rect(cornerRadius: OFJRadius.control, style: .continuous))
+
+                        Spacer(minLength: 0)
+
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color.accentColor)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .accessibilityIdentifier("assistant.model-mode.\(mode.rawValue)")
+                    .padding(.horizontal, OFJSpace.s8)
+                    .padding(.vertical, OFJSpace.s6)
+                    .frame(minHeight: OFJLayout.minimumHitTarget)
+                    .background(
+                        isSelected ? Color.accentColor.opacity(0.10) : Color.clear,
+                        in: .rect(cornerRadius: OFJRadius.control, style: .continuous)
+                    )
+                    .contentShape(.rect(cornerRadius: OFJRadius.control, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("assistant.model-mode.\(mode.rawValue)")
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistant.model-mode-panel")
     }
 }
@@ -460,5 +399,67 @@ extension ChatModelPreference {
         case .fast: "Quicker answers for everyday logging"
         case .smart: "Deeper reasoning for complex questions"
         }
+    }
+}
+
+/// The panel's final layout reserves its natural Dynamic Type height. Only
+/// the visible surface interpolates from the chip while the controls stay put.
+private struct ModeRevealShape: Shape {
+    let chip: CGSize
+    let offset: CGFloat
+    var progress: Double
+
+    func surface(in size: CGSize) -> CGRect {
+        let p = progress
+        return CGRect(x: offset * (1 - p), y: (size.height - chip.height) * (1 - p),
+                      width: max(1, chip.width + (size.width - chip.width) * p),
+                      height: max(1, chip.height + (size.height - chip.height) * p))
+    }
+
+    var radius: CGFloat {
+        AssistantMorphCurve.lerp(chip.height / 2, OFJRadius.card, AssistantMorphCurve.clamp(progress))
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: surface(in: rect.size), cornerRadius: radius, style: .continuous)
+    }
+}
+
+struct AssistantModeMorph: ViewModifier, Animatable {
+    var progress: Double
+    let chip: CGSize
+    let offset: CGFloat
+    let selection: ChatModelPreference
+    let reduceMotion: Bool
+
+    nonisolated var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let reveal = ModeRevealShape(chip: chip, offset: offset, progress: reduceMotion ? 1 : progress)
+        content
+            .opacity(reduceMotion ? 1 : AssistantMorphCurve.clamp((progress - 0.2) / 0.8))
+            .clipShape(reveal)
+            .background {
+                GeometryReader { proxy in
+                    let rect = reveal.surface(in: proxy.size)
+                    Color.clear
+                        .frame(width: rect.width, height: rect.height)
+                        .glassEffect(.regular, in: .rect(cornerRadius: reveal.radius, style: .continuous))
+                        .position(x: rect.midX, y: rect.midY)
+                    if !reduceMotion {
+                        Label(selection.displayName, systemImage: selection.composerSymbol)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .position(x: offset + chip.width / 2, y: proxy.size.height - chip.height / 2)
+                            .opacity(AssistantMorphCurve.clamp(1 - progress * 3))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .opacity(reduceMotion ? progress : 1)
     }
 }

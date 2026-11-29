@@ -85,14 +85,13 @@ struct SettingsHubTests {
     @Test("credential usage follows provider choices, including food icons")
     func credentialUsage() {
         var usage = SettingsHubAIUsage(
-            scan: .gemini,
             assistant: .gemini,
             research: .modelProvider,
             iconGenerationEnabled: false,
             usesGeneratedImages: false,
             iconImageProvider: .gemini
         )
-        #expect(usage.features(using: .gemini) == ["Scanning", "Assistant"])
+        #expect(usage.features(using: .gemini) == ["Assistant"])
         #expect(usage.credentialsInUse == [.gemini])
 
         usage.assistant = .azureOpenAI
@@ -100,13 +99,13 @@ struct SettingsHubTests {
         usage.iconGenerationEnabled = true
         usage.usesGeneratedImages = true
         usage.iconImageProvider = .openAICompatible
-        #expect(usage.features(using: .gemini) == ["Scanning"])
+        #expect(usage.features(using: .gemini).isEmpty)
         #expect(usage.features(using: .exa) == ["Research"])
         #expect(usage.features(using: .openAICompatible) == ["Food icons"])
-        #expect(usage.credentialsInUse == [.gemini, .azureOpenAI, .exa, .openAICompatible])
+        #expect(usage.credentialsInUse == [.azureOpenAI, .exa, .openAICompatible])
 
         usage.usesGeneratedImages = false
-        #expect(usage.iconCredential == .gemini)
+        #expect(usage.iconCredential == .azureOpenAI)
     }
 
     @Test("every provider maps to the Keychain account production Settings uses")

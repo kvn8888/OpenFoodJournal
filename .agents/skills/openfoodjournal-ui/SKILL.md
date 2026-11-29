@@ -183,7 +183,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Release and barcode keep the legacy prompt overlay; do not restyle them as part of Lightbox work.
 - Dark, photo-first: black stage plus a 30%-opacity, 56 pt-blurred glow of the selected photo *behind* the card. Inside the card there is only the photo — aspect-filled, full-bleed, 34 pt continuous corners. Never add blurred fill, gradient, or letterbox strips inside the card, and never re-crop the stored photo.
 - The only exit is the sheet's interactive swipe-down with a centered 36×5 grip (white 42%). Do not add an X/close button. The grip is a VoiceOver dismiss action; tapping it does nothing.
-- Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. "Quick analyze instead" is the quiet secondary. Retake/Start over is the only top-bar control.
+- Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. Food and nutrition-label photos use the same Assistant handoff. Retake/Start over is the only top-bar control.
 - Strip: 60 pt thumbnails (14 pt radius; selected = full opacity + white 2 pt ring with a dark inner ring; others 62%), then Add angle/Library glass tiles (72×60) until four photos. Remove lives on the card (dark glass trash, only with >1 photo) with a 5 s Undo toast.
 - Motion: shutter → hero uses `ScanLightboxCaptureMotion` (no overshoot); camera opens from its control via `ScanLightboxCameraReveal`; Ask Assistant uses the momentum landing (no ring/pulse). Every shared-element copy conceals its original until it lands; Reduce Motion crossfades instead.
 
@@ -191,6 +191,13 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 
 - The Assistant composer attachment menu keeps distinct actions for Take Photo, Photo Library, and Attach PDF.
 - Take Photo uses `AssistantCameraPicker` only as a one-image UIKit camera bridge; the result must pass through the same downscaled JPEG and `ChatDraftAttachment` pipeline as library images.
+
+### Assistant History Sidebar (Preview/Debug)
+
+- Opens over the whole Assistant (not a sheet, not a push). The chat stays in place and blurs/fades to a ghost; sidebar content comes out of a blur from a short leading offset; the bottom New Chat capsule (accent-tinted interactive glass, white label) and the circular Search button land last. One progress value drives all of it so it can be scrubbed by a finger.
+- Destinations must be real and working: previous threads, New Chat, Search, Photos & Files, and per-thread Rename / Regenerate Title / Delete (with confirmation). Do not add decorative or unsupported navigation items.
+- Swipe direction, not start position, separates the transcript gestures: toward trailing opens the sidebar (edge strip or transcript); toward leading peeks at send times. Keep new horizontal transcript gestures compatible with `AssistantHorizontalPan`'s rules (horizontal bias, vertical scroll waits for failure, horizontal scrollers keep touches).
+- Day headers are centered `caption.semibold` secondary text, at most one per day and none for a today-only thread. Send times are trailing `caption2` monospaced digits.
 
 ### Assistant Response Metadata
 
@@ -489,4 +496,4 @@ Before merging any new view:
 
 ### Assistant composer menus and starters
 
-The Assistant camera leaves the top of the viewfinder clear and keeps capture controls at the bottom. Fast/Smart overlaps its measured chip. Open composer menus consume outside taps, including taps on the composer and tab bar. Both attachment menus use standalone, adaptive monochrome SF Symbols without icon backgrounds, retaining the 33 pt glyph layout and full row hit areas. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, History uses a custom trend glyph, and Food Bank uses a matching two-door fridge template. Edited sends reuse the persisted photo thumbnail when available and mount fresh destination probes so stationary transcript rows participate in the same curved flight as new messages.
+The Assistant camera leaves the top of the viewfinder clear and keeps capture controls at the bottom. The motion composer grows its plus button into a continuous-corner regular Liquid Glass panel with 66 pt minimum rows and an opaque Reduce Transparency surface. Its transcript registers the measured composer height with a bottom safe-area bar and the system soft scroll-edge effect. Fast/Smart morphs from the measured chip and returns to its current width after selection. Open composer menus consume outside taps, including taps on the composer and tab bar. Both attachment menus use standalone, adaptive monochrome SF Symbols without icon backgrounds, retaining the 33 pt glyph layout and full row hit areas. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, History uses a custom trend glyph, and Food Bank uses a matching two-door fridge template. Edited sends reuse the persisted photo thumbnail when available and mount fresh destination probes so stationary transcript rows participate in the same curved flight as new messages.

@@ -22,7 +22,7 @@ This information is stored locally with SwiftData and may sync through your Appl
 
 When you scan food or a nutrition label, the App sends the selected images directly from your device to the AI provider you configured so it can return an editable nutrition estimate. Scan images are not retained as raw scan photos after the request completes.
 
-When you intentionally attach an image or PDF to an Assistant conversation, that attachment and related conversation source records may remain in the conversation and sync through your private iCloud database. Generated food icons may also be saved with Food Bank or Journal records.
+When you intentionally attach an image or PDF to an Assistant conversation, that attachment and related conversation source records may remain in the conversation and sync through your private iCloud database. Assistant photos can be stored as private iCloud assets. The app keeps recent photos and smaller previews on your device and downloads an older photo when you open or reuse it. Photos awaiting a confirmed upload stay on your device. Generated food icons may also be saved with Food Bank or Journal records.
 
 ### API Keys and Service Credentials
 
@@ -68,7 +68,7 @@ Assistant web research may use model-native search or a separately configured pr
 
 ### Open Food Facts
 
-When you search Open Food Facts or scan a barcode, the search text or barcode is sent to the public Open Food Facts service. Results are shown for review before you save them.
+When you search Open Food Facts or scan a barcode, the search text or barcode is sent to the public Open Food Facts service. Results are shown for review before you save them. If you enable contributions and choose Share label photo, the package barcode and the photo you review are sent to Open Food Facts using the username and password you enter for that upload. The photo is public on the production service. OFJ does not store those credentials or include journal entries in this request. Developer and Preview uploads use the Open Food Facts test server.
 
 ### models.dev
 

@@ -360,6 +360,7 @@ final class ChatTestHarness {
             ChatThread.self,
             ChatMessage.self,
             ChatAttachment.self,
+            AssistantPhotoDeletion.self,
             ChatContextCheckpoint.self,
             ChatSourceArtifact.self,
             ChatAgentRun.self,

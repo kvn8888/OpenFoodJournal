@@ -93,7 +93,7 @@ enum DailyLogSheet: Identifiable {
 
 ### SettingsHubView (`Views/Settings/Hub/`, Preview and Debug)
 - Modular Hub redesign: root search + Environment + Daily targets macro bar + AI readiness + category module; `SettingsHubRoute` destinations are registered once on the root with `navigationDestination(for:)`.
-- Pages: Build Environment, Appearance (accent, Journal background, Show food images), Goals & Meals (inline targets saved as typed, meal start times), AI & Models (Scanning, Assistant, Web Research, API Keys, per-key page), Usage & Cost, Food Bank (Shelf, Food Icons), Health & Connections (Apple Health with Preview guard, Sync & repair, Open Food Facts, Turso), Data & Backup, Privacy & Safety, About.
+- Pages: Build Environment, Appearance (accent, Journal background, Show food images), Goals & Meals (inline targets saved as typed, meal start times), AI & Models (Assistant, Web Research, API Keys, per-key page), Usage & Cost, Food Bank (Shelf, Food Icons), Health & Connections (Apple Health with Preview guard, Sync & repair, Open Food Facts, Turso), Data & Backup, Privacy & Safety, About.
 - Backup export/import uses `SettingsHubBackupSettings`, whose AppStorage keys and defaults mirror `SettingsView`; keep the two in step until the production form is retired.
 
 ### SettingsView (`Views/Settings/SettingsView.swift`, Release)
@@ -122,3 +122,11 @@ enum DailyLogSheet: Identifiable {
 | `ScanLightboxMotion` | `Views/Scan/ScanLightboxMotion.swift` | Pure Lightbox metrics, capture flight, camera reveal, rules, Debug demo gate |
 | `AssistantMomentumLanding` | `Views/Chat/AssistantMomentumLanding.swift` | Analytic springs + measured-launch momentum landing for scan → composer flights |
 | `GoalsEditorView` | `Views/Settings/GoalsEditorView.swift` | 4 goal inputs with derived calorie sanity check |
+
+### First Log onboarding and Food Bank shelf status
+
+Debug and Preview use First Log at first launch and Settings → About → Show onboarding. Practice entries live only in the view. Completing reviewed targets saves them; skipping targets preserves existing goals. These builds omit Apple Health authorization from this flow. The Debug and Preview app targets support both iPhone and iPad. Release retains its existing onboarding and device family.
+
+SavedFoodRowView renders “(on shelf)” as a secondary text run after the food name. The macro summary stays at the trailing edge. Shelf status never changes the stored name.
+
+In Preview and Debug, onboarding and Settings configure the same Assistant provider. Food and label photos are staged for sending in Assistant. Calculator OCR, nutrition lookup, and text emojis reuse the Assistant model adapters and Keychain credential. Generated Food Bank images have an independent image backend. Release retains its existing scan flow.
