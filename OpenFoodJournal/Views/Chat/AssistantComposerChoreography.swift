@@ -34,6 +34,11 @@ nonisolated enum AssistantMotionComposerMetrics {
     static let expandedAddSize: CGFloat = 38
     static let rowSpacing: CGFloat = 4
 
+    /// Space under the composer: roomier above the tab bar at rest, tight
+    /// above the keyboard so the field stays close to the keys.
+    static let restingBottomGap: CGFloat = 12
+    static let keyboardBottomGap: CGFloat = 4
+
     /// Draft tiles are portrait-first (3:4) because phone captures are.
     static let tileHeight: CGFloat = 136
     static let tileMinimumAspect: CGFloat = 0.75
