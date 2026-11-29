@@ -10,7 +10,7 @@ final class ScreenshotTests: XCTestCase {
         }
         continueAfterFailure = false
         let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai"]
-        let supported: Set<String> = ["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"]
+        let supported = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens)
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? supported : Set(selection.split(separator: ",").map(String.init))
