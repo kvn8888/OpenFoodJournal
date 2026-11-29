@@ -1,0 +1,135 @@
+name: Exp2 CAS Cache (exact)
+
+on:
+  push:
+    branches:
+      - experiment/ci-speed-cache-20261129
+
+permissions:
+  contents: read
+
+jobs:
+  serial:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+
+      - name: Restore Xcode compilation cache
+        id: cas-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
+          key: ofj-exp2-cas-xcode272-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            ofj-exp2-cas-xcode272-
+
+      - name: Log restored cache state
+        run: |
+          echo "cache-hit=${{ steps.cas-cache.outputs.cache-hit }}"
+          if [[ -d "${RUNNER_TEMP}/DerivedData/CompilationCache.noindex" ]]; then
+            du -sh "${RUNNER_TEMP}/DerivedData/CompilationCache.noindex"
+          else
+            echo "CompilationCache.noindex absent before build"
+          fi
+
+      - name: Verify release workflow contracts
+        run: bash .github/scripts/test-release-workflow.sh
+
+      - name: Verify Debug, Preview, and Release isolation contracts
+        run: bash .github/scripts/test-debug-isolation.sh
+
+      - name: Compile app and all test targets
+        run: |
+          xcodebuild \
+            -project OpenFoodJournal.xcodeproj \
+            -scheme OpenFoodJournal \
+            -destination generic/platform=iOS \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
+            -showBuildTimingSummary \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_PREVIEWS=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            SWIFT_ENABLE_COMPILE_CACHE=YES \
+            CLANG_ENABLE_COMPILE_CACHE=YES \
+            SWIFT_ENABLE_EXPLICIT_MODULES=YES \
+            COMPILATION_CACHE_CAS_PATH="${RUNNER_TEMP}/DerivedData/CompilationCache.noindex" \
+            COMPILATION_CACHE_LIMIT_SIZE=2G \
+            build-for-testing
+
+      - name: Compile Preview configuration
+        run: |
+          xcodebuild \
+            -project OpenFoodJournal.xcodeproj \
+            -scheme OpenFoodJournal \
+            -configuration Preview \
+            -destination generic/platform=iOS \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
+            -showBuildTimingSummary \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_PREVIEWS=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            SWIFT_ENABLE_COMPILE_CACHE=YES \
+            CLANG_ENABLE_COMPILE_CACHE=YES \
+            SWIFT_ENABLE_EXPLICIT_MODULES=YES \
+            COMPILATION_CACHE_CAS_PATH="${RUNNER_TEMP}/DerivedData/CompilationCache.noindex" \
+            COMPILATION_CACHE_LIMIT_SIZE=2G \
+            build
+
+      - name: Select unit-test simulator
+        run: bash .github/scripts/select-unit-test-simulator.sh
+
+      - name: Execute non-UI unit and provider-contract tests
+        run: |
+          xcodebuild \
+            -project OpenFoodJournal.xcodeproj \
+            -scheme OpenFoodJournalUnitTests \
+            -destination "platform=iOS Simulator,id=${UNIT_TEST_SIMULATOR_ID}" \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
+            -resultBundlePath "${RUNNER_TEMP}/OpenFoodJournalUnitTests.xcresult" \
+            -parallel-testing-enabled NO \
+            -showBuildTimingSummary \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_PREVIEWS=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            SWIFT_ENABLE_COMPILE_CACHE=YES \
+            CLANG_ENABLE_COMPILE_CACHE=YES \
+            SWIFT_ENABLE_EXPLICIT_MODULES=YES \
+            COMPILATION_CACHE_CAS_PATH="${RUNNER_TEMP}/DerivedData/CompilationCache.noindex" \
+            COMPILATION_CACHE_LIMIT_SIZE=2G \
+            test
+
+      - name: Log post-build cache state
+        run: |
+          du -sh "${RUNNER_TEMP}/DerivedData"/* 2>/dev/null || true
+          du -sh ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex 2>/dev/null || true
+
+      - name: Record test counts and destination
+        run: |
+          xcrun xcresulttool get test-results summary --path "${RUNNER_TEMP}/OpenFoodJournalUnitTests.xcresult"
+
+      - name: Retain failed test diagnostics briefly
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: exp2-cas-cache-diagnostics-${{ github.run_id }}
+          path: ${{ runner.temp }}/OpenFoodJournalUnitTests.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Record host
+        run: |
+          sw_vers
+          uname -m
+          sysctl -n hw.model hw.logicalcpu hw.memsize
+          echo "ImageOS=${ImageOS:-unknown} ImageVersion=${ImageVersion:-unknown}"
