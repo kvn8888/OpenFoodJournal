@@ -292,7 +292,7 @@ struct SettingsHubAIUsage: Equatable {
     /// Features that use a credential, in the prototype's order.
     func features(using credential: SettingsHubCredential) -> [String] {
         var features: [String] = []
-        if scanCredential == credential { features.append("Scanning") }
+        if scanCredential == credential { features.append("Quick Analyze") }
         if assistantCredential == credential { features.append("Assistant") }
         if researchCredential == credential { features.append("Research") }
         if iconGenerationEnabled && iconCredential == credential { features.append("Food icons") }
@@ -476,7 +476,7 @@ enum SettingsHubSearchIndex {
             .init(icon: .goals, title: "Daily goals", crumb: "Goals & meals", route: .goalsMeals, keywords: "calories protein carbs fat macro targets kcal"),
             .init(icon: .goals, title: "Micronutrient goals", crumb: "Goals & meals", route: .micronutrientGoals, keywords: "daily value personal target " + KnownMicronutrients.all.map(\.name).joined(separator: " ")),
             .init(icon: .mealSchedule, title: "Meal schedule", crumb: "Goals & meals", route: .goalsMeals, keywords: "breakfast lunch dinner time snack windows"),
-            .init(icon: .scan, title: "Scanning provider", crumb: "AI & models", route: .scanning, keywords: "gemini openrouter openai compatible pro lite model ocr camera photo label"),
+            .init(icon: .scan, title: "Quick Analyze provider", crumb: "AI & models", route: .scanning, keywords: "scan scanning scan provider gemini openrouter openai compatible pro lite model ocr camera photo label"),
             .init(icon: .assistant, title: "Assistant model", crumb: "AI & models", route: .assistant, keywords: "chat azure openai anthropic muse spark fast smart context deployment"),
             .init(icon: .research, title: "Web research", crumb: "AI & models", route: .research, keywords: "tavily parallel exa search sources citations"),
             .init(icon: .key, title: "API keys", crumb: "AI & models", route: .keys, keywords: "keychain secret token credential gemini openrouter anthropic openai azure"),

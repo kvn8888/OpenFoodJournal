@@ -42,7 +42,7 @@ struct SettingsHubAIPage: View {
         let usage = choices.usage
         SettingsHubPage(title: "AI & Models") {
             SettingsHubModule("Features") {
-                capability(.scan, "Scanning", "\(usage.scan.displayName) · \(useProModel ? "Pro" : "Lite") model", usage.scanCredential, .scanning, "settings.hub.scanning")
+                capability(.scan, "Quick Analyze", "\(usage.scan.displayName) · \(useProModel ? "Pro" : "Lite") model", usage.scanCredential, .scanning, "settings.hub.scanning")
                 capability(.assistant, "Assistant", "\(usage.assistant.displayName) · \(context.displayName)", usage.assistantCredential, .assistant, "settings.hub.assistant")
                 capability(
                     .research,
@@ -131,7 +131,7 @@ struct SettingsHubScanningPage: View {
     @AppStorage(AIProviderSettings.openAICompatibleEmojiModelKey) private var compatibleEmojiModel = AIProviderSettings.defaultOpenAICompatibleModel
 
     var body: some View {
-        SettingsHubPage(title: "Scanning") {
+        SettingsHubPage(title: "Quick Analyze") {
             SettingsHubModule("Provider", footer: providerFooter) {
                 SettingsHubPickerRow(icon: .scan, title: "Provider", selection: $providerRawValue, identifier: "settings.scan-provider") {
                     ForEach(AIProvider.allCases) { provider in
@@ -155,7 +155,7 @@ struct SettingsHubScanningPage: View {
                     }
                 }
             case .openAICompatible:
-                SettingsHubModule("Endpoint", footer: "Use a URL ending in /v1. Scanning, Assistant, and Food Bank images share this endpoint.", iconRows: false) {
+                SettingsHubModule("Endpoint", footer: "Use a URL ending in /v1. Quick Analyze, Assistant, and Food Bank images share this endpoint.", iconRows: false) {
                     SettingsHubFieldRow(title: "Base URL", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
                 }
                 SettingsHubModule("Models", iconRows: false) {
@@ -174,12 +174,11 @@ struct SettingsHubScanningPage: View {
     private var routing: OpenRouterRoutingMode { OpenRouterRoutingMode(rawValue: routingRawValue) ?? .automatic }
 
     private var providerFooter: String {
-        switch provider {
-        case .gemini, .openRouter:
-            "Reads food photos and labels and generates food emojis."
-        case .openAICompatible:
-            "Use an OpenAI-compatible /chat/completions endpoint. Scanning requires a model that accepts images."
+        let description = "Quick Analyze reads food photos and nutrition labels. Food Bank also uses this provider to choose text emojis. Formerly called Scanning (deprecated)."
+        if provider == .openAICompatible {
+            return description + " Choose a model that accepts images for photo analysis."
         }
+        return description
     }
 }
 

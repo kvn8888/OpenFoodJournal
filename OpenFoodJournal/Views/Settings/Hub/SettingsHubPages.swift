@@ -521,7 +521,7 @@ struct SettingsHubFoodIconsPage: View {
     private var hasRequiredKey: Bool { credentials.isSaved(requiredCredential) }
 
     private var libraryFooter: String {
-        guard useGeneratedImages else { return "Emoji mode uses the selected scanning provider." }
+        guard useGeneratedImages else { return "Food emojis use your Quick Analyze provider (\(requiredCredential.displayName))." }
         switch imageProvider {
         case .openAI:
             return "OpenAI receives the food name and brand and bills your API account for image generation."
@@ -809,7 +809,7 @@ struct SettingsHubSafetyPage: View {
             SettingsHubModule("How your data is handled") {
                 SettingsHubNoteRow(icon: .data, text: "Your journal is stored on this device and in your private iCloud account.")
                 SettingsHubNoteRow(icon: .key, text: "API keys stay in the iOS Keychain and are never exported.")
-                SettingsHubNoteRow(icon: .scan, text: "Food photos are sent only to the AI provider you choose for scanning.")
+                SettingsHubNoteRow(icon: .scan, text: "Quick Analyze sends food photos to your selected Quick Analyze provider.")
                 SettingsHubNoteRow(icon: .health, text: "OFJ writes nutrition to Apple Health only when you turn it on.")
                 SettingsHubNoteRow(icon: .cloud, text: "Turso mirroring is optional, one-way, and uses your own database.")
                 if OFJBuildEnvironment.current == .preview {

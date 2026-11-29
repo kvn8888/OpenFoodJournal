@@ -55,7 +55,7 @@ struct FirstLogOnboardingFlow: View {
                     Form {
                         OnboardingAIKeySections(savedProviders: $savedProviders)
                     }
-                    .navigationTitle("AI Scanning")
+                    .navigationTitle("Quick Analyze")
                     .safeAreaInset(edge: .bottom) {
                         OnboardingPrimaryButton(title: "Start Journaling", identifier: "onboarding.finish", action: finish)
                     }

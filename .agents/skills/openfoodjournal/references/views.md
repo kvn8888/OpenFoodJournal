@@ -128,3 +128,5 @@ enum DailyLogSheet: Identifiable {
 Debug and Preview use First Log at first launch and Settings → About → Show onboarding. Practice entries live only in the view. Completing reviewed targets saves them; skipping targets preserves existing goals. These builds omit Apple Health authorization from this flow. The Debug and Preview app targets support both iPhone and iPad. Release retains its existing onboarding and device family.
 
 SavedFoodRowView places the shelf label alongside the title. On narrow rows the macro summary can drop below the title and badge.
+
+In Preview Settings the scan provider appears as Quick Analyze. Scanning remains a searchable former name. Food Bank text emojis share the Quick Analyze provider, while generated Food Bank images use their own image provider.

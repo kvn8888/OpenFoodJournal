@@ -138,7 +138,7 @@ struct SettingsHubView: View {
         let saved = credentials.saved
         return [
             .init(
-                title: "Scanning",
+                title: "Quick Analyze",
                 value: "\(scan.displayName) · \(useProModel ? "Pro" : "Lite")",
                 readiness: .init(credential: .init(scan: scan), saved: saved)
             ),
