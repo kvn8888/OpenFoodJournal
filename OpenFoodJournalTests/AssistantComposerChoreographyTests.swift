@@ -188,6 +188,12 @@ struct AssistantComposerChoreographyTests {
         let undershoot = geometry.rect(at: -0.1)
         #expect(undershoot.width >= add.width && undershoot.height >= add.height)
 
+        // The panel has no glass at the bare trigger, including spring undershoot.
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: -0.1) == 0)
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: 0) == 0)
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: 0.25) == 0.5)
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: 1.1) == 1)
+
         // The glyph is pinned at the control and gone by a third of the way.
         let center = geometry.glyphCenter(at: 0.5)
         let rect = geometry.rect(at: 0.5)

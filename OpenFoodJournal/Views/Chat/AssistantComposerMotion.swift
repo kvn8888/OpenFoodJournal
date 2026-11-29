@@ -342,12 +342,8 @@ struct AssistantModelModePanel: View {
                     HStack(spacing: OFJSpace.s12) {
                         Image(systemName: mode.composerSymbol)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(.primary)
                             .frame(width: 32, height: 32)
-                            .background(
-                                (isSelected ? Color.accentColor : Color.secondary).opacity(0.14),
-                                in: .rect(cornerRadius: OFJRadius.badge, style: .continuous)
-                            )
 
                         VStack(alignment: .leading, spacing: OFJSpace.s1) {
                             Text(mode.displayName)
@@ -364,16 +360,12 @@ struct AssistantModelModePanel: View {
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.primary)
                         }
                     }
                     .padding(.horizontal, OFJSpace.s8)
                     .padding(.vertical, OFJSpace.s6)
                     .frame(minHeight: OFJLayout.minimumHitTarget)
-                    .background(
-                        isSelected ? Color.accentColor.opacity(0.10) : Color.clear,
-                        in: .rect(cornerRadius: OFJRadius.control, style: .continuous)
-                    )
                     .contentShape(.rect(cornerRadius: OFJRadius.control, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -417,11 +409,26 @@ private struct ModeRevealShape: Shape {
     }
 
     var radius: CGFloat {
-        AssistantMorphCurve.lerp(chip.height / 2, OFJRadius.card, AssistantMorphCurve.clamp(progress))
+        AssistantMorphCurve.lerp(chip.height / 2, AssistantMotionComposerMetrics.panelRadius, AssistantMorphCurve.clamp(progress))
     }
 
     func path(in rect: CGRect) -> Path {
         Path(roundedRect: surface(in: rect.size), cornerRadius: radius, style: .continuous)
+    }
+}
+
+struct AssistantModeTriggerLabel: View {
+    let selection: ChatModelPreference
+
+    var body: some View {
+        HStack(spacing: OFJSpace.s4) {
+            Image(systemName: selection.composerSymbol)
+                .font(.caption2.weight(.semibold))
+            Text(selection.displayName)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
     }
 }
 
@@ -448,11 +455,10 @@ struct AssistantModeMorph: ViewModifier, Animatable {
                     Color.clear
                         .frame(width: rect.width, height: rect.height)
                         .glassEffect(.regular, in: .rect(cornerRadius: reveal.radius, style: .continuous))
+                        .opacity(reduceMotion ? 1 : AssistantMorphCurve.menuGlassOpacity(at: progress))
                         .position(x: rect.midX, y: rect.midY)
                     if !reduceMotion {
-                        Label(selection.displayName, systemImage: selection.composerSymbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                        AssistantModeTriggerLabel(selection: selection)
                             .position(x: offset + chip.width / 2, y: proxy.size.height - chip.height / 2)
                             .opacity(AssistantMorphCurve.clamp(1 - progress * 3))
                             .accessibilityHidden(true)
