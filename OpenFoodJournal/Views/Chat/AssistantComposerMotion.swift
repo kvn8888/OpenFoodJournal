@@ -264,6 +264,7 @@ struct OFJAnchoredComposerPanel<Content: View>: View {
                 .clipShape(.rect(cornerRadius: OFJRadius.card, style: .continuous))
                 .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
                 .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+                .background { AssistantMenuDismissRegion(dismiss: onDismiss) }
                 .ofjPreservesKeyboardFocus()
                 .accessibilityAction(.escape, onDismiss)
 
@@ -314,7 +315,6 @@ struct AssistantAttachmentActionPanel: View {
                     title: "Take Photo",
                     subtitle: canAttachCamera ? "Capture food or label" : cameraDisabledReason,
                     systemImage: "camera.fill",
-                    tint: OFJColor.scanAction,
                     disabled: !canAttachCamera,
                     identifier: "assistant.attach.camera",
                     action: onTakePhoto
@@ -324,7 +324,6 @@ struct AssistantAttachmentActionPanel: View {
                     title: "Photo Library",
                     subtitle: canAttachPhoto ? "Up to \(remainingImageSlots) more" : "Image limit reached",
                     systemImage: "photo.on.rectangle",
-                    tint: OFJColor.foodBankAction,
                     disabled: !canAttachPhoto,
                     identifier: "assistant.attach.library",
                     action: onPhotoLibrary
@@ -334,7 +333,6 @@ struct AssistantAttachmentActionPanel: View {
                     title: "Attach PDF",
                     subtitle: "Menu or nutrition sheet",
                     systemImage: "doc.badge.plus",
-                    tint: OFJColor.containerAction,
                     disabled: false,
                     identifier: "assistant.attach.pdf",
                     action: onAttachPDF
@@ -352,22 +350,13 @@ struct AssistantAttachmentActionPanel: View {
         title: String,
         subtitle: String,
         systemImage: String,
-        tint: Color,
         disabled: Bool,
         identifier: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: OFJSpace.s12) {
-                Image(systemName: systemImage)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(disabled ? Color.secondary : tint)
-                    .frame(width: 32, height: 32)
-                    .background(
-                        (disabled ? Color.secondary : tint).opacity(0.14),
-                        in: .rect(cornerRadius: OFJRadius.badge, style: .continuous)
-                    )
-
+                AssistantAttachmentBadge(symbol: systemImage, enabled: !disabled)
                 VStack(alignment: .leading, spacing: OFJSpace.s1) {
                     Text(title)
                         .font(.subheadline.weight(.semibold))

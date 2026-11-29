@@ -82,6 +82,25 @@ private final class KeyboardDismissCoordinator: NSObject, UIGestureRecognizerDel
         )
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let window = touch.window else { return true }
+        // Resolve at touch-down. By touch-up the composer may have installed
+        // a menu and the original trigger is no longer the hit-tested view.
+        if window.subviews.contains(where: { $0 is AssistantMenuDismissRegion.Shield }) {
+            return false
+        }
+        let point = touch.location(in: window)
+        return !KeyboardFocusPreservingView.probes.allObjects.contains { probe in
+            guard probe.window === window else { return false }
+            var ancestor: UIView? = probe
+            while let view = ancestor {
+                if view.isHidden || view.alpha < 0.01 { return false }
+                ancestor = view.superview
+            }
+            return probe.bounds.contains(probe.convert(point, from: window))
+        }
+    }
+
     @objc private func dismissKeyboardIfNeeded(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended,
               let window = recognizer.view as? UIWindow else { return }
@@ -109,6 +128,13 @@ private struct KeyboardFocusPreservingProbe: UIViewRepresentable {
 }
 
 private final class KeyboardFocusPreservingView: UIView {
+    static let probes = NSHashTable<KeyboardFocusPreservingView>.weakObjects()
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { Self.probes.remove(self) } else { Self.probes.add(self) }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear

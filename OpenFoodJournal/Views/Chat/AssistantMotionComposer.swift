@@ -250,6 +250,7 @@ struct AssistantMotionComposer: View {
         .accessibilityLabel("Assistant mode, \(modelPreference.displayName)")
         .accessibilityHint("Choose between Fast and Smart reasoning modes")
         .accessibilityIdentifier("assistant.model-mode")
+        .anchorPreference(key: AssistantModelChipAnchor.self, value: .bounds) { $0 }
     }
 
     @ViewBuilder
@@ -528,14 +529,6 @@ struct AssistantAttachmentMenuOption: Identifiable, Equatable {
         }
     }
 
-    var tint: Color {
-        switch action {
-        case .camera: OFJColor.scanAction
-        case .library: OFJColor.foodBankAction
-        case .pdf: OFJColor.containerAction
-        }
-    }
-
     static func options(remainingImageSlots: Int, cameraAvailable: Bool, isSample: Bool) -> [Self] {
         let imagesLeft = remainingImageSlots > 0
         return [
@@ -627,6 +620,7 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         .contentShape(shape)
         .onTapGesture { onSurfaceTap(progress) }
         .ofjPreservesKeyboardFocus()
+        .background { AssistantMenuDismissRegion(active: target == 1, dismiss: onDismiss) }
         .position(x: rect.midX, y: rect.midY)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onDismiss)
@@ -658,14 +652,7 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
             onSelect(option.action)
         } label: {
             HStack(spacing: 11) {
-                Image(systemName: option.systemImage)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(option.isEnabled ? option.tint : Color.secondary)
-                    .frame(width: 33, height: 33)
-                    .background(
-                        (option.isEnabled ? option.tint : Color.secondary).opacity(0.14),
-                        in: .rect(cornerRadius: 12, style: .continuous)
-                    )
+                AssistantAttachmentBadge(symbol: option.systemImage, enabled: option.isEnabled)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.title)
                         .font(.subheadline.weight(.semibold))

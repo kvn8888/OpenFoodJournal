@@ -32,16 +32,16 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Journal", systemImage: "book.pages", value: .journal) {
+            Tab("Journal", image: "JournalTab", value: .journal) {
                 DailyLogView()
             }
             Tab("Food Bank", systemImage: "refrigerator", value: .foodBank) {
                 FoodBankView()
             }
-            Tab("History", systemImage: "chart.xyaxis.line", value: .history) {
+            Tab("History", image: "HistoryTab", value: .history) {
                 HistoryView()
             }
-            Tab("Assistant", systemImage: chatService.isStreaming ? "sparkles.square.filled.on.square" : "sparkles", value: .assistant) {
+            Tab("Assistant", image: "AssistantTab", value: .assistant) {
                 ChatView(isSelected: selectedTab == .assistant)
             }
             .badge(chatService.isStreaming ? Text("Active") : nil)

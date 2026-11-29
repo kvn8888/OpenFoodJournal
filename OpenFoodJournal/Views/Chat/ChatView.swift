@@ -26,6 +26,9 @@ struct ChatView: View {
     @Query(sort: \ChatThread.updatedAt, order: .reverse)
     private var threads: [ChatThread]
     @State private var activeThread: ChatThread?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @State private var showHealthSources = false
+    @State private var dismissedKeyProvider: String?
     @State private var draft = ""
     @State private var showThreadList = false
     @State private var editingMessageID: UUID?
@@ -125,6 +128,7 @@ struct ChatView: View {
                 }
                 #endif
             }
+            .navigationDestination(isPresented: $showHealthSources) { HealthDisclaimerView() }
             .sheet(isPresented: $showThreadList) {
                 ChatThreadListView(activeThread: $activeThread)
             }
@@ -243,6 +247,9 @@ struct ChatView: View {
                 composerState.updateDraftText(newDraft)
             }
         }
+        .onChange(of: chatService.hasAPIKey) {
+            dismissedKeyProvider = nil
+        }
         .onChange(of: pendingAttachments.count, initial: true) {
             syncComposerAttachmentsState()
         }
@@ -275,7 +282,7 @@ struct ChatView: View {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        if !chatService.hasAPIKey {
+                        if showsMissingKeyNotice {
                             missingKeyBanner
                         }
 
@@ -406,6 +413,25 @@ struct ChatView: View {
                     .zIndex(3)
                 }
             }
+            .overlayPreferenceValue(AssistantModelChipAnchor.self) { anchor in
+                if let anchor {
+                    GeometryReader { proxy in
+                        let chip = proxy[anchor]
+                        let width = min(280, max(1, proxy.size.width - 16))
+                        let right = min(proxy.size.width - 8, max(width + 8, chip.maxX))
+                        let origin = UnitPoint(x: (chip.midX - right + width) / width, y: 1)
+                        ZStack(alignment: .bottomTrailing) {
+                            if composerState.isModelModeOverlayOpen {
+                                modelModePanel
+                                    .frame(width: width)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .transition(reduceMotion ? .opacity : .scale(scale: 0.76, anchor: origin).combined(with: .opacity))
+                            }
+                        }
+                        .frame(width: right, height: max(0, chip.maxY), alignment: .bottomTrailing)
+                    }
+                }
+            }
             .coordinateSpace(.named(AssistantComposerStage.coordinateSpace))
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
@@ -427,6 +453,17 @@ struct ChatView: View {
                 : composerState.overlay != .none)
             .animation(composerAnchoredAnimation, value: usesMotionComposer ? false : composerState.overlay == .modelMode)
         }
+    }
+
+    private var modelModePanel: some View {
+        AssistantModelModePanel(
+            selection: selectedModelPreference,
+            onSelect: { preference in
+                chatModelPreferenceRawValue = preference.rawValue
+                dismissComposerOverlay()
+            },
+            onDismiss: dismissComposerOverlay
+        )
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
@@ -619,12 +656,31 @@ struct ChatView: View {
             .max { $0.updatedAt < $1.updatedAt }
     }
 
+    private func dismissNoticeButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.caption.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss notice")
+    }
+
     private func errorBanner(_ error: ChatError) -> some View {
         VStack(spacing: 8) {
-            Text(error.localizedDescription)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            HStack {
+                Text(error.localizedDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                dismissNoticeButton {
+                    if case .noAPIKey(let provider) = error {
+                        dismissedKeyProvider = provider
+                    }
+                    chatService.lastError = nil
+                }
+            }
 
             if let thread = currentThread, thread.safeMessages.last?.role != .model {
                 HStack {
@@ -645,6 +701,23 @@ struct ChatView: View {
         .frame(maxWidth: .infinity)
         .padding(12)
         .glassEffect(.regular.tint(.red.opacity(0.12)), in: .rect(cornerRadius: 12))
+        .task(id: error.localizedDescription) {
+            guard case .noAPIKey(let provider) = error,
+                  await credentialNoticeCanExpire(),
+                  case .noAPIKey(let current) = chatService.lastError,
+                  current == provider else { return }
+            dismissedKeyProvider = provider
+            chatService.lastError = nil
+        }
+    }
+
+    private func credentialNoticeCanExpire() async -> Bool {
+        do {
+            try await Task.sleep(for: .seconds(12))
+            return !voiceOverEnabled && !Task.isCancelled
+        } catch {
+            return false
+        }
     }
 
     // MARK: - Empty / Onboarding States
@@ -654,21 +727,22 @@ struct ChatView: View {
             ContentUnavailableView {
                 Label("Ask the Assistant", systemImage: "sparkles")
             } description: {
-                Text("It can read your journal, log foods (with your approval), search the web, and build nutrition calculators from menus or PDFs.")
+                Text("It can read your journal, log foods with your approval, search the web, and build nutrition calculators from menus or PDFs. [AI-generated responses are not medical advice.](ofj://assistant-sources)")
+                    .tint(.secondary)
+                    .environment(\.openURL, OpenURLAction { _ in
+                        showHealthSources = true
+                        return .handled
+                    })
             }
 
-            // Generic starters auto-send in the established empty state. Do
-            // not offer them alongside staged photos in Preview: the scan
-            // starters deliberately fill the draft instead. Coordinate their
-            // visibility with composer focus and overlays so they fade cleanly
-            // when the keyboard rises and return when focus dismisses.
+            // Keep the contextual scan suggestions when photos are staged.
             let showStarters = (!AssistantScanHandoffFeature.isEnabled() || pendingAttachments.isEmpty)
-                && composerState.showsEmptyStateStarters
+                && composerState.showsEmptyStateStarters && draft.isEmpty && editingMessageID == nil
             if showStarters {
                 VStack(spacing: 8) {
-                    suggestionChip("How am I doing today?")
-                    suggestionChip("What did I eat yesterday?")
-                    suggestionChip("Suggest a high-protein snack")
+                    suggestionChip("Plan my next meal", draft: "Look at what I’ve logged today and suggest a dinner that fits my remaining goals. Use foods I’ve eaten before if they fit.")
+                    suggestionChip("Compare my breakfasts", draft: "Compare the breakfasts I logged this week. Which had the most protein and fiber per serving?")
+                    suggestionChip("Log a restaurant order", draft: "Help me look up my restaurant order and review the portions and nutrition before logging it. My order was: ")
                 }
                 .transition(
                     reduceMotion
@@ -682,11 +756,12 @@ struct ChatView: View {
         .animation(composerOpacityAnimation, value: pendingAttachments.isEmpty)
     }
 
-    private func suggestionChip(_ prompt: String) -> some View {
+    private func suggestionChip(_ title: String, draft prompt: String) -> some View {
         Button {
-            sendMessage(prompt)
+            draft = prompt
+            inputFocused = true
         } label: {
-            Text(prompt)
+            Text(title)
                 .font(.subheadline)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -694,17 +769,31 @@ struct ChatView: View {
         .buttonStyle(.glass)
     }
 
+    private var showsMissingKeyNotice: Bool {
+        guard !chatService.hasAPIKey, dismissedKeyProvider != chatService.providerDisplayName else { return false }
+        if case .noAPIKey(let provider) = chatService.lastError, provider == chatService.providerDisplayName {
+            return false
+        }
+        return true
+    }
+
     private var missingKeyBanner: some View {
-        Label {
-            Text("Add your \(chatService.providerDisplayName) credentials in Settings. Messages remain visible if configuration fails.")
+        HStack {
+            Label("Add your \(chatService.providerDisplayName) API key in Settings to use the Assistant.", systemImage: "key.fill")
                 .font(.caption)
-        } icon: {
-            Image(systemName: "key.fill")
+            Spacer()
+            dismissNoticeButton { dismissedKeyProvider = chatService.providerDisplayName }
         }
         .foregroundStyle(.secondary)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular.tint(.orange.opacity(0.12)), in: .rect(cornerRadius: 14))
+        .task(id: chatService.providerDisplayName) {
+            let provider = chatService.providerDisplayName
+            if await credentialNoticeCanExpire(), provider == chatService.providerDisplayName {
+                dismissedKeyProvider = provider
+            }
+        }
     }
 
     // MARK: - Input Bar
@@ -738,14 +827,7 @@ struct ChatView: View {
                 onDismiss: dismissComposerOverlay
             )
         case .modelMode:
-            AssistantModelModePanel(
-                selection: selectedModelPreference,
-                onSelect: { preference in
-                    chatModelPreferenceRawValue = preference.rawValue
-                    dismissComposerOverlay()
-                },
-                onDismiss: dismissComposerOverlay
-            )
+            EmptyView()
         }
     }
 
@@ -835,7 +917,7 @@ struct ChatView: View {
                         }
 
                         HStack(alignment: .bottom, spacing: OFJSpace.s6) {
-                            TextField("Ask about your nutrition…", text: $draft, axis: .vertical)
+                            TextField("Ask about your nutrition…", text: composerDraft, axis: .vertical)
                                 .lineLimit(1...5)
                                 .focused($inputFocused)
                                 .padding(.vertical, 12)
@@ -908,17 +990,6 @@ struct ChatView: View {
             .animation(composerSurfaceAnimation, value: chatService.isStreaming)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: composerState.overlay)
 
-            // App Store 1.4.1: health content requires visible sourcing and
-            // disclaimers — keep this footer on screen at all times.
-            NavigationLink {
-                HealthDisclaimerView()
-            } label: {
-                Text("AI-generated — not medical advice")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .underline()
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -951,7 +1022,7 @@ struct ChatView: View {
             }
 
             AssistantMotionComposer(
-                draft: $draft,
+                draft: composerDraft,
                 inputFocused: $inputFocused,
                 attachments: pendingAttachments,
                 scanContext: scanHandoffContext,
@@ -979,17 +1050,6 @@ struct ChatView: View {
             )
             .sensoryFeedback(.impact(flexibility: .soft), trigger: composerState.overlay)
 
-            // App Store 1.4.1: health content requires visible sourcing and
-            // disclaimers — keep this footer on screen at all times.
-            NavigationLink {
-                HealthDisclaimerView()
-            } label: {
-                Text("AI-generated — not medical advice")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .underline()
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 13)
         .padding(.top, 8)
@@ -1296,6 +1356,7 @@ struct ChatView: View {
         .accessibilityLabel("Assistant mode, \(selectedModelPreference.displayName)")
         .accessibilityHint("Choose between Fast and Smart reasoning modes")
         .accessibilityIdentifier("assistant.model-mode")
+        .anchorPreference(key: AssistantModelChipAnchor.self, value: .bounds) { $0 }
     }
 
     private var legacyPendingAttachmentsRow: some View {
@@ -1357,6 +1418,18 @@ struct ChatView: View {
         withAnimation(composerAnchoredAnimation) {
             composerState.toggleOverlay(target)
         }
+    }
+
+    /// Keyboard input comes from a separate system surface. Treat its first
+    /// draft edit like an outside tap while the composer menu owns input.
+    private var composerDraft: Binding<String> {
+        Binding(get: { draft }, set: { value in
+            if composerState.overlay == .none {
+                draft = value
+            } else {
+                dismissComposerOverlay()
+            }
+        })
     }
 
     private func dismissComposerOverlay() {
