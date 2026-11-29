@@ -61,6 +61,7 @@ struct ContentView: View {
             }
         }
         .tabBarMinimizeBehavior(.never)
+        .ofjScrollEdges()
         .safeAreaInset(edge: .top, spacing: 0) {
             if chatService.isStreaming && selectedTab != .assistant {
                 globalAssistantBanner
