@@ -23,21 +23,70 @@ final class OpenFoodJournalUITests: XCTestCase {
         app.launch()
         let input = app.descendants(matching: .any).matching(identifier: "assistant.input").firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 8))
-        app.swipeDown()
-        app.swipeUp()
         input.tap()
+        if app.textFields["assistant.input"].exists { app.textFields["assistant.input"].typeText("Testing") }
         let mode = app.buttons["assistant.model-mode"]
         let plus = app.buttons["assistant.attach"]
         let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.32))
-        for _ in 0..<2 {
-            plus.tap()
-            XCTAssertTrue(app.buttons["assistant.attach.library"].waitForExistence(timeout: 3))
-            outside.tap()
-            mode.tap()
-            XCTAssertTrue(app.buttons["assistant.model-mode.smart"].waitForExistence(timeout: 3))
-            outside.tap()
-        }
+        plus.tap()
+        XCTAssertTrue(app.buttons["assistant.attach.library"].waitForExistence(timeout: 3))
+        captureFrame("01-attachments")
+        outside.tap()
+        mode.tap()
+        XCTAssertTrue(app.buttons["assistant.model-mode.smart"].waitForExistence(timeout: 3))
+        captureFrame("02-model-picker")
+        outside.tap()
+        captureFrame("03-bare-controls")
         XCTAssertTrue(plus.isHittable)
+    }
+
+    @MainActor
+    private func captureFrame(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @MainActor
+    func testScrollAndSidebarFilm() throws {
+        app.launchArguments = ["-ofj-composer-demo", "menuReview"]
+        app.launch()
+        let input = app.descendants(matching: .any).matching(identifier: "assistant.input").firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 8))
+        input.tap()
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.19))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+        for _ in 0..<3 { start.press(forDuration: 0.05, thenDragTo: end) }
+        let latest = app.buttons["assistant.scroll-latest"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 3))
+        captureFrame("04-scroll-to-latest")
+        latest.tap()
+        let open = app.buttons["assistant.sidebar.open"]
+        open.tap()
+        let close = app.buttons["assistant.sidebar.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 4))
+        close.tap()
+        open.tap()
+        let search = app.buttons["assistant.sidebar.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        search.tap()
+        let field = app.textFields["assistant.sidebar.searchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.typeText("rice")
+        captureFrame("05-sidebar-search")
+    }
+
+    @MainActor
+    func testScanBottomFilm() throws {
+        app.launchArguments = ["-ofj-scan-review-demo", "interactive"]
+        app.launch()
+        let shutter = app.buttons["Capture photo"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 8))
+        captureFrame("06-camera-marker")
+        shutter.tap()
+        XCTAssertTrue(app.buttons["scan.ask-assistant"].waitForExistence(timeout: 6))
+        captureFrame("07-scan-review")
     }
 
     @MainActor

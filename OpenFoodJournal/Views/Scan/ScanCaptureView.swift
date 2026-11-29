@@ -512,6 +512,7 @@ private struct LiveScanCaptureView: View {
                     .scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
+                    .overlay(alignment: .bottom) { Color(uiColor: .magenta).frame(height: 60) }
                     .accessibilityLabel("Sample camera preview")
             } else {
                 CameraPreviewView(
