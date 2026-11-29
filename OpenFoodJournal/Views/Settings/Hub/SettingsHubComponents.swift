@@ -16,22 +16,42 @@ struct SettingsHubPage<Content: View>: View {
     let title: String
     var largeTitle = false
     @ViewBuilder var content: Content
+    @Environment(\.settingsHubEmbeddedPage) private var isEmbedded
 
     var body: some View {
+        if isEmbedded {
+            // iPad split detail column: same modules, own heading, and the
+            // index keeps the navigation bar title.
+            scroll {
+                Text(title)
+                    .font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("settings.split.title")
+            }
+        } else {
+            scroll { EmptyView() }
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(largeTitle ? .large : .inline)
+        }
+    }
+
+    private func scroll<Heading: View>(@ViewBuilder heading: () -> Heading) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SettingsHubMetrics.moduleSpacing) {
+                heading()
                 content
             }
             .padding(.horizontal, SettingsHubMetrics.pageGutter)
             .padding(.top, largeTitle ? 2 : 12)
             .padding(.bottom, 44)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Readable form width on a wide iPad canvas; no effect on iPhone.
+            .frame(maxWidth: OFJSelectionMetrics.readableWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(SettingsHubColor.canvas.ignoresSafeArea())
         .foregroundStyle(SettingsHubColor.primaryText)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(largeTitle ? .large : .inline)
     }
 }
 
@@ -253,14 +273,21 @@ struct SettingsHubNavigationRow<Trailing: View>: View {
     var identifier: String?
     @ViewBuilder var trailing: Trailing
 
+    @Environment(\.settingsHubSplitSelection) private var split
+
     var body: some View {
-        NavigationLink(value: route) {
+        SettingsHubRouteLink(route: route) {
             HStack(spacing: 10) {
                 SettingsHubRowLabel(icon: icon, title: title, subtitle: subtitle)
                 trailing
                 SettingsHubChevron()
             }
             .settingsHubRowFrame()
+            .background {
+                if split?.route == route {
+                    Color.accentColor.opacity(0.12)
+                }
+            }
         }
         .buttonStyle(SettingsHubRowButtonStyle())
         .settingsHubIdentifier(identifier)
@@ -564,6 +591,62 @@ struct SettingsHubTestRow: View {
                     .font(.footnote)
                     .foregroundStyle(SettingsHubColor.secondaryText)
             }
+        }
+    }
+}
+
+// MARK: - iPad split (Design B)
+
+/// In a wide iPad window the Settings index stays beside the selected form.
+/// Root rows then select a page in place instead of pushing it; deeper rows
+/// still push full width. Absent (nil) everywhere else.
+@Observable
+final class SettingsHubSplitSelection {
+    var route: SettingsHubRoute
+
+    init(route: SettingsHubRoute) {
+        self.route = route
+    }
+}
+
+private struct SettingsHubSplitSelectionKey: EnvironmentKey {
+    static let defaultValue: SettingsHubSplitSelection? = nil
+}
+
+private struct SettingsHubEmbeddedPageKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var settingsHubSplitSelection: SettingsHubSplitSelection? {
+        get { self[SettingsHubSplitSelectionKey.self] }
+        set { self[SettingsHubSplitSelectionKey.self] = newValue }
+    }
+
+    /// The page is the detail column of the split: it draws its own title
+    /// instead of claiming the navigation bar from the index.
+    var settingsHubEmbeddedPage: Bool {
+        get { self[SettingsHubEmbeddedPageKey.self] }
+        set { self[SettingsHubEmbeddedPageKey.self] = newValue }
+    }
+}
+
+/// A `NavigationLink(value:)` that selects in place inside the iPad split.
+struct SettingsHubRouteLink<Label: View>: View {
+    @Environment(\.settingsHubSplitSelection) private var split
+    let route: SettingsHubRoute
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        if let split {
+            Button {
+                withAnimation(OFJMotion.standardSpring) { split.route = route }
+            } label: {
+                label
+            }
+            .accessibilityAddTraits(split.route == route ? .isSelected : [])
+        } else {
+            NavigationLink(value: route) { label }
         }
     }
 }

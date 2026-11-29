@@ -34,7 +34,8 @@ enum ScreenshotConfiguration {
         guard isEnabled else { return }
         NSTimeZone.default = TimeZone(secondsFromGMT: 0)!
         // A composer motion recording needs real animations; stills do not.
-        if !AssistantComposerDemo.isActive {
+        // `OFJ_RECORD_MOTION=1` keeps them for the iPad design recordings.
+        if !AssistantComposerDemo.isActive && ProcessInfo.processInfo.environment["OFJ_RECORD_MOTION"] != "1" {
             UIView.setAnimationsEnabled(false)
         }
         let defaults = UserDefaults.standard
@@ -70,7 +71,10 @@ enum ScreenshotFixtures {
         }
         let date = ScreenshotConfiguration.referenceDate
         let preferences = Preferences.current(in: context)
-        preferences.shelfRecommendationsEnabled = false
+        // Shelf stays off for the established gallery; the iPad design
+        // reviews opt in (`OFJ_FIXTURE_SHELF=1`), matching both proposals.
+        let environment = ProcessInfo.processInfo.environment
+        preferences.shelfRecommendationsEnabled = environment["OFJ_FIXTURE_SHELF"] == "1"
         preferences.ringSlot4 = "fiber"
         preferences.ringSlot5 = "sodium"
         let emojis = ["🥣", "🥑", "🍲", "🥛", "🥗", "🫐"]
@@ -147,7 +151,58 @@ enum ScreenshotFixtures {
             message.thread = thread
         }
         thread.messages = [question, answer]
+        if environment["OFJ_FIXTURE_THREADS"] == "1" { seedExtraThreads(in: context, date: date) }
+        if environment["OFJ_FIXTURE_STRESS"] == "1" { seedStressEntry(in: context, date: date) }
         try context.save()
+    }
+
+    /// iPad review only: older conversations so the thread list shows its
+    /// date groups. Text is sample content, not advice.
+    private static func seedExtraThreads(in context: ModelContext, date: Date) {
+        let samples: [(String, Int, String, String)] = [
+            ("Dinner ideas under 700 kcal", -1, "What could I have for dinner?",
+             "Salmon and greens or a chicken rice bowl would each fit under 700 kcal."),
+            ("Protein this week", -5, "How was my protein this week?",
+             "You averaged about 110 g a day, a little under your 150 g target."),
+            ("Reading a nutrition label", -21, "What does % daily value mean?",
+             "It compares one serving to a reference amount for a whole day."),
+        ]
+        for (index, sample) in samples.enumerated() {
+            let when = Calendar.current.date(byAdding: .day, value: sample.1, to: date)!
+            let thread = ChatThread(title: sample.0)
+            thread.id = id(2_100 + index * 10)
+            thread.createdAt = when
+            thread.updatedAt = when
+            context.insert(thread)
+            let user = ChatMessage(role: .user, text: sample.2, timestamp: when)
+            let model = ChatMessage(role: .model, text: sample.3, timestamp: when.addingTimeInterval(1))
+            for (offset, message) in [user, model].enumerated() {
+                message.id = id(2_101 + index * 10 + offset)
+                message.transcriptOrdinal = Int64(offset + 1)
+                context.insert(message)
+                message.thread = thread
+            }
+            thread.messages = [user, model]
+        }
+    }
+
+    /// iPad review stress case: a long food name with no micronutrients,
+    /// logged at dinner on the reference day.
+    private static func seedStressEntry(in context: ModelContext, date: Date) {
+        let day = Calendar.current.startOfDay(for: date)
+        guard let log = try? context.fetch(FetchDescriptor<DailyLog>()).first(where: {
+            Calendar.current.isDate($0.date, inSameDayAs: day)
+        }) else { return }
+        let entry = NutritionEntry(
+            id: id(1_900), timestamp: Calendar.current.date(bySettingHour: 18, minute: 30, second: 0, of: day)!,
+            name: "Slow-roasted lemon garlic chicken thigh with herbed farro, roasted carrots and tahini",
+            mealType: .dinner, calories: 640, protein: 41, carbs: 52, fat: 27,
+            micronutrients: [:], serving: .mass(grams: 380), servingCount: 1,
+            servingQuantity: 1, servingUnit: "serving", savedFoodID: nil
+        )
+        context.insert(entry)
+        entry.dailyLog = log
+        log.entries = (log.entries ?? []) + [entry]
     }
 
     private static func id(_ number: Int) -> UUID {

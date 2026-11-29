@@ -31,6 +31,8 @@ struct ChatView: View {
     @State private var dismissedKeyProvider: String?
     @State private var draft = ""
     @State private var showThreadList = false
+    /// iPad wide layout shows `AssistantThreadListColumn` beside the chat.
+    @State private var showsThreadColumn = false
     @State private var editingMessageID: UUID?
     @FocusState private var inputFocused: Bool
     @AppStorage(ChatModelPreference.storageKey) private var chatModelPreferenceRawValue: String = ChatModelPreference.fast.rawValue
@@ -108,6 +110,34 @@ struct ChatView: View {
     }
 
     var body: some View {
+        // iPad Design B: a wide window keeps the threads in a leading column
+        // beside the working conversation. The conversation keeps one
+        // identity, so its draft and staged photos survive the column
+        // appearing or disappearing on rotation and resize.
+        OFJPaneLayoutReader { layout, _ in
+            HStack(spacing: 0) {
+                if layout == .wide {
+                    AssistantThreadListColumn(
+                        currentThreadID: currentThread?.id,
+                        canStartNewChat: !chatService.isStreaming,
+                        onSelect: { thread in activeThread = thread },
+                        onNewChat: { if !messages.isEmpty { startNewThread() } },
+                        onDelete: deleteThread
+                    )
+                    .frame(width: OFJSelectionMetrics.assistantThreadListWidth)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+                conversationStage
+            }
+            .animation(OFJMotion.standardSpring, value: layout == .wide)
+            .onChange(of: layout == .wide, initial: true) { _, wide in
+                showsThreadColumn = wide
+                if wide { closeSidebarInstantly() }
+            }
+        }
+    }
+
+    private var conversationStage: some View {
         Group {
             if usesHistorySidebar {
                 chatBody
@@ -136,29 +166,33 @@ struct ChatView: View {
             .navigationTitle(currentThread?.displayTitle ?? "Assistant")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if usesHistorySidebar {
-                        Button {
-                            openSidebar()
-                        } label: {
-                            Label("Show Chats", systemImage: "line.3.horizontal")
-                        }
-                        .accessibilityIdentifier("assistant.sidebar.open")
-                    } else {
-                        Button {
-                            showThreadList = true
-                        } label: {
-                            Label("Conversations", systemImage: "clock.arrow.circlepath")
+                // The wide iPad thread column already shows the chats and
+                // New Chat, so the toolbar shortcuts to them step aside.
+                if !showsThreadColumn {
+                    ToolbarItem(placement: .topBarLeading) {
+                        if usesHistorySidebar {
+                            Button {
+                                openSidebar()
+                            } label: {
+                                Label("Show Chats", systemImage: "line.3.horizontal")
+                            }
+                            .accessibilityIdentifier("assistant.sidebar.open")
+                        } else {
+                            Button {
+                                showThreadList = true
+                            } label: {
+                                Label("Conversations", systemImage: "clock.arrow.circlepath")
+                            }
                         }
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        startNewThread()
-                    } label: {
-                        Label("New Conversation", systemImage: "square.and.pencil")
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            startNewThread()
+                        } label: {
+                            Label("New Conversation", systemImage: "square.and.pencil")
+                        }
+                        .disabled(chatService.isStreaming || messages.isEmpty)
                     }
-                    .disabled(chatService.isStreaming || messages.isEmpty)
                 }
                 #if DEBUG
                 if AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
@@ -391,9 +425,12 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
+                    // Bounded line length for reading on a wide iPad canvas.
+                    .frame(maxWidth: OFJSelectionMetrics.readableWidth)
+                    .frame(maxWidth: .infinity)
                     .environment(\.assistantTimestampReveal, timestampReveal)
                 }
-                .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
+                .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar && !showsThreadColumn, gesture: transcriptPan))
                 .assistantTracksCurrentDay($transcriptNow)
                 .scrollDismissesKeyboard(.interactively)
                 .scrollEdgeEffectStyle(.soft, for: .bottom)
@@ -451,6 +488,7 @@ struct ChatView: View {
                             inputBar
                         }
                     }
+                    .frame(maxWidth: OFJSelectionMetrics.readableWidth + 32)
                     .onGeometryChange(for: CGFloat.self) { proxy in
                         proxy.size.height
                     } action: { newHeight in

@@ -35,8 +35,8 @@ struct ContentView: View {
             Tab("Journal", image: "JournalTab", value: .journal) {
                 DailyLogView()
             }
-            Tab("Food Bank", image: "FoodBankTab", value: .foodBank) {
-                FoodBankView()
+            Tab("Saved Foods", image: "FoodBankTab", value: .foodBank) {
+                FoodBankView(usesSelectionPane: true)
             }
             Tab("History", image: "HistoryTab", value: .history) {
                 HistoryView()
@@ -59,6 +59,11 @@ struct ContentView: View {
                 showWhatsNew = false
                 selectedTab = .assistant
             }
+        }
+        // History's "Open in Journal" (Design B) shows the day, and on iPad
+        // the entry beside its meal.
+        .onChange(of: navigation.pendingJournalFocus?.id) { _, request in
+            if request != nil { selectedTab = .journal }
         }
         .tabBarMinimizeBehavior(.never)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -90,6 +95,9 @@ struct ContentView: View {
                 selectedTab = .assistant
             }
         }
+        #endif
+        #if DEBUG
+        .modifier(OFJNarrowWindowHarnessModifier())
         #endif
         .sheet(isPresented: $showWhatsNew, onDismiss: {
             // Mark this version as seen so the sheet isn't shown again

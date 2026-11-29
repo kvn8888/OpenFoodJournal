@@ -23,6 +23,26 @@ final class AppNavigationRouter {
     /// already receive the router through the environment.
     let attachmentTransition = AssistantAttachmentTransitionCoordinator()
 
+    /// History's "Open in Journal": switches to the Journal on a date and,
+    /// on iPad, selects the entry beside its meal.
+    struct JournalFocusRequest: Equatable {
+        let id = UUID()
+        let date: Date
+        let entryID: UUID?
+    }
+
+    private(set) var pendingJournalFocus: JournalFocusRequest?
+
+    func openJournal(on date: Date, entryID: UUID? = nil) {
+        pendingJournalFocus = JournalFocusRequest(date: date, entryID: entryID)
+    }
+
+    func takeJournalFocus() -> JournalFocusRequest? {
+        let request = pendingJournalFocus
+        pendingJournalFocus = nil
+        return request
+    }
+
     func openAssistant(with prompt: String) {
         pendingAssistantHandoff = AssistantHandoff(prompt: prompt)
     }

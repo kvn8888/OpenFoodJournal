@@ -29,6 +29,8 @@ struct OFJNumericTextField: UIViewRepresentable {
     var minWidth: CGFloat? = nil
     var returnKeyType: UIReturnKeyType = .done
     var onSubmit: (() -> Void)? = nil
+    /// Identifier for UI tests; set on the UIKit field itself.
+    var accessibilityIdentifier: String? = nil
 
     func makeUIView(context: Context) -> Field {
         let field = Field()
@@ -64,6 +66,9 @@ struct OFJNumericTextField: UIViewRepresentable {
         uiView.textColor = textColor
         uiView.returnKeyType = returnKeyType
         uiView.isEnabled = context.environment.isEnabled
+        if let accessibilityIdentifier, uiView.accessibilityIdentifier != accessibilityIdentifier {
+            uiView.accessibilityIdentifier = accessibilityIdentifier
+        }
         if uiView.text != text {
             uiView.text = text
         }

@@ -18,6 +18,9 @@ struct FoodBankView: View {
 
     /// Date to log foods to (passed from DailyLogView when opened via radial menu)
     var logDate: Date = AppPresentationDate.now
+    /// iPad Design B (the Food Bank tab only): selecting a food opens it
+    /// beside the results instead of going straight to Log Food.
+    var usesSelectionPane = false
 
     // ── SwiftData Query: fetches all SavedFood sorted by most recently created ──
     @Query(sort: \SavedFood.createdAt, order: .reverse)
@@ -32,6 +35,8 @@ struct FoodBankView: View {
     @State private var foodToEdit: SavedFood?          // For the edit sheet
     @State private var addSheet: FoodBankAddSheet?
     @State private var areShelfSuggestionsExpanded = true
+    @State private var foodSelection = FoodBankSelection()
+    @State private var paneLayout: OFJPaneLayout = .phone
     @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = false
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = false
 
@@ -126,19 +131,56 @@ struct FoodBankView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if allFoods.isEmpty {
-                    // ── Empty state: no saved foods yet ──
-                    emptyState
-                } else if filteredFoods.isEmpty {
-                    // ── Empty state: everything is archived, or search has no matches ──
-                    filteredEmptyState
-                } else {
-                    // ── Food list with search ──
-                    foodList
+            OFJPaneLayoutReader { layout, width in
+                let paneEnabled = usesSelectionPane && layout.allowsSidePane
+                let selectedFood: SavedFood? = usesSelectionPane
+                    ? allFoods.first(where: { $0.id == foodSelection.selectedFoodID }) : nil
+                let showsPane = paneEnabled && (layout == .wide || selectedFood != nil)
+                HStack(spacing: 0) {
+                    Group {
+                        if allFoods.isEmpty {
+                            // ── Empty state: no saved foods yet ──
+                            emptyState
+                        } else if filteredFoods.isEmpty {
+                            // ── Empty state: everything is archived, or search has no matches ──
+                            filteredEmptyState
+                        } else {
+                            // ── Food list with search ──
+                            foodList
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if showsPane {
+                        foodInspector(selectedFood, showsClose: layout == .medium)
+                            .frame(width: layout.paneWidth(for: width))
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+                .animation(OFJMotion.standardSpring, value: showsPane)
+                .onChange(of: layout, initial: true) { oldLayout, newLayout in
+                    paneLayout = newLayout
+                    guard usesSelectionPane else { return }
+                    if newLayout.pushesDetail {
+                        if oldLayout.allowsSidePane, selectedFood != nil { foodSelection.isDetailPushed = true }
+                    } else {
+                        foodSelection.isDetailPushed = false
+                    }
                 }
             }
-            .navigationTitle("Food Bank")
+            // Compact iPad windows push the same food page; Back returns to
+            // the results with the query, sort and selection unchanged.
+            .navigationDestination(item: Binding(
+                get: {
+                    usesSelectionPane && paneLayout.pushesDetail && foodSelection.isDetailPushed
+                        ? foodSelection.selectedFoodID : nil
+                },
+                set: { if $0 == nil { foodSelection.isDetailPushed = false } }
+            )) { foodID in
+                foodInspector(allFoods.first(where: { $0.id == foodID }), showsClose: false)
+                    .navigationTitle(allFoods.first(where: { $0.id == foodID })?.name ?? "Food")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+            .navigationTitle("Saved Foods")
             .searchable(text: $searchText, prompt: "Search saved foods")
             .toolbar {
                 // "+" menu for adding new foods — to the left of the sort button
@@ -169,7 +211,7 @@ struct FoodBankView: View {
                 }
             }
             // Sheet to edit a food's name, brand, macros
-            .sheet(item: $foodToEdit) { food in
+            .sheet(item: $foodToEdit, onDismiss: refreshSelectedDraft) { food in
                 if food.kind == .calculator {
                     NutritionCalculatorEditorView(calculator: food)
                 } else if food.kind == .composite {
@@ -290,7 +332,7 @@ struct FoodBankView: View {
         // Wrap in a Button + .buttonStyle(.plain) — the same pattern that
         // makes DailyLogView swipes silky smooth.
         Button {
-            selectedLog = .standard(food)
+            open(food)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 SavedFoodRowView(food: food)
@@ -301,6 +343,10 @@ struct FoodBankView: View {
             }
         }
         .buttonStyle(.plain)
+        .ofjSelectedRow(
+            usesSelectionPane && paneLayout.isPad && foodSelection.selectedFoodID == food.id,
+            hasDraft: usesSelectionPane && foodSelection.hasUnsavedChanges(food.id)
+        )
         .accessibilityIdentifier("food-bank.food.\(food.id.uuidString)")
         .contextMenu {
             Button {
@@ -380,6 +426,46 @@ struct FoodBankView: View {
                 Label("Add", systemImage: "plus")
             }
             .tint(.green)
+        }
+    }
+
+    // MARK: - iPad selection (Design B)
+
+    private func open(_ food: SavedFood) {
+        guard usesSelectionPane, paneLayout.isPad else {
+            selectedLog = .standard(food)
+            return
+        }
+        withAnimation(OFJMotion.standardSpring) { foodSelection.select(food) }
+        if paneLayout.pushesDetail { foodSelection.isDetailPushed = true }
+    }
+
+    private func stepSelection(by delta: Int) {
+        let foods = filteredFoods
+        guard !foods.isEmpty else { return }
+        let current = foods.firstIndex { $0.id == foodSelection.selectedFoodID } ?? (delta > 0 ? -1 : foods.count)
+        let next = min(max(current + delta, 0), foods.count - 1)
+        withAnimation(OFJMotion.standardSpring) { foodSelection.select(foods[next]) }
+    }
+
+    @ViewBuilder
+    private func foodInspector(_ food: SavedFood?, showsClose: Bool) -> some View {
+        if let food, let draft = foodSelection.draft(for: food.id) {
+            FoodTemplateInspector(
+                selection: foodSelection,
+                food: food,
+                draft: draft,
+                isInResults: filteredFoods.contains { $0.id == food.id },
+                showsClose: showsClose,
+                onLog: { selectedLog = .standard(food) },
+                onEditAll: { foodToEdit = food },
+                onToggleShelf: { toggleShelf(food) },
+                onToggleArchive: { food.isArchivedInFoodBank ? restore(food) : archive(food) },
+                onStep: stepSelection(by:)
+            )
+            .id(food.id)
+        } else {
+            FoodBankInspectorEmptyState(count: allFoods.count) { addSheet = $0 }
         }
     }
 
@@ -587,6 +673,16 @@ struct FoodBankView: View {
         food.restoreFromFoodBankArchive()
         try? modelContext.save()
         tursoMirror.scheduleMirror(reason: "food_bank_restore")
+    }
+
+    /// The full editor may have changed or deleted the open food.
+    private func refreshSelectedDraft() {
+        guard let id = foodSelection.selectedFoodID else { return }
+        guard let food = allFoods.first(where: { $0.id == id }) else {
+            foodSelection.clear()
+            return
+        }
+        if !foodSelection.hasUnsavedChanges(id) { foodSelection.revert(food) }
     }
 
     private func toggleShelf(_ food: SavedFood) {

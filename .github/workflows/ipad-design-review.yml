@@ -1,0 +1,98 @@
+name: iPad design review (experiment)
+
+# Branch-only experiment workflow, reused from the Design A review. It never
+# signs, uploads, tags or deploys; it builds the Debug app for a hosted iPad
+# simulator and records synthetic fixture flows. Runs only when a pushed
+# commit message asks for it.
+on:
+  push:
+    branches: [exp/ipad-design-b]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipad-design-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  design:
+    name: Design B recordings
+    if: contains(github.event.head_commit.message, '[ipad-review]')
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      REVIEW_LABEL: design
+      REVIEW_TESTS: IPadDesignBReviewTests/testB1LandscapeJourney,IPadDesignBReviewTests/testB2PortraitJourney,IPadDesignBReviewTests/testB3WindowChangesKeepDraft,IPadDesignBReviewTests/testB4NarrowWindowHarness,IPadDesignBReviewTests/testB5FirstLogOnboarding,IPadDesignBReviewTests/testB6StagedPhotoSurvivesRotation
+      REVIEW_IPHONE_TESTS: ScreenshotTests/testCaptureSelectedScreens
+      REVIEW_DEVICES: iPad Pro 11-inch,iPad Air 11-inch,iPad Pro 13-inch
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+      - name: Restore compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/IPadReviewCAS
+          key: ofj-ipad-review-b-v1-design-${{ github.sha }}
+          restore-keys: |
+            ofj-ipad-review-b-v1-
+            ofj-ipad-review-v1-
+      - name: Build and record review segments
+        env:
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          # `[only:testB1…,testB3…]` re-records just those segments (and skips
+          # the iPhone check) without repeating the rest.
+          if [[ "${HEAD_MESSAGE}" =~ \[only:([A-Za-z0-9_,]+)\] ]]; then
+            only=""
+            IFS=',' read -ra names <<< "${BASH_REMATCH[1]}"
+            for name in "${names[@]}"; do only+="IPadDesignBReviewTests/${name},"; done
+            export REVIEW_TESTS="${only%,}" REVIEW_IPHONE_TESTS=
+          fi
+          python3 .github/scripts/ipad-design-review.py
+      - name: Upload recordings and stills
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ipad-design-b-${{ github.run_id }}
+          path: ${{ runner.temp }}/ipad-review/design
+          if-no-files-found: warn
+          retention-days: 14
+
+  baseline:
+    name: Prior layout stills (base e994cb4)
+    if: contains(github.event.head_commit.message, '[baseline]')
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      REVIEW_LABEL: baseline
+      REVIEW_SOURCE: baseline-source
+      REVIEW_TESTS: IPadBaselineCaptureTests/testBaselineLandscape,IPadBaselineCaptureTests/testBaselinePortrait
+      REVIEW_DEVICES: iPad Pro 11-inch,iPad Air 11-inch,iPad Pro 13-inch
+      REVIEW_ORIENTATIONS_NOTE: Base e994cb4 (testflight). Debug and Preview already target iPhone and iPad, so no build-setting override.
+    steps:
+      - name: Check out review tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out base source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: e994cb4205cc8f8b260ca7f04e60c4ca9febc5da
+          path: baseline-source
+      - name: Add the baseline capture test to the base UI-test target
+        run: cp OpenFoodJournalUITests/IPadBaselineCaptureTests.swift baseline-source/OpenFoodJournalUITests/
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+      - name: Build and capture
+        run: python3 .github/scripts/ipad-design-review.py
+      - name: Upload stills
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ipad-baseline-b-${{ github.run_id }}
+          path: ${{ runner.temp }}/ipad-review/baseline
+          if-no-files-found: warn
+          retention-days: 14

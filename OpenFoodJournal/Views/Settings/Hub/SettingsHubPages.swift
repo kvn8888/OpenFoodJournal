@@ -51,7 +51,7 @@ private struct PreviewSampleJournalModule: View {
                 do {
                     let added = try PreviewSampleJournal.addIfEmpty(to: context)
                     available = false
-                    message = added ? "Sample meals are ready in Journal, History, and Food Bank." : "This Preview app already contains data."
+                    message = added ? "Sample meals are ready in Journal, History, and Saved Foods." : "This Preview app already contains data."
                 } catch {
                     message = "Couldn’t add the sample journal. Try again."
                 }
@@ -171,7 +171,7 @@ struct SettingsHubAppearancePage: View {
 
             SettingsHubModule(
                 "Journal",
-                footer: "Shows saved Food Bank images beside journal entries without generating images or making AI requests."
+                footer: "Shows Saved Foods images beside journal entries without generating images or making AI requests."
             ) {
                 SettingsHubNavigationRow(
                     icon: .journal,
@@ -317,7 +317,8 @@ private struct SettingsHubGoalField: View {
             Text(title)
                 .font(.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            OFJNumericTextField(placeholder: "0", text: $text, isFocused: $isFocused, textAlignment: .right)
+            OFJNumericTextField(placeholder: "0", text: $text, isFocused: $isFocused, textAlignment: .right,
+                                accessibilityIdentifier: "settings.goal.\(title.lowercased())")
                 .frame(width: 84 - 28)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
@@ -359,12 +360,12 @@ struct SettingsHubFoodBankPage: View {
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = false
 
     var body: some View {
-        SettingsHubPage(title: "Food Bank") {
+        SettingsHubPage(title: "Saved Foods") {
             SettingsHubModule("Suggestions") {
                 SettingsHubNavigationRow(
                     icon: .foodBank,
                     title: "Shelf recommendations",
-                    subtitle: "Good Fits shown above your Food Bank",
+                    subtitle: "Good Fits shown above your Saved Foods",
                     value: (preferences.first?.shelfRecommendationsEnabled ?? true) ? "On" : "Off",
                     route: .shelf,
                     identifier: "settings.hub.shelf"
@@ -372,7 +373,7 @@ struct SettingsHubFoodBankPage: View {
             }
             SettingsHubModule(
                 "Food icons",
-                footer: "New Food Bank items are queued automatically when generation is on. Older items are only generated when you ask."
+                footer: "New Saved Foods items are queued automatically when generation is on. Older items are only generated when you ask."
             ) {
                 SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
                     .onChange(of: autoGenerateFoodIcons) {

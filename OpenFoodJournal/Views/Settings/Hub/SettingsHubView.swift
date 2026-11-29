@@ -25,16 +25,32 @@ struct SettingsHubView: View {
 
     @State private var credentials = SettingsHubCredentialStatus()
     @State private var query = ""
+    /// iPad Design B: the page open beside the index in a wide window.
+    @State private var split = SettingsHubSplitSelection(route: .goalsMeals)
 
     private var environment: OFJBuildEnvironment { .current }
 
     var body: some View {
-        SettingsHubPage(title: "Settings", largeTitle: true) {
-            SettingsHubSearchField(text: $query)
-            if trimmedQuery.isEmpty {
-                rootModules
+        OFJPaneLayoutReader { layout, _ in
+            // Two columns only when the form keeps readable label widths;
+            // portrait and narrow windows keep the grouped index and push.
+            if layout == .wide {
+                HStack(spacing: 0) {
+                    index
+                        .frame(width: OFJSelectionMetrics.settingsIndexWidth)
+                        .environment(\.settingsHubSplitSelection, split)
+                    Rectangle()
+                        .fill(SettingsHubColor.hairline)
+                        .frame(width: 1)
+                        .ignoresSafeArea()
+                    SettingsHubDestination(route: split.route)
+                        .id(split.route)
+                        .environment(\.settingsHubEmbeddedPage, true)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("settings.split.detail")
+                }
             } else {
-                SettingsHubSearchResults(query: trimmedQuery, environment: environment)
+                index
             }
         }
         .navigationDestination(for: SettingsHubRoute.self) { route in
@@ -51,6 +67,17 @@ struct SettingsHubView: View {
             credentials.refresh()
             _ = GeminiCostAccumulator.current(in: modelContext)
             try? modelContext.save()
+        }
+    }
+
+    private var index: some View {
+        SettingsHubPage(title: "Settings", largeTitle: true) {
+            SettingsHubSearchField(text: $query)
+            if trimmedQuery.isEmpty {
+                rootModules
+            } else {
+                SettingsHubSearchResults(query: trimmedQuery, environment: environment)
+            }
         }
     }
 
@@ -100,7 +127,7 @@ struct SettingsHubView: View {
                 }
             }
             SettingsHubNavigationRow(icon: .goals, title: "Goals & meals", route: .goalsMeals, identifier: "settings.hub.goals")
-            SettingsHubNavigationRow(icon: .foodBank, title: "Food Bank", route: .foodBank, identifier: "settings.hub.food-bank")
+            SettingsHubNavigationRow(icon: .foodBank, title: "Saved Foods", route: .foodBank, identifier: "settings.hub.food-bank")
             SettingsHubNavigationRow(
                 icon: .usage,
                 title: "Usage & cost",
@@ -267,7 +294,7 @@ struct SettingsHubDailyTargetsModule: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Daily targets, \(Int(calories.rounded()).formatted()) kilocalories")
                     Spacer(minLength: 0)
-                    NavigationLink(value: SettingsHubRoute.goalsMeals) {
+                    SettingsHubRouteLink(route: .goalsMeals) {
                         Text("Adjust")
                     }
                     .buttonStyle(SettingsHubPillButtonStyle(kind: .primary))
@@ -359,7 +386,7 @@ struct SettingsHubAIReadinessModule: View {
 
     var body: some View {
         SettingsHubModule {
-            NavigationLink(value: SettingsHubRoute.ai) {
+            SettingsHubRouteLink(route: .ai) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
                         SettingsHubRowLabel(icon: .assistant, title: "AI & models")

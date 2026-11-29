@@ -160,7 +160,7 @@ struct PracticeFood: Identifiable, Hashable {
 struct PracticeEntry: Identifiable, Equatable {
     let id = UUID()
     let food: PracticeFood
-    let servings: Double
+    var servings: Double
     let meal: MealType
 
     var calories: Double { food.calories * servings }
@@ -178,7 +178,7 @@ private enum PracticeCoach: Equatable {
 
     var title: String {
         switch self {
-        case .start: "Hold +, then slide to Food Bank"
+        case .start: "Hold +, then slide to Saved Foods"
         case .scan: "Scan opens the camera"
         case .manual: "Manual starts a blank entry"
         case .containers: "Containers log what you ate from a container"
@@ -189,15 +189,31 @@ private enum PracticeCoach: Equatable {
     var detail: String {
         switch self {
         case .start:
-            "Or tap + and choose Food Bank."
+            "Or tap + and choose Saved Foods."
         case .scan:
-            "Scan Food, Barcode and Food Label start there. iOS asks for camera access the first time. For practice, choose Food Bank."
+            "Scan Food, Barcode and Food Label start there. iOS asks for camera access the first time. For practice, choose Saved Foods."
         case .manual:
-            "Type a name and nutrition by hand. For practice, choose Food Bank."
+            "Type a name and nutrition by hand. For practice, choose Saved Foods."
         case .containers:
-            "Weigh it before and after to log the difference. For practice, choose Food Bank."
+            "Weigh it before and after to log the difference. For practice, choose Saved Foods."
         case .logged:
             "Your day fills in as you log, toward the targets you set next."
+        }
+    }
+
+    /// iPad Journal uses the labeled toolbar Add instead of press-and-drag.
+    var padTitle: String {
+        switch self {
+        case .start: "Choose Add, then Saved Foods"
+        default: title
+        }
+    }
+
+    var padDetail: String {
+        switch self {
+        case .start: "Add is at the top of the screen. With a keyboard, press Shift-Command-F."
+        case .logged: "It's selected beside your day. Change its serving and watch the rings respond."
+        default: detail
         }
     }
 
@@ -220,6 +236,9 @@ struct FirstLogPracticeView: View {
     @State private var entries: [PracticeEntry] = []
     @State private var coach: PracticeCoach = .start
     @State private var showingFoodBank = false
+    /// iPad (Design B): the practice entry open beside the day, so the
+    /// person tries the same select-then-adjust step the Journal uses.
+    @State private var selectedPracticeID: UUID?
 
     private var totals: JournalDayTotals {
         var totals = JournalDayTotals()
@@ -235,35 +254,14 @@ struct FirstLogPracticeView: View {
     var body: some View {
         let state = OFJColor.journalCalorieState(for: totals.calorieProgress(goal: goals.calories))
 
-        ZStack(alignment: .bottom) {
-            JournalCalorieBackground(state: state)
-                .animation(OFJMotion.standardFade, value: state)
-
-            ScrollView {
-                VStack(spacing: OFJSpace.s16) {
-                    coachCard
-                    OnboardingDaySummary(totals: totals, goals: goals)
-                    ForEach(entries) { entry in
-                        PracticeEntryRow(entry: entry)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                }
-                .padding(.horizontal, OFJSpace.s16)
-                .padding(.top, OFJSpace.s8)
-                .padding(.bottom, OFJLayout.journalBottomClearance)
+        // Practice entries live above both layouts, so rotating or resizing
+        // between the iPad pairing and the phone layout keeps them.
+        OFJPaneLayoutReader { layout, _ in
+            if layout.allowsSidePane {
+                padPractice(state: state)
+            } else {
+                phonePractice(state: state)
             }
-            .scrollBounceBehavior(.basedOnSize)
-
-            RadialMenuButton(items: [
-                RadialMenuItem(id: "foodbank", label: "Food Bank", icon: "refrigerator",
-                               color: OFJColor.foodBankAction) { showingFoodBank = true },
-                RadialMenuItem(id: "containers", label: "Containers", icon: "scalemass",
-                               color: OFJColor.containerAction) { show(.containers) },
-                RadialMenuItem(id: "manual", label: "Manual", icon: "pencil",
-                               color: OFJColor.manualAction) { show(.manual) },
-                RadialMenuItem(id: "scan", label: "Scan", icon: "camera.fill",
-                               color: OFJColor.scanAction) { show(.scan) },
-            ])
         }
         .navigationTitle("Practice")
         .navigationBarTitleDisplayMode(.inline)
@@ -280,13 +278,154 @@ struct FirstLogPracticeView: View {
                 showingFoodBank = false
                 withAnimation(OFJMotion.standardSpring.delay(0.35)) {
                     entries.append(entry)
+                    selectedPracticeID = entry.id
                     coach = .logged(entry.meal)
                 }
             }
         }
     }
 
-    private var coachCard: some View {
+    // MARK: iPad pairing
+
+    /// The active step beside a working example of the iPad Journal's
+    /// labeled Add control. The toolbar Add menu is the real control.
+    private func padPractice(state: OFJColor.JournalCalorieState) -> some View {
+        ZStack {
+            JournalCalorieBackground(state: state)
+                .animation(OFJMotion.standardFade, value: state)
+            HStack(alignment: .top, spacing: OFJSpace.s16) {
+                ScrollView {
+                    VStack(spacing: OFJSpace.s16) {
+                        coachCard(isPad: true)
+                        addMenuExample
+                    }
+                    .padding(.vertical, OFJSpace.s8)
+                }
+                .frame(width: 300)
+                ScrollView {
+                    VStack(spacing: OFJSpace.s12) {
+                        OnboardingDaySummary(totals: totals, goals: goals)
+                        if entries.isEmpty {
+                            Text("Your practice day is empty. Entries appear here.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 80)
+                        }
+                        ForEach($entries) { $entry in
+                            practiceRow($entry)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                    }
+                    .padding(.vertical, OFJSpace.s8)
+                }
+            }
+            .padding(.horizontal, OFJSpace.s16)
+        }
+        .background { JournalAddCommands(onAction: practiceAction) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                JournalAddMenu(onAction: practiceAction)
+            }
+        }
+    }
+
+    private var addMenuExample: some View {
+        VStack(alignment: .leading, spacing: OFJSpace.s8) {
+            Text("Add on iPad")
+                .font(.headline)
+            Text("In the Journal, Add sits in the toolbar with these four choices. Try it there, or here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(JournalAddAction.allCases) { action in
+                OFJPaneActionButton(title: action.title, systemImage: action.systemImage, tint: action.tint,
+                                    shortcut: action.shortcutLabel, identifier: "onboarding.add.\(action.rawValue)") {
+                    practiceAction(action)
+                }
+            }
+        }
+        .padding(OFJSpace.s16)
+        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
+    }
+
+    private func practiceRow(_ entry: Binding<PracticeEntry>) -> some View {
+        let isSelected = selectedPracticeID == entry.wrappedValue.id
+        return VStack(alignment: .leading, spacing: OFJSpace.s8) {
+            Button {
+                withAnimation(OFJMotion.standardSpring) {
+                    selectedPracticeID = isSelected ? nil : entry.wrappedValue.id
+                }
+            } label: {
+                PracticeEntryRow(entry: entry.wrappedValue)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            if isSelected {
+                Stepper(value: entry.servings, in: 0.5...4, step: 0.5) {
+                    Text("Serving: \(entry.wrappedValue.servings.formatted(.number.precision(.fractionLength(0...1)))) \(entry.wrappedValue.food.servingName)")
+                        .monospacedDigit()
+                }
+                .accessibilityIdentifier("onboarding.practice.servings")
+                Text("Practice only. Nothing here is saved.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(OFJSpace.s12)
+        .background {
+            RoundedRectangle(cornerRadius: OFJRadius.compactCard, style: .continuous)
+                .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+        }
+        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.compactCard))
+        .animation(OFJMotion.standardSpring, value: entry.wrappedValue.servings)
+    }
+
+    private func practiceAction(_ action: JournalAddAction) {
+        switch action {
+        case .foodBank: showingFoodBank = true
+        case .scan: show(.scan)
+        case .manual: show(.manual)
+        case .containers: show(.containers)
+        }
+    }
+
+    // MARK: Phone
+
+    private func phonePractice(state: OFJColor.JournalCalorieState) -> some View {
+        ZStack(alignment: .bottom) {
+            JournalCalorieBackground(state: state)
+                .animation(OFJMotion.standardFade, value: state)
+
+            ScrollView {
+                VStack(spacing: OFJSpace.s16) {
+                    coachCard(isPad: false)
+                    OnboardingDaySummary(totals: totals, goals: goals)
+                    ForEach(entries) { entry in
+                        PracticeEntryRow(entry: entry)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+                .padding(.horizontal, OFJSpace.s16)
+                .padding(.top, OFJSpace.s8)
+                .padding(.bottom, OFJLayout.journalBottomClearance)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+            RadialMenuButton(items: [
+                RadialMenuItem(id: "foodbank", label: "Saved Foods", icon: "refrigerator",
+                               color: OFJColor.foodBankAction) { showingFoodBank = true },
+                RadialMenuItem(id: "containers", label: "Containers", icon: "scalemass",
+                               color: OFJColor.containerAction) { show(.containers) },
+                RadialMenuItem(id: "manual", label: "Manual", icon: "pencil",
+                               color: OFJColor.manualAction) { show(.manual) },
+                RadialMenuItem(id: "scan", label: "Scan", icon: "camera.fill",
+                               color: OFJColor.scanAction) { show(.scan) },
+            ])
+        }
+    }
+
+    private func coachCard(isPad: Bool) -> some View {
         VStack(alignment: .leading, spacing: OFJSpace.s12) {
             HStack(alignment: .top, spacing: OFJSpace.s12) {
                 Image(systemName: coach.systemImage)
@@ -295,9 +434,9 @@ struct FirstLogPracticeView: View {
                     .frame(width: 28)
                     .contentTransition(.symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: OFJSpace.s4) {
-                    Text(coach.title)
+                    Text(isPad ? coach.padTitle : coach.title)
                         .font(.headline)
-                    Text(coach.detail)
+                    Text(isPad ? coach.padDetail : coach.detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -394,7 +533,7 @@ private struct PracticeFoodBankSheet: View {
                     Text("Foods you scan or save appear here.")
                 }
             }
-            .navigationTitle("Food Bank")
+            .navigationTitle("Saved Foods")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
