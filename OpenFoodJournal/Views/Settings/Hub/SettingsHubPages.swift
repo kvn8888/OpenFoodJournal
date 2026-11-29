@@ -714,12 +714,14 @@ struct SettingsHubConnectionsPage: View {
                     identifier: "settings.hub.health-sync"
                 )
             }
+            #if !PREVIEW || OFF_LABEL_UPLOAD
             SettingsHubModule("Open Food Facts", footer: "After a barcode scan, choose a package label photo to share. Only confirmed uploads count.") {
                 SettingsHubToggleRow(icon: .integrations, title: "Offer to share label photos", isOn: $offContributeEnabled)
                 SettingsHubValueRow(icon: .privacy, title: "Contribution status", subtitle: contributionStatus) {
                     EmptyView()
                 }
             }
+            #endif
             SettingsHubModule("Mirror") {
                 SettingsHubNavigationRow(icon: .cloud, title: "Turso", value: tursoStatus, route: .turso, identifier: "settings.hub.turso")
             }

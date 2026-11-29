@@ -484,7 +484,6 @@ enum SettingsHubSearchIndex {
             .init(icon: .foodBank, title: "Shelf recommendations", crumb: "Food Bank", route: .shelf, keywords: "good fits suggestions sodium caps intent"),
             .init(icon: .image, title: "Food icons", crumb: "Food Bank", route: .foodIcons, keywords: "emoji generate images missing storage"),
             .init(icon: .health, title: "Apple Health", crumb: "Health & connections", route: .appleHealth, keywords: "healthkit sync repair write"),
-            .init(icon: .integrations, title: "Open Food Facts", crumb: "Health & connections", route: .connections, keywords: "contribute upload barcode off"),
             .init(icon: .cloud, title: "Turso mirror", crumb: "Health & connections", route: .turso, keywords: "database libsql sync migrations mirror"),
             .init(icon: .export, title: "Export & backup", crumb: "Data & backup", route: .data, keywords: "csv spreadsheet json import restore"),
             .init(icon: .diagnostics, title: "AI diagnostics", crumb: "Data & backup", route: .data, keywords: "logs clear export debug"),
@@ -492,6 +491,9 @@ enum SettingsHubSearchIndex {
             .init(icon: .info, title: "Sources & disclaimers", crumb: "Privacy & safety", route: .disclaimers, keywords: "fda usda atwater daily value references"),
             .init(icon: .about, title: "About & onboarding", crumb: "About", route: .about, keywords: "version source code bug github license agpl"),
         ]
+        #if !PREVIEW || OFF_LABEL_UPLOAD
+        entries.append(.init(icon: .integrations, title: "Open Food Facts", crumb: "Health & connections", route: .connections, keywords: "contribute upload barcode off"))
+        #endif
         if environment != .release {
             entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
         }
