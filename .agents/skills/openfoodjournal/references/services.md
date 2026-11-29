@@ -239,3 +239,7 @@ func clearAIDiagnostics() async
 ## UserGoals (`OpenFoodJournal/Models/UserGoals.swift`)
 
 Not a "service" per se, but injected the same way. Holds daily macro targets in `@AppStorage`. See [models.md](models.md).
+
+### Open Food Facts contributions in Preview
+
+Barcode lookups and Food Bank searches work independently of uploads. Preview Settings shows contribution controls only in builds with the label upload flow (`OFF_LABEL_UPLOAD`, introduced with PR #156). Preserve the saved opt-in and backup field when the controls are hidden.
