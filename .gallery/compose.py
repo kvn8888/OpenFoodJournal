@@ -20,6 +20,12 @@ def card(path,title,thumb=None): return f'<figure><a href="{path}"><img loading=
 def basename(i): return i['file'][:-4]
 def stitch(folder,items):
     items=[r for r in items if r['file']=='settings.png' or 'settings-scroll-' in r['file']]
+    items.sort(key=lambda r: (r['file'] != 'settings.png', r['file']))
+    if len(items)==1 and items[0].get('max',0)-items[0].get('offset',0)<1:
+        import shutil
+        shutil.copyfile(folder/'settings.png',folder/'settings-full.png')
+        (folder/'stitch.json').write_text(json.dumps({'method':'entire page fits initial viewport','frames':1}))
+        return items[0]['pixels'][1]
     if len(items)<2: raise ValueError('Missing scroll sequence')
     # Estimate each actual displacement from repeated high-contrast content.
     # Fixed chrome votes for zero. Ignore it and require a cluster of agreeing
@@ -75,6 +81,11 @@ def stitch(folder,items):
     parts.append(prev[start:])
     stitched=np.vstack(parts)
     if items[-1].get('offset',0)<items[-1].get('max',1)-2: raise ValueError('Did not reach bottom')
+    if folder.name.endswith('-pad'):
+        app_width=round(items[0]['window'][0]*items[0]['scale'])
+        if 0 < app_width < w:
+            left=(w-app_width)//2
+            stitched=stitched[:,left:left+app_width]
     cv2.imwrite(str(folder/'settings-full.png'),stitched)
     (folder/'stitch.json').write_text(json.dumps(log,indent=2))
     return stitched.shape[0]
