@@ -74,7 +74,7 @@ final class IPadDesignBReviewTests: XCTestCase {
         tap(id: "food-bank.food.\(avocadoToast)")
         hold(1.6)
         capture("b1-08-food-beside-results")
-        let search = app.searchFields.firstMatch
+        let search = searchField()
         if search.waitForExistence(timeout: 4) {
             search.tap()
             search.typeText("yog")
@@ -290,7 +290,7 @@ final class IPadDesignBReviewTests: XCTestCase {
 
         openTab("Saved Foods")
         hold(1.6)
-        let search = app.searchFields.firstMatch
+        let search = searchField()
         if search.waitForExistence(timeout: 4) {
             search.tap()
             search.typeText("bowl")
@@ -429,8 +429,13 @@ final class IPadDesignBReviewTests: XCTestCase {
     }
 
     private func tap(id identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        let target = element(identifier)
-        guard target.waitForExistence(timeout: 6) else {
+        var target = element(identifier)
+        if !target.waitForExistence(timeout: 6), identifier.hasPrefix("harness.") {
+            // Harness controls: fall back to their visible labels.
+            let label = identifier == "harness.widen" ? "Restore full width" : "Harness: narrow to 390 pt"
+            target = app.buttons[label].firstMatch
+        }
+        guard target.waitForExistence(timeout: 2) else {
             XCTFail("Missing \(identifier)", file: file, line: line)
             return
         }
@@ -458,6 +463,15 @@ final class IPadDesignBReviewTests: XCTestCase {
         } else {
             XCTFail("Menu item \(title) missing")
         }
+    }
+
+    /// iPad collapses `.searchable` into a toolbar Search button.
+    private func searchField() -> XCUIElement {
+        let field = app.searchFields.firstMatch
+        if field.waitForExistence(timeout: 2) { return field }
+        let button = app.navigationBars.buttons["Search"].firstMatch
+        if button.waitForExistence(timeout: 2) { button.tap() }
+        return app.searchFields.firstMatch
     }
 
     private func quantityField() -> XCUIElement {

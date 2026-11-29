@@ -115,7 +115,7 @@ struct OFJInspectorPane<Content: View, Bar: View>: View {
         .background {
             Rectangle()
                 .fill(.background.secondary)
-                .ignoresSafeArea(edges: .bottom)
+                .ignoresSafeArea()
         }
         .overlay(alignment: .leading) {
             Rectangle()
@@ -276,6 +276,7 @@ struct OFJNarrowWindowHarnessModifier: ViewModifier {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.secondarySystemBackground))
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("harness.narrow")
                 }
             }

@@ -298,7 +298,7 @@ struct ServingInspectorView: View {
                     accessibilityIdentifier: "journal.inspector.quantity"
                 )
                 .frame(height: 52)
-                .frame(maxWidth: 140)
+                .frame(minWidth: 64, maxWidth: 120)
                 .background(.background, in: .rect(cornerRadius: OFJRadius.control))
                 .overlay {
                     RoundedRectangle(cornerRadius: OFJRadius.control)
@@ -367,6 +367,7 @@ struct ServingInspectorView: View {
             HStack(spacing: OFJSpace.s4) {
                 Text(ServingDraft.unitLabel(draft.unit, quantity: draft.quantity))
                     .lineLimit(1)
+                    .fixedSize()
                 Image(systemName: "chevron.up.chevron.down").font(.caption2)
             }
             .padding(.horizontal, OFJSpace.s12)
@@ -665,9 +666,14 @@ struct JournalAddMenu: View {
                 .accessibilityIdentifier("journal.addMenu.\(action.rawValue)")
             }
         } label: {
-            Label("Add", systemImage: "plus")
-                .labelStyle(.titleAndIcon)
+            // A visible word, not just "+": the iPad Add is a labeled control.
+            HStack(spacing: OFJSpace.s4) {
+                Image(systemName: "plus")
+                Text("Add")
+            }
+            .fontWeight(.semibold)
         }
+        .accessibilityLabel("Add")
         .accessibilityIdentifier("journal.addMenu")
     }
 }

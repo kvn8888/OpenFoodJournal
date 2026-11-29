@@ -26,7 +26,8 @@ struct AssistantThreadListColumn: View {
     @Query(sort: \ChatThread.updatedAt, order: .reverse) private var threads: [ChatThread]
 
     @State private var query = ""
-    @State private var now = Date()
+    /// Presentation clock: real time, or the fixture date in screenshot runs.
+    @State private var now = AppPresentationDate.now
     @State private var renaming: ChatThread?
     @State private var renameText = ""
     @State private var deleting: ChatThread?
@@ -124,7 +125,7 @@ struct AssistantThreadListColumn: View {
         .overlay(alignment: .trailing) {
             Rectangle().fill(.separator).frame(width: 0.5).ignoresSafeArea()
         }
-        .assistantTracksCurrentDay($now)
+        .onAppear { now = AppPresentationDate.now }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistant.threads")
         .alert("Rename Conversation", isPresented: Binding(
