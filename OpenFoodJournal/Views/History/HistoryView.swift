@@ -9,6 +9,7 @@ struct HistoryView: View {
     @State private var selectedMetricID = "macro:calories"
     @State private var showDetail = false
     private var days: Int { monthly ? 30 : 7 }
+    private var ciBenchmarkRevision: Int { 2 }
     private var oldestDate: Date {
         let month = Calendar.current.dateInterval(of: .month, for: AppPresentationDate.now)?.start ?? AppPresentationDate.now
         return Calendar.current.date(byAdding: .month, value: -26, to: month) ?? month
