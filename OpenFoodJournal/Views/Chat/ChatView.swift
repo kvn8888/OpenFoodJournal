@@ -1377,7 +1377,7 @@ struct ChatView: View {
     }
 
     private func removePendingAttachment(_ attachment: ChatDraftAttachment) {
-        if navigation.attachmentTransition.concealedAttachmentID == attachment.id {
+        if navigation.attachmentTransition.conceals(attachment.id) {
             navigation.attachmentTransition.cancel()
         }
         withAnimation(composerSurfaceAnimation) {
@@ -1484,12 +1484,20 @@ struct ChatView: View {
             into: pendingAttachments,
             maximumImages: Self.maximumImageAttachments
         )
-        let landingID = handoff.leadAttachmentID.flatMap { merge.addedIDs.contains($0) ? $0 : nil }
-        // Conceal the landing tile in the same update that inserts it, so the
-        // real tile never flashes in before the layered photo arrives.
-        navigation.attachmentTransition.land(handoffID: handoff.id, on: landingID)
+        // Conceal every landing tile in the same update that inserts it, so
+        // no real tile flashes in before its layered photo arrives. Photos
+        // that did not fit (duplicates, image limit) are not flown.
+        let transition = navigation.attachmentTransition
+        transition.land(handoffID: handoff.id, attachmentIDs: merge.addedIDs)
+        // With photos in flight, the flight itself is the insertion
+        // animation: lay the concealed tiles out at their final positions
+        // (behind the dismissing scan sheet) so the measured targets settle
+        // at once instead of drifting with a separate composer spring.
+        let landsWithFlight = transition.phase == .landing(handoffID: handoff.id)
+        var transaction = Transaction(animation: landsWithFlight ? nil : composerSurfaceAnimation)
+        transaction.disablesAnimations = landsWithFlight
 
-        withAnimation(composerSurfaceAnimation) {
+        withTransaction(transaction) {
             pendingAttachments = merge.attachments
             if !merge.addedIDs.isEmpty {
                 scanHandoffContext = AssistantComposerScanContext(
@@ -1506,11 +1514,14 @@ struct ChatView: View {
                 count: pendingAttachments.count,
                 hasScanSuggestions: scanHandoffContext?.isVisible(with: pendingAttachments) ?? false
             )
+            draft = AssistantComposerHandoffReducer.draft(existing: draft, userContext: handoff.userContext)
+            // Resolve the text-driven composer state in the same transaction
+            // so `onChange(of: draft)` does not animate the layout afterward.
+            composerState.updateDraftText(draft)
         }
         if merge.droppedCount > 0 {
             scanHandoffNotice = "\(merge.droppedCount) scan photo(s) could not be added because the composer is full. Your existing draft is preserved."
         }
-        draft = AssistantComposerHandoffReducer.draft(existing: draft, userContext: handoff.userContext)
 
         UIAccessibility.post(
             notification: .announcement,

@@ -323,7 +323,7 @@ struct AssistantMotionAttachmentStrip: View {
                         imageCount: imageIDs.count,
                         scanSource: scanContext?.attachmentIDs.contains(attachment.id) == true
                             ? scanContext?.source : nil,
-                        isConcealed: transition.concealedAttachmentID == attachment.id,
+                        isConcealed: transition.conceals(attachment.id),
                         transition: transition,
                         images: images,
                         onRemove: { onRemove(attachment) },
