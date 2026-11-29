@@ -1,0 +1,55 @@
+name: Cross-provider device and contracts benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-provider-device-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Device builds and contracts
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+
+      - name: Restore Xcode compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
+          key: ofj-cross-device-20261129-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
+          restore-keys: |
+            ofj-cross-device-20261129-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
+
+      - name: Verify release workflow contracts
+        run: bash .github/scripts/test-release-workflow.sh
+
+      - name: Verify Debug, Preview, and Release isolation contracts
+        run: bash .github/scripts/test-debug-isolation.sh
+
+      - name: Compile app and all test targets
+        run: |
+          bash .github/scripts/ci-xcodebuild.sh \
+            -scheme OpenFoodJournal \
+            -destination generic/platform=iOS \
+            build-for-testing
+
+      - name: Compile Preview configuration
+        run: |
+          bash .github/scripts/ci-xcodebuild.sh \
+            -scheme OpenFoodJournal \
+            -configuration Preview \
+            -destination generic/platform=iOS \
+            build
