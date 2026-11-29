@@ -18,6 +18,29 @@ final class OpenFoodJournalUITests: XCTestCase {
     }
 
     @MainActor
+    func testMenuFilm() throws {
+        app.launchArguments = ["-ofj-composer-demo", "menuReview"]
+        app.launch()
+        let input = app.descendants(matching: .any).matching(identifier: "assistant.input").firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 8))
+        app.swipeDown()
+        app.swipeUp()
+        input.tap()
+        let mode = app.buttons["assistant.model-mode"]
+        let plus = app.buttons["assistant.attach"]
+        let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.32))
+        for _ in 0..<2 {
+            plus.tap()
+            XCTAssertTrue(app.buttons["assistant.attach.library"].waitForExistence(timeout: 3))
+            outside.tap()
+            mode.tap()
+            XCTAssertTrue(app.buttons["assistant.model-mode.smart"].waitForExistence(timeout: 3))
+            outside.tap()
+        }
+        XCTAssertTrue(plus.isHittable)
+    }
+
+    @MainActor
     func testSeparateProvidersAzureConnectionAndContextPresets() throws {
         app.tabBars.buttons["Journal"].tap()
         let settings = app.buttons["journal.settings"]
