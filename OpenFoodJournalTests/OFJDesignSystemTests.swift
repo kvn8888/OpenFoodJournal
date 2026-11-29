@@ -66,7 +66,7 @@ struct OFJDesignSystemTests {
         #expect(standard.trailing == 16)
 
         let calendar = OFJLayout.calendarListRowInsets
-        #expect(calendar.top == 8)
+        #expect(calendar.top == 0)
         #expect(calendar.leading == 16)
         #expect(calendar.bottom == 0)
         #expect(calendar.trailing == 16)
