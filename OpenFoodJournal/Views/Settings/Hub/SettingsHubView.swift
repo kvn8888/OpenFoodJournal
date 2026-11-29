@@ -40,7 +40,10 @@ struct SettingsHubView: View {
             }
         }
         .navigationDestination(for: SettingsHubRoute.self) { route in
+            // Destinations are hosted by the Journal's NavigationStack, not
+            // inside this view, so they need the credential state injected.
             SettingsHubDestination(route: route)
+                .environment(credentials)
         }
         .environment(credentials)
         .onAppear {
