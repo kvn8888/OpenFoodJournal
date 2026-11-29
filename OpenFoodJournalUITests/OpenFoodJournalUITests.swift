@@ -36,6 +36,7 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["assistant.model-mode.smart"].waitForExistence(timeout: 3))
         captureFrame("02-model-picker")
         outside.tap()
+        Thread.sleep(forTimeInterval: 0.8)
         captureFrame("03-bare-controls")
         XCTAssertTrue(plus.isHittable)
     }
@@ -50,18 +51,21 @@ final class OpenFoodJournalUITests: XCTestCase {
 
     @MainActor
     func testScrollAndSidebarFilm() throws {
-        app.launchArguments = ["-ofj-composer-demo", "menuReview"]
+        app.launchArguments = ["-ofj-composer-demo", "menuReview", "-ofj-long-transcript"]
         app.launch()
-        let input = app.descendants(matching: .any).matching(identifier: "assistant.input").firstMatch
-        XCTAssertTrue(input.waitForExistence(timeout: 8))
-        input.tap()
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.19))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+        XCTAssertTrue(app.buttons["assistant.sidebar.open"].waitForExistence(timeout: 8))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.3))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.8))
         for _ in 0..<3 { start.press(forDuration: 0.05, thenDragTo: end) }
         let latest = app.buttons["assistant.scroll-latest"]
         XCTAssertTrue(latest.waitForExistence(timeout: 3))
         captureFrame("04-scroll-to-latest")
         latest.tap()
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.46))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.83, dy: 0.46))
+        left.press(forDuration: 0.05, thenDragTo: right, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["assistant.sidebar.close"].waitForExistence(timeout: 3))
+        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0)
         let open = app.buttons["assistant.sidebar.open"]
         open.tap()
         let close = app.buttons["assistant.sidebar.close"]
@@ -75,6 +79,14 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 4))
         field.typeText("rice")
         captureFrame("05-sidebar-search")
+    }
+
+    @MainActor
+    func testRapidRetarget() throws {
+        app.launchArguments = ["-ofj-composer-demo", "menuReview", "-ofj-sidebar-interrupt-probe"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertTrue(app.buttons["assistant.sidebar.search"].isHittable)
     }
 
     @MainActor

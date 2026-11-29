@@ -24,7 +24,7 @@ jobs:
           xcrun simctl io "$udid" recordVideo --codec=h264 evidence/composer-menu-morph.mp4 &
           recorder=$!
           trap 'kill -INT "$recorder" || true; wait "$recorder" || true' EXIT
-          xcodebuild "${args[@]}" -resultBundlePath "$RUNNER_TEMP/review.xcresult" -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testMenuFilm -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testScanBottomFilm -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testScrollAndSidebarFilm test-without-building
+          xcodebuild "${args[@]}" -resultBundlePath "$RUNNER_TEMP/review.xcresult" -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testMenuFilm -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testRapidRetarget -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testScanBottomFilm -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testScrollAndSidebarFilm test-without-building
       - name: Export screenshot evidence
         if: always()
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/review.xcresult" --output-path evidence/screens

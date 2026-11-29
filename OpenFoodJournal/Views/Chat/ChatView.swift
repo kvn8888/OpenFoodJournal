@@ -2055,6 +2055,25 @@ extension ChatView {
         hasStartedComposerDemo = true
         if AssistantComposerDemo.mode == .menuReview {
             activeThread = AssistantComposerDemo.menuReviewThread(in: modelContext)
+            if ProcessInfo.processInfo.arguments.contains("-ofj-sidebar-interrupt-probe") {
+                try? await Task.sleep(for: .seconds(1))
+                openSidebar()
+                try? await Task.sleep(for: .milliseconds(100))
+                precondition(sidebarProgress > 0 && sidebarProgress < 1)
+                closeSidebar()
+                try? await Task.sleep(for: .milliseconds(50))
+                let interrupted = sidebarProgress
+                precondition(interrupted > 0 && interrupted < 1)
+                beginSidebarDrag()
+                precondition(sidebarDragOrigin == interrupted)
+                updateSidebarDrag(.init(translation: 20, velocity: 350))
+                endSidebarDrag(.init(translation: 20, velocity: 950))
+                try? await Task.sleep(for: .seconds(1))
+                precondition(sidebarMounted && sidebarProgress == 1)
+                closeSidebar()
+                try? await Task.sleep(for: .milliseconds(80))
+                openSidebar()
+            }
             return
         }
         if AssistantComposerDemo.mode == .history {

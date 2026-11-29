@@ -71,12 +71,16 @@ extension AssistantComposerDemo {
         precondition(context.container.configurations.allSatisfy(\.isStoredInMemoryOnly))
         let thread = ChatThread(title: "Lunch at home")
         context.insert(thread)
-        let turns: [(ChatRole, String)] = [
+        var turns: [(ChatRole, String)] = [
             (.user, "I have rice, carrots and peas left from dinner. What could I do with them?"),
             (.model, "A warm grain bowl would work well. Heat the vegetables in a little oil, then stir in the rice. A squeeze of lemon will brighten the flavors."),
             (.user, "Here are two photos of my bowl. What should I add to the journal?"),
             (.model, "Start with the rice, carrots and peas. Add each ingredient separately so you can adjust the portions later. If you cooked the vegetables with oil, include that too."),
         ]
+        if ProcessInfo.processInfo.arguments.contains("-ofj-long-transcript") {
+            let samples = turns
+            for _ in 0..<5 { turns.append(contentsOf: samples) }
+        }
         for (index, turn) in turns.enumerated() {
             let message = ChatMessage(role: turn.0, text: turn.1)
             message.transcriptOrdinal = Int64(index + 1)
