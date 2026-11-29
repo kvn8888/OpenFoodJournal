@@ -2,7 +2,8 @@
 import Foundation
 import Vision
 let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-for lane in try FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil) {
+for item in try FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil) {
+    let lane=URL(fileURLWithPath:item.resolvingSymlinksInPath().path,isDirectory:true)
     guard FileManager.default.fileExists(atPath:lane.appendingPathComponent("manifest.json").path) else {continue}
     var pages:[String:[String]] = [:]
     for url in try FileManager.default.contentsOfDirectory(at:lane,includingPropertiesForKeys:nil) where url.pathExtension=="png" && !url.lastPathComponent.hasPrefix("settings-scroll") && url.lastPathComponent != "settings-full.png" {
