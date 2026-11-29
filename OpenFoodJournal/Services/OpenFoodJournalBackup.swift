@@ -702,6 +702,12 @@ struct AppSettingsRecord: Codable {
     var breakfastStartMinutes: Int
     var lunchStartMinutes: Int
     var dinnerStartMinutes: Int
+    /// Nil when a backup predates saved prompts, so restoring an older
+    /// backup leaves the current prompts and instructions untouched.
+    var assistantSavedPrompts: [AssistantSavedPrompt]?
+    var assistantStarterPromptsHidden: Bool?
+    var assistantCustomInstructionsEnabled: Bool?
+    var assistantCustomInstructions: String?
 
     init(
         accentTheme: String = OFJAccentTheme.defaultTheme.rawValue,
@@ -743,7 +749,11 @@ struct AppSettingsRecord: Codable {
         offContributeEnabled: Bool,
         breakfastStartMinutes: Int = MealScheduleDefaults.breakfastStartMinutes,
         lunchStartMinutes: Int = MealScheduleDefaults.lunchStartMinutes,
-        dinnerStartMinutes: Int = MealScheduleDefaults.dinnerStartMinutes
+        dinnerStartMinutes: Int = MealScheduleDefaults.dinnerStartMinutes,
+        assistantSavedPrompts: [AssistantSavedPrompt]? = nil,
+        assistantStarterPromptsHidden: Bool? = nil,
+        assistantCustomInstructionsEnabled: Bool? = nil,
+        assistantCustomInstructions: String? = nil
     ) {
         self.accentTheme = OFJAccentTheme.resolved(from: accentTheme).rawValue
         self.aiProvider = aiProvider
@@ -785,6 +795,10 @@ struct AppSettingsRecord: Codable {
         self.breakfastStartMinutes = breakfastStartMinutes
         self.lunchStartMinutes = lunchStartMinutes
         self.dinnerStartMinutes = dinnerStartMinutes
+        self.assistantSavedPrompts = assistantSavedPrompts
+        self.assistantStarterPromptsHidden = assistantStarterPromptsHidden
+        self.assistantCustomInstructionsEnabled = assistantCustomInstructionsEnabled
+        self.assistantCustomInstructions = assistantCustomInstructions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -828,6 +842,10 @@ struct AppSettingsRecord: Codable {
         case breakfastStartMinutes
         case lunchStartMinutes
         case dinnerStartMinutes
+        case assistantSavedPrompts
+        case assistantStarterPromptsHidden
+        case assistantCustomInstructionsEnabled
+        case assistantCustomInstructions
     }
 
     init(from decoder: Decoder) throws {
@@ -877,5 +895,9 @@ struct AppSettingsRecord: Codable {
         breakfastStartMinutes = try container.decodeIfPresent(Int.self, forKey: .breakfastStartMinutes) ?? MealScheduleDefaults.breakfastStartMinutes
         lunchStartMinutes = try container.decodeIfPresent(Int.self, forKey: .lunchStartMinutes) ?? MealScheduleDefaults.lunchStartMinutes
         dinnerStartMinutes = try container.decodeIfPresent(Int.self, forKey: .dinnerStartMinutes) ?? MealScheduleDefaults.dinnerStartMinutes
+        assistantSavedPrompts = try container.decodeIfPresent([AssistantSavedPrompt].self, forKey: .assistantSavedPrompts)
+        assistantStarterPromptsHidden = try container.decodeIfPresent(Bool.self, forKey: .assistantStarterPromptsHidden)
+        assistantCustomInstructionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .assistantCustomInstructionsEnabled)
+        assistantCustomInstructions = try container.decodeIfPresent(String.self, forKey: .assistantCustomInstructions)
     }
 }

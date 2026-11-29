@@ -35,6 +35,8 @@ struct SettingsHubDestination: View {
         case .safety: SettingsHubSafetyPage()
         case .disclaimers: HealthDisclaimerView()
         case .about: SettingsHubAboutPage()
+        case .assistantInstructions: SettingsHubAssistantInstructionsPage()
+        case .savedPrompts: AssistantSavedPromptsManager()
         }
     }
 }
