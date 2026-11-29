@@ -48,6 +48,13 @@ jobs:
             -parallel-testing-enabled NO \
             test
 
+      - name: Record test result summary and named inventory
+        run: |
+          xcrun xcresulttool get test-results summary --path "${RUNNER_TEMP}/OpenFoodJournalUnitTests.xcresult"
+          xcrun xcresulttool get test-results tests --compact --path "${RUNNER_TEMP}/OpenFoodJournalUnitTests.xcresult" > "${RUNNER_TEMP}/test-inventory.json"
+          gzip -c "${RUNNER_TEMP}/test-inventory.json" | base64 | tr -d '\n'
+          echo
+
       - name: Retain failed test diagnostics briefly
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
