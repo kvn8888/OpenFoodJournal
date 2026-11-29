@@ -800,6 +800,12 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.visibleText("Working…"))
             try await Task.sleep(nanoseconds: 30_000_000_000)
         }
+        if AssistantComposerDemo.isActive {
+            // Composer recording: keep the streaming/Stop state on screen
+            // briefly. Still local; no request leaves the device.
+            onEvent(.providerEvent(kind: "scripted.wait"))
+            try await Task.sleep(for: AssistantComposerDemo.responseDelay)
+        }
         onEvent(.providerEvent(kind: "scripted.text"))
         onEvent(.visibleText("UI test response with a durable source."))
         let usage = ChatTokenUsage(input: 1_234, output: 24, thinking: 5)

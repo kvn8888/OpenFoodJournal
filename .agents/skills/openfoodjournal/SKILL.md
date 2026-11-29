@@ -13,13 +13,13 @@ This is the single source of truth for any LLM agent working on this project. Re
 |-----|-------|
 | Platform | iOS 26.2+ (iPhone) |
 | UI Framework | SwiftUI + Liquid Glass (no `#available` gating needed) |
-| Data Layer | SwiftData (`@Model`) + CloudKit Private Database (`iCloud.k3vnc.OpenFoodJournal`) + optional push-only Turso mirror |
+| Data Layer | SwiftData (`@Model`) + separate CloudKit Private Databases (Release: `iCloud.k3vnc.OpenFoodJournal`; Preview: `iCloud.k3vnc.OpenFoodJournal.preview`; Debug: `iCloud.k3vnc.OpenFoodJournal.dev`) + optional push-only Turso mirror outside Debug |
 | State Pattern | `@Observable` + `@Environment` injection (no singletons) |
-| Bundle ID | `k3vnc.OpenFoodJournal` |
+| Bundle IDs | Release: `k3vnc.OpenFoodJournal`; Preview: `k3vnc.OpenFoodJournal.preview` (`OFJ Preview`); Debug: `k3vnc.OpenFoodJournal.dev` (`OFJ Dev`) |
 | Build System | Xcode (xcodebuild), no SPM dependencies |
-| Build Verify Command | `xcodebuild -project OpenFoodJournal.xcodeproj -scheme OpenFoodJournal -destination generic/platform=iOS build` |
-| Build Notes | No iOS simulators installed. Use `generic/platform=iOS` for compile-only verification. Physical device (iPhone 18,3) available when connected. Device support symbols at `/Volumes/DevDisk/Developer/Xcode/iOS DeviceSupport/`. |
-| Release Automation | GitHub `xcode-27` cloud CI pinned to stable Xcode 27.2; `testflight` builds once and uploads internally; `app-store` promotes the exact tested build |
+| Build Verification | GitHub Cloud CI (`cloud-ci.yml`) runs hosted compile and unit tests. For an authorized manual run: `gh workflow run cloud-ci.yml --ref <branch>`. |
+| Build Notes | Do not build the shipping iOS app locally or run local development previews on the physical iPhone. Preserve Debug/Preview/Release data isolation; use isolated OFJ Preview TestFlight for authorized device UAT. See [build safety](references/build-safety.md). |
+| Release Automation | GitHub `xcode-27` Cloud CI pinned to stable Xcode 27.2; `testflight` builds OFJ Preview for UAT; `app-store` validates a reachable Preview manifest and builds or reuses the production Release candidate. |
 | AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
 | App Entry | `MacrosApp` in `OpenFoodJournalApp.swift` |
 
@@ -42,6 +42,8 @@ Journal's top-right Settings toolbar control pushes `SettingsView` on the Journa
 **Service injection**: All services (`NutritionStore`, `ScanService`, `ChatService`, `TursoMirrorService`, `HealthKitService`, `UserGoals`, `MealTimeSettings`, `OpenFoodFactsService`) are created in `MacrosApp.init()` and passed via `.environment()`. Views consume them with `@Environment(ServiceType.self)`. `SyncService` was removed — CloudKit handles sync natively via `ModelConfiguration(cloudKitDatabase:)`; Turso is an optional push-only mirror, not a source of truth.
 
 **Sheet management**: `DailyLogView` uses a single `DailyLogSheet` enum with `.sheet(item:)` — never multiple booleans.
+
+Journal appearance overrides are stored locally in `appearance.journalPalette.v1` and travel in the optional `journalPalette` field of an app settings backup. An older backup restores the adaptive defaults. See the UI skill for calorie state and preview behavior.
 
 ## Data Models
 
@@ -140,6 +142,7 @@ User taps Scan → CameraController (AVCaptureSession) → 1-4 photos
   → Camera view uses exactly three non-glass zoom steps: 0.5×, 1×, and 2×
   → CameraController starts only the physical wide lens; 0.5× swaps to a single ultra-wide input, while 1×/2× share the wide input and 2× applies a 2.0 device factor; never use a virtual multi-camera input
   → Prompt overlay: review thumbnails, optionally add another angle or library photos
+    (Preview/Debug Scan Food / Food Label use the Lightbox review instead; see the handoff section)
   → Food photo shows text input, label scan skips prompt
   → ScanService.scan(images, mode) → loads the selected provider API key from KeychainService
   → Resizes/JPEG-encodes each image and builds either Gemini Interactions image blocks or OpenRouter chat-completion image_url content parts
@@ -161,24 +164,44 @@ User taps Scan → CameraController (AVCaptureSession) → 1-4 photos
 
 ## Scan → Assistant Composer Handoff (Preview/Debug only)
 
-Gated by `AssistantScanHandoffFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the legacy Analyze path above unchanged.
+Gated by `AssistantScanHandoffFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the legacy Analyze path above unchanged; barcode keeps its legacy overlay in every build.
 
 ```
-Scan Food / Food Label capture or library pick → review overlay (multi-photo unchanged)
-  → "Ask Assistant": AssistantPhotoHandoffEncoder (off-main, 1200px JPEG 0.8, stable ChatDraftAttachment IDs)
+Scan Food / Food Label capture or library pick → Lightbox review (ScanLightboxReview)
+  → shutter: the exact WYSIWYG still freezes over the viewfinder and flies into the hero
+    (ScanLightboxCaptureMotion: measured send path over 448 ms, size/crop/radius follow X, no overshoot)
+  → "Ask Assistant": AssistantPhotoHandoffEncoder (off-main, 1200px JPEG 0.8, stable ChatDraftAttachment IDs,
+    upright snapshot per photo; the lead is drawn at its hero's display resolution)
   → AppNavigationRouter.openAssistant(withPhotos:) accepts only if capacity remains and no pending handoff exists
-  → attachmentTransition.stage(...) freezes the visible photo in a pass-through overlay UIWindow
+  → attachmentTransition.stage(handoffID:sources:motion: .momentum) lifts the hero (from `.scanSource`) and every
+    other angle (from its `.scanPhoto(id)` thumbnail) into a pass-through overlay UIWindow; the review hides them
   → ContentView selects .assistant → sheet dismisses
   → ChatView.acceptAssistantPhotoHandoff(): consume-once take, merge (dedupe by ID, 4-image cap),
-    never auto-sends, never cancels a live run, keeps unsent drafts; suggestion tray fills draft only
-  → coordinator.land(...) waits for the composer tile's settled frame, flies, reveals the real tile
+    never auto-sends, never cancels a live run, keeps unsent drafts; suggestion tray fills draft only.
+    With copies in flight the concealed tiles are inserted without animation so their frames settle at once.
+  → coordinator.land(handoffID:attachmentIDs:) waits for every tile's settled frame, flies each copy, and
+    reveals each real tile only when its own copy arrives (no ring, pulse, or tilt)
 ```
 
-- Barcode never hands off (direct Open Food Facts lookup stays). Siri text handoff (`openAssistant(with:)`) still auto-submits and is separate.
-- A rejected or failed handoff retains the scan review photos. An existing unsent edit becomes a regular draft without changing the original message. The enlarged attachment strip is Preview/Debug only; Release retains its established composer layout.
-- Reduce Motion, missing anchors, timeouts, tab switches, and backgrounding all fall back to showing the tile without a flight; attachments are staged before any animation.
-- Debug fixture: launch OFJ Dev with `-ofj-fixture-scan-handoff food|label`.
-- Tests: `OpenFoodJournalTests/AssistantScanHandoffTests.swift`.
+- **Lightbox review** (`Views/Scan/ScanLightboxReview.swift`, pure values in `ScanLightboxMotion.swift`): dark stage with a faint blurred glow of the selected photo *behind* the card; one large 34 pt continuous-corner hero (≤1.36× its width, shrinks with keyboard/short screens) that aspect-fills the full captured image — the stored photo is never re-cropped; horizontally swipeable pager (`viewAligned` paging, 12 pt gaps, critically damped selection spring); Angles/Photos strip of 60 pt thumbnails plus Add angle/Library tiles (hidden at 4); trash on the card only when more than one photo, with a 5 s Undo toast; Retake / Start over pill; optional context field for food photos only; plain-text "Ask Assistant" (no icon) and "Quick analyze instead". Compact height lays the tray beside the stage.
+- **Exit**: no close button. The scan sheet's own interactive swipe-down is the exit (a short pull springs back; the horizontal pager never dismisses), signposted by a centered 36×5 grip that is also a VoiceOver dismiss action; `accessibilityAction(.escape)` dismisses too. Swipe-down is held (`ScanLightboxRules.allowsInteractiveDismiss`) during a capture flight, handoff preparation, or while the camera is open over existing photos.
+- **Add angle / Retake** open the real camera through a hole growing from the tapped control (`ScanLightboxCameraReveal`, 440 ms drawer curve) with a chip ("Angle 2 of 4", "Replaces all 3 photos"). X folds the camera back without touching photos; Retake only replaces photos and context when the shutter fires (or a library pick arrives). Mode changes still reset the scan.
+- **Momentum landing** (`AssistantMomentumLanding`): the copy follows `AssistantSendPath` replayed over 500 ms until 125 ms (x = 0.8037, y = 0.3542), then hands that exact position *and* tangent velocity (≈6.24/s, ≈7.13/s) to a critically damped X spring (response 0.175 s) and an underdamped Y spring (response 0.40 s, damping 0.77). Size, crop and radius follow clamped X. The springs set the duration (≈630 ms; settled within 0.2 pt and 3 pt/s). The rebound (≈7 pt over a 295 pt drop, crossing at ≈254 pt/s) is momentum, never an appended bounce. Keyframes are sampled at 120 Hz and played linearly on the render server.
+- A rejected or failed handoff retains the scan review photos and context, and nothing is concealed. An existing unsent edit becomes a regular draft without changing the original message. The enlarged attachment strip is Preview/Debug only; Release retains its established composer layout.
+- Reduce Motion, missing anchors, partially visible or never-settling tiles, timeouts, tab switches, backgrounding, and window resizes/rotation all fall back to showing tiles without a flight; attachments are staged before any animation.
+- Debug fixtures: `-ofj-fixture-scan-handoff food|label` (composer landing only). For the full Lightbox on a cloud simulator: `OFJ_UI_TEST_MODE=1` plus `-ofj-scan-review-demo [interactive|autoplay]` (or `OFJ_SCAN_REVIEW_DEMO=1|autoplay`). The Journal opens the real scan sheet on a synthetic camera (generated sample meals; the still is exactly the aspect-filled viewfinder crop); Library adds samples; Quick Analyze only closes the sheet; no network, camera, Photos, or user data. Autoplay: capture → add angle → library → select first → type context → Ask Assistant.
+- Tests: `OpenFoodJournalTests/AssistantScanHandoffTests.swift`, `OpenFoodJournalTests/ScanLightboxMotionTests.swift` (spring analytics, hand-off position/velocity continuity, momentum rebound/settle, capture no-overshoot, camera reveal, review rules, per-photo snapshots, multi-photo coordinator fallbacks).
+
+## Assistant Motion Composer (Preview/Debug only)
+
+Gated by `AssistantComposerMotionFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the established composer, `UIImagePickerController` camera, and in-bubble photos unchanged.
+
+- **Surface**: `AssistantMotionComposer` — compact pill at rest; expands (focus, text, attachments, editing) into a text row plus an action row (`+`, Fast/Smart chip, send/stop). One custom `AssistantComposerControlsLayout` arranges the controls so the `TextField` keeps a single identity (focus/cursor never drop). Portrait-aware tiles (136 pt high, 3:4…1:1, 15 pt radius, 44 pt remove targets). Four-image cap is unchanged.
+- **`+` → panel**: `AssistantAttachmentMorphSurface` is one surface whose rect/radius/fill/glyph/content are pure functions of a spring value (`AssistantAttachmentMorphGeometry`; open `spring(response: 0.34, dampingFraction: 0.78)`, close `spring(response: 0.27, dampingFraction: 1)`). Retargeting mid-flight reverses with velocity; it folds back to the `+` wherever the composer moved. Keyboard focus is preserved while the panel is open. Reduce Motion crossfades.
+- **Camera**: Take Photo opens `AssistantComposerCameraSurface` in a clear `fullScreenCover`; the panel's surface keeps growing into a 3:4 card (existing `CameraController`/`CameraPreviewView`, WYSIWYG crop). The camera image has no bottom gradient; the controls, backdrop, and original camera surface clear before dismissal. The shutter freezes the frame, `AssistantAttachmentTransitionCoordinator.stage(… source: .cameraCapture, motion: .contract)` lifts it into the overlay window (its attachment is bound later by `land(handoffID:on:)`), and it contracts into its concealed tile on `AssistantSendPath`'s independent X/Y samples (500 ms). Scale and radius follow X so the oversized card stays on screen. Lay out the destination without a separate insertion animation so it is already in its final position when the photo lands.
+- **Send**: `AssistantSendFlightCoordinator` + `AssistantSendFlightLayer`. The message is persisted through the unchanged `ChatService.submit`/`submitEdit` first; copies of the draft photos/text then fly from their measured composer frames (stage coordinate space `AssistantComposerStage`) to live-tracked transcript destinations using `AssistantSendPath` (measured reference path; X ≈80% vs Y ≈35% at ¼, ≈99% vs ≈87% at ½, 500 ms) while the composer and keyboard contract. Sent photos sit right-aligned outside the text bubble at their own aspect and reuse the draft thumbnail (`AssistantComposerImageCache.alias`). Destinations stay hidden only while a copy is in the air; timeout (650 ms), thread/tab change, backgrounding, or Reduce Motion just reveal the message. Send becomes Stop while streaming.
+- **Debug demo** (`AssistantComposerDemo`, compiled only into Debug): requires `OFJ_UI_TEST_MODE=1` (in-memory store + `AssistantUITestModelProxy`, no provider request), plus launch argument `-ofj-composer-demo [interactive|autoplay]` or env `OFJ_COMPOSER_DEMO=1|autoplay`. Opens the Assistant on a fresh thread; Take Photo uses the real camera surface fed by generated 3:4 sample images; Photo Library stages a sample; the proxy waits 1.6 s so Stop is visible; screenshot mode keeps UIKit animations on. Autoplay presses the same handlers: camera capture → second photo → photos+text send → text-only send → image-only send. Interactive mode also includes a temporary toolbar play button on an empty thread: start simulator recording, then tap play to capture the entire sequence without relaunching.
+- Tests: `OpenFoodJournalTests/AssistantComposerChoreographyTests.swift` (send path, morph geometry, camera reveal/contraction plan, tile/sent-photo sizing, image cache, flight coordinator, demo gating).
 
 ## Barcode Scan Flow
 
@@ -330,7 +353,7 @@ iOS App (SwiftData + CloudKit)
       ↳ detailed AI diagnostics: append-only events with 14-day retention
 ```
 
-**Strategy**: SwiftData's `ModelConfiguration(cloudKitDatabase: .private("iCloud.k3vnc.OpenFoodJournal"))` handles Apple-device sync automatically. Optional Turso mirroring is a debuggable external copy for SQL inspection; it does not replace SwiftData/iCloud and does not restore data.
+**Strategy**: SwiftData's `ModelConfiguration(cloudKitDatabase: .private(...))` handles Apple-device sync automatically using `OFJBuildEnvironment`'s build-specific container identifier. Debug and Preview use separate `.dev` and `.preview` containers. Turso is disabled in Debug; Preview must use a dedicated database if mirroring is opted into. The mirror is a debuggable external copy for SQL inspection; it does not replace SwiftData/iCloud and does not restore data. See [build safety](references/build-safety.md) for the isolation contract.
 
 **CloudKit requirements enforced on all models**:
 - All stored properties have defaults (including fully qualified enum defaults: `MealType.snack` not `.snack`)
@@ -461,7 +484,7 @@ Settings → Data → Export AI Logs
 
 ## Known Gotchas
 
-1. **`xcodebuild` is stricter than Xcode IDE** — missing `import SwiftData` may compile in previews but fail in CLI builds. Always verify with `xcodebuild`.
+1. **`xcodebuild` is stricter than Xcode IDE** — missing `import SwiftData` may compile in previews but fail in CLI builds. Verify the shipping iOS app with hosted Cloud CI, not local `xcodebuild`.
 2. **`.easeInOut` is a static property** — don't write `.easeInOut(value:)`. The `value:` belongs to `.animation(_:value:)`.
 3. **Ternary type mismatch** — `.primary` is `HierarchicalShapeStyle`, `.orange` is `Color`. Use `Color.primary` to unify.
 4. **`@ObservationIgnored` on `@AppStorage`** — required in `UserGoals` to avoid double-wrapper conflict. Every new `@AppStorage` property needs it.
@@ -497,18 +520,15 @@ Already configured in `OpenFoodJournal.entitlements`:
 - `aps-environment`: development (auto-switches to production on Archive)
 - `UIBackgroundModes`: remote-notification
 
-**Still needed** (must add to entitlements):
-- `com.apple.developer.healthkit` (HealthKit usage compiles but entitlement missing)
+Release and Preview include `com.apple.developer.healthkit`. Preview uses `OpenFoodJournal-Preview.entitlements`, its own CloudKit container, and an explicit Apple Health opt-in warning; Debug uses `OpenFoodJournal-Debug.entitlements`, omits HealthKit, and uses its own CloudKit container.
 
-**Still needed** (provisioning profile):
-- Enable iCloud + Push Notifications capabilities in Apple Developer portal
-- Regenerate provisioning profile
+Provisioning profiles must match their respective bundle ID, container identifier, and capabilities. Release signing assets are managed by the protected cloud workflow.
 
 ## Branches
 
-- **`main`** — Original Turso sync architecture. `SyncService.swift` present, all views have fire-and-forget sync Tasks. Treat this as legacy branch history, not the current app-store architecture.
-- **`testflight`** — Protected integration/beta branch. Pull requests run cloud compile and non-UI unit/provider-contract tests. Trusted pushes allocate a remote-safe build number, archive once on the GitHub `xcode-27` runner pinned to stable Xcode 27.2 (27B52), upload to internal TestFlight, and create an immutable `testflight/<version>-<build>` prerelease manifest.
-- **`app-store`** — Protected production-promotion branch for the CloudKit architecture. It must promote a reachable, manifest-backed TestFlight build without rebuilding the binary. App-affecting changes after the selected TestFlight tag block promotion. Normal pushes stage metadata, attach the exact build, and validate; App Review submission requires an explicit manual input plus protected-environment approval.
+- **`main`** — Older legacy checkout with its own branch-specific skill reference; it is not the current production architecture.
+- **`testflight`** — Protected integration/UAT branch. Pull requests run cloud compile and non-UI unit/provider-contract tests. Trusted pushes allocate a remote-safe build number, archive the Preview configuration on the GitHub `xcode-27` runner pinned to stable Xcode 27.2 (27B52), upload to the separate OFJ Preview app's internal TestFlight group, and create an immutable `preview/<version>-<build>` UAT manifest.
+- **`app-store`** — Protected production branch. Promotion verifies a reachable Preview UAT manifest, builds the production Release RC once from the verified source or reuses an already staged matching RC, and stages production metadata. Preview is never submitted as the production binary. App Review submission requires an explicit manual input plus protected-environment approval.
 
 ## Cloud CI and release workflow
 
@@ -519,8 +539,8 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 - `.github/workflows/cloud-ci.yml` runs release-workflow contract tests, compiles all targets, and executes `OpenFoodJournalUnitTests` on a hosted simulator. It never runs UI tests or receives deployment/provider secrets.
 - `.github/workflows/screenshots.yml` is optional: manual CLI dispatch on a selected branch (verified after registration by a labeled PR run) or the `ci:screenshots` label on PRs to `testflight`/`app-store`. The web Run Workflow button depends on the default-branch workflow file. It builds `OpenFoodJournalScreenshots` once and exports Journal, Scan, Food Bank, Log Food, History, Assistant, and Settings in light/dark mode as PNGs plus an offline gallery and commit/hash manifest. It is not a release gate and receives no secrets. `ScreenshotFixtures.swift` contains Debug-only sample data; both `OFJ_UI_TEST_MODE=1` and `OFJ_SCREENSHOT_MODE=1` are required for fixed presentation dates and fixture setup. Test stores explicitly disable CloudKit. The Scan capture uses the real `ScanCameraControls` over white, with simulated zoom/torch and inert shutter/library actions; it never creates a camera controller or requests permissions. Ordinary UI tests retain their existing mocked Assistant scenario. Keep real service/persistence clocks on `Date`; `AppPresentationDate.now` only stabilizes visual dates in screenshot mode. See `docs/screenshots.md` for inputs, artifact retention, and extension guidance.
 - `.github/workflows/release-credentials-check.yml` is a manual, read-only smoke workflow. It checks App Store Connect app/build access from both deployment environments and independently validates the TestFlight certificate/password and provisioning profile without allocating a build number, archiving, uploading, staging, or submitting.
-- `.github/workflows/testflight.yml` is gated by `ENABLE_TESTFLIGHT_AUTOMATION=true` and the `testflight-internal` GitHub environment. It validates the source-controlled marketing version, allocates only the build number automatically, drafts version-specific public notes with GitHub Models plus deterministic fallback, validates the 4,000-character/locale contract, uses ephemeral signing assets, distributes internally, and publishes an immutable schema-2 commit/build/IPA/notes manifest. DerivedData, archives, IPA files, and signing material are not retained.
-- `.github/workflows/app-store.yml` is gated by `ENABLE_APP_STORE_AUTOMATION=true`. Its unprivileged prepare job resolves and displays the exact TestFlight binary and hash-bound public notes before the protected `app-store-production` environment asks for approval. The approved job reverifies the artifact, stages the existing `VALID` build without recompiling, copies prior public metadata, applies the reviewed notes, and runs strict readiness checks. A normal push never submits; submission requires `workflow_dispatch` with `submit_for_review=true` plus environment approval.
+- `.github/workflows/testflight.yml` is gated by `ENABLE_TESTFLIGHT_AUTOMATION=true` and the `testflight-internal` GitHub environment. It validates the Preview identity and matching marketing version, allocates the Preview build number, drafts version-specific notes, uses ephemeral signing assets, distributes to the Preview internal group, and publishes an immutable schema-3 `preview-uat` manifest. DerivedData, archives, IPA files, and signing material are not retained.
+- `.github/workflows/app-store.yml` is gated by `ENABLE_APP_STORE_AUTOMATION=true`. Its prepare job verifies a reachable Preview UAT manifest and checks for a matching staged production RC; the protected `app-store-production` job builds Release once when needed or reuses that RC, stages production metadata, and runs strict readiness checks. A normal push never submits; submission requires `workflow_dispatch` with `submit_for_review=true` plus environment approval.
 - `ci/release-config.json` owns non-secret Apple identifiers, toolchain pins, and the default GitHub Models release-note model. Credentials stay in protected GitHub environment secrets or an external secrets manager.
 - GitHub Models receives only bounded commit-derived release evidence through a short-lived `GITHUB_TOKEN` with `models: read`. AI may draft public copy, but deterministic automation validates and seals the artifact. Build numbers, signing, build identity, upload/promotion, state changes, legal/privacy/export/health declarations, and public submission remain outside AI authority.
 
@@ -535,7 +555,7 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 - **Comments**: Explain *why*, not *what*. Entry-level devs should understand each function's purpose.
 - **File creation**: Build large files in small chunks to avoid network errors.
 - **Retrospectives**: Live in `docs/`. Update when later fixes change the story.
-- **Skills**: This file is the project skill. Update it when architecture or requirements change.
+- **Skills**: `.agents/skills/` is the only maintained skill directory. This file is the living project skill; update it and its affected references in the same change set as architecture, requirements, models, services, views, APIs, conventions, or newly discovered gotchas. Use `docs/` for human-facing retrospectives, not as a substitute for these updates.
 - **Commits (Kevin, 2026-08-30)**: Commit previously completed work before beginning a new change. Prefer frequent local checkpoint commits after each agent-owned file edit, with descriptive messages; intermediate checkpoints may be incomplete until the final verified commit. Stage only the intended file/hunks, never secrets or another session's unapproved work. This preference does not authorize pushing or releasing without an explicit request.
 
 **DailyLogView container**: Uses a `List` (not ScrollView+LazyVStack) with `.listStyle(.plain)` + `.scrollContentBackground(.hidden)`. `WeeklyCalendarStrip` and `MacroSummaryBar` are plain List rows with `listRowBackground(Color.clear)` + `listRowSeparator(.hidden)`. Meal sections use `MealSectionView` which returns a `Section{}` that becomes a proper sticky List section header in a List context. All swipe actions are on the `MealSectionView` Button wrapper (not on `EntryRowView`).
@@ -572,7 +592,7 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 - App structure complete: all models, services, and views implemented
 - 4-tab layout: Journal, Food Bank, History, Assistant. Settings is pushed from the Journal's top-right toolbar; Containers remain accessible via RadialMenuButton.
 - **Assistant tab (agent foundations 2026-08-27)**: persistent CloudKit-synced agentic chat with independent Gemini/OpenRouter/Azure/OpenAI/Anthropic/Muse Spark generation and independent model-native/Tavily/Parallel/Exa research. Model-response context menus expose a Response Info sheet containing the former completed-run metadata plus current context-window estimate, limit, reserves, last reported/cached input, compaction state, cost, retries, and request IDs; do not restore the always-visible composer context meter or the separate completed-run boxes.
-- App and full unit/UI test targets compile with `xcodebuild ... build-for-testing` against `generic/platform=iOS`; generic unsigned Release and signed App Store archives also succeed. The installed simulator runtime works with an isolated `/private/tmp` device set, but this Mac's default CoreSimulator store is symlinked to an external volume that CoreSimulatorService cannot write, so XCTest execution needs that host configuration repaired or a safe signed device destination.
+- App and full unit/UI test targets have previously compiled with `xcodebuild ... build-for-testing` against `generic/platform=iOS`. Cloud CI is the verification path for new changes and runs non-UI tests on a hosted simulator. Do not rely on historical local simulator availability or fall back to the physical device.
 - SwiftData + CloudKit Private Database for data persistence and sync
 - AI scans/searches call the selected BYOK provider directly from the device; Gemini Interactions remains the default, OpenRouter chat completions can be selected in Settings, and no Render proxy is used by the current app path
 - Food Bank: save foods from scan/manual entry, build composite foods from snapshot ingredient portions, manually generate missing emojis/images from Settings or per-row context menus with sequential selected-provider calls, optionally show circular Gemini Flash Lite image icons for saved foods, browse/search/sort/filter active foods, filter by runtime-derived brand buckets including Unbranded, bulk-consolidate one brand string into another across all saved foods, auto-hide foods unused for over 14 days, manually archive/unarchive foods, log archived foods from search or Archive

@@ -174,6 +174,17 @@ struct DailyLogView: View {
                 }
             }
         }
+        #if DEBUG
+        .task {
+            // `-ofj-scan-review-demo` (UI-test mode only) opens the real scan
+            // sheet on a synthetic camera for Lightbox recordings.
+            guard ScanLightboxDemo.isActive, !ScanLightboxDemo.didOpenScan, presentedSheet == nil else { return }
+            ScanLightboxDemo.didOpenScan = true
+            try? await Task.sleep(for: .milliseconds(600))
+            scanDate = selectedDate
+            presentedSheet = .scan
+        }
+        #endif
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
             case .scan:
@@ -242,6 +253,8 @@ struct DailyLogView: View {
 }
 
 struct JournalCalorieBackground: View {
+    @Environment(\.journalPalette) private var palette
+    var radiusScale: CGFloat = 1
     let state: OFJColor.JournalCalorieState
     @Environment(\.colorScheme) private var colorScheme
 
@@ -252,11 +265,11 @@ struct JournalCalorieBackground: View {
                 : Color.white
 
             RadialGradient(
-                stops: zip(state.backgroundGradientColors(for: colorScheme), OFJLayout.journalGradientLocations)
+                stops: zip(state.backgroundGradientColors(for: colorScheme, palette: palette), OFJLayout.journalGradientLocations)
                     .map { Gradient.Stop(color: $0.0, location: $0.1) },
                 center: .top,
-                startRadius: 16,
-                endRadius: OFJLayout.journalGradientEndRadius
+                startRadius: 16 * radiusScale,
+                endRadius: OFJLayout.journalGradientEndRadius * radiusScale
             )
         }
         .ignoresSafeArea()

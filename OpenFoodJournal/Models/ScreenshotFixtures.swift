@@ -33,7 +33,10 @@ enum ScreenshotConfiguration {
     static func prepare() {
         guard isEnabled else { return }
         NSTimeZone.default = TimeZone(secondsFromGMT: 0)!
-        UIView.setAnimationsEnabled(false)
+        // A composer motion recording needs real animations; stills do not.
+        if !AssistantComposerDemo.isActive {
+            UIView.setAnimationsEnabled(false)
+        }
         let defaults = UserDefaults.standard
         // Explicit values make fresh and repeated launches produce the same UI.
         defaults.set(false, forKey: "healthkit.enabled")

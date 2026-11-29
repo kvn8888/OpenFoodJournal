@@ -42,6 +42,10 @@ Living reference for every visual and interaction pattern in the app. Consult be
 
 ### Journal Calendar Calorie Colors
 
+Settings → Appearance → Background gradient edits the two gradient colors and calendar ring for each of the four states. Light/Dark and state selection in the editor are previews. Near goal initially follows Below goal for its gradient; its ring is always independently editable. Strength (0–200%) affects the gradient only. The weekly and monthly calendar rings read the same local palette. The shared Journal, History and nutrition-detail backgrounds use it. The following are the adaptive defaults.
+
+The editor follows the owner-approved 2026-11-28 design (`journal-background-mobile.png`): one card with a fixed-size miniature Journal (402×874 pt layout scaled 0.34, using the production `JournalCalorieBackground`) beside a "Preview only" badge, a Light/Dark segmented picker, and four always-visible calorie-state choices with ring indicators and thresholds. Below it, `<State> colors` lists Inner, Outer, and Ring color rows: a Default pill, six wrapping 32 pt swatches, and a rainbow "+" that wraps the native `ColorPicker`. Then come Strength (Off/Default/Bold) and an accent-tinted Restore row. The preview card stays pinned while the controls scroll, except on short screens and at accessibility sizes. At accessibility sizes the card stacks vertically, and the title and value pairs stack too. Do not port the playground's DEMO pill.
+
 These roles apply only to `WeeklyCalendarStrip` and the selected-day Journal background. They do not recolor History or other progress components.
 
 | Status | Ring | Threshold | Journal background |
@@ -142,7 +146,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The Today action moves into the navigation toolbar whenever the selected date is not today.
 - Today and Settings are separate native trailing `ToolbarItem`s with stable string IDs. Only Today is conditionally inserted; Settings remains alive while iOS animates the surrounding Liquid Glass regrouping. Do not wrap them in one hand-built `HStack` or disable the Settings transaction animation.
 - `WeeklyCalendarStrip` remains a horizontally paged Sun–Sat week scroller, but does not draw an outer glass box or a duplicate month header.
-- Every selectable day is a real `Button` with a 44+ pt target. The selected/pressed/hovered day uses a rounded rectangular material highlight.
+- Every selectable day is a real `Button` with a 44+ pt target. The selected/pressed/hovered day uses a rounded rectangular material highlight. Its shadow has 12 pt above and 16 pt below **inside** the horizontal scroll viewport; keep the calendar list row’s vertical insets at zero.
 - Future days are disabled, dimmed, and retain an empty dashed progress-ring track.
 - Ring and background states come from `OFJColor.JournalCalorieState`; do not duplicate threshold or hex logic in the view.
 - Calendar progress is required value input from `DailyLogView`'s shared query-backed `JournalDayTotals`, also used by the macro bar. Do not add per-cell store fetches, `@State` total caches, or `.id` refresh hacks. Animate only the ring's progress/color on data changes, respect Reduce Motion, and preserve the nonanimated date-number weight transition.
@@ -161,6 +165,15 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Camera mode, utility, exit, and retry controls use dark Liquid Glass with white labels/icons over the live preview, with no bottom legibility gradient. The discrete zoom capsules are the deliberate non-glass exception. Do not add a logo, real-time ingredient callouts, or instructional caption bubbles over the preview.
 - The full-screen preview uses `.resizeAspectFill`, so it must publish its normalized visible camera rectangle through `metadataOutputRectConverted(fromLayerRect:)`. Snapshot that rectangle at shutter time and crop the still before review, barcode detection, or AI submission; never show or analyze uncropped sensor content that was outside the viewfinder.
 - `ScanCameraModeDescriptor.supported` is the executable order/label contract; `OFJLayout` owns camera control geometry.
+
+### Scan Lightbox Review (Preview/Debug)
+
+- Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Release and barcode keep the legacy prompt overlay; do not restyle them as part of Lightbox work.
+- Dark, photo-first: black stage plus a 30%-opacity, 56 pt-blurred glow of the selected photo *behind* the card. Inside the card there is only the photo — aspect-filled, full-bleed, 34 pt continuous corners. Never add blurred fill, gradient, or letterbox strips inside the card, and never re-crop the stored photo.
+- The only exit is the sheet's interactive swipe-down with a centered 36×5 grip (white 42%). Do not add an X/close button. The grip is a VoiceOver dismiss action; tapping it does nothing.
+- Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. "Quick analyze instead" is the quiet secondary. Retake/Start over is the only top-bar control.
+- Strip: 60 pt thumbnails (14 pt radius; selected = full opacity + white 2 pt ring with a dark inner ring; others 62%), then Add angle/Library glass tiles (72×60) until four photos. Remove lives on the card (dark glass trash, only with >1 photo) with a 5 s Undo toast.
+- Motion: shutter → hero uses `ScanLightboxCaptureMotion` (no overshoot); camera opens from its control via `ScanLightboxCameraReveal`; Ask Assistant uses the momentum landing (no ring/pulse). Every shared-element copy conceals its original until it lands; Reduce Motion crossfades instead.
 
 ### Assistant Attachments
 
@@ -461,3 +474,7 @@ Before merging any new view:
 - [ ] Sticky month/year header that transitions smoothly as user scrolls between months
 - [ ] Days show the same progress ring colors as current day cells
 - [ ] Tapping a day selects it and scrolls the journal to that date
+
+### Assistant composer menus and starters
+
+Fast/Smart overlaps its measured chip. Open composer menus consume outside taps, including taps on the composer and tab bar. Both attachment menus use standalone, adaptive monochrome SF Symbols without icon backgrounds, retaining the 33 pt glyph layout and full row hit areas. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, History uses a custom trend glyph, and Food Bank uses a matching two-door fridge template. Edited sends reuse the persisted photo thumbnail when available and mount fresh destination probes so stationary transcript rows participate in the same curved flight as new messages.

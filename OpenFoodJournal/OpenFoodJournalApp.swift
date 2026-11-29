@@ -23,6 +23,7 @@ struct MacrosApp: App {
     @State private var navigation: AppNavigationRouter
     @State private var offService = OpenFoodFactsService()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue =
         OFJAccentTheme.defaultTheme.rawValue
 
@@ -179,7 +180,7 @@ struct MacrosApp: App {
                 modelProxyFactory: { selection in
                     AssistantUITestModelProxy(descriptor: selection.descriptor)
                 },
-                apiKeyProvider: { _ in "ui-test-key" },
+                apiKeyProvider: { _ in environment["OFJ_UI_TEST_MISSING_KEY"] == "1" ? nil : "ui-test-key" },
                 modelCatalog: nil
             ))
         } else {
@@ -242,6 +243,7 @@ struct MacrosApp: App {
                     .cursorAtEnd()
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
+                    .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -294,6 +296,7 @@ struct MacrosApp: App {
                 OnboardingView()
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
+                    .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)

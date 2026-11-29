@@ -3,11 +3,8 @@
 ## Project context
 - **App:** OpenFoodJournal — iOS 26.2+ food journal. SwiftUI + Liquid Glass, SwiftData + CloudKit (private DB), no SPM deps.
 - **Branch:** `app-store`.
-- **Build/verify (compile-only; no simulators installed):**
-  ```
-  xcodebuild -quiet -project OpenFoodJournal.xcodeproj -scheme OpenFoodJournal -destination generic/platform=iOS -derivedDataPath /private/tmp/OpenFoodJournalDerivedData CODE_SIGNING_ALLOWED=NO build
-  ```
-- Read `.claude/skills/openfoodjournal/SKILL.md` for conventions if needed.
+- **Build/verify:** Follow the current [build-safety and Cloud CI guidance](../.agents/skills/openfoodjournal/references/build-safety.md).
+- Read [the project skill](../.agents/skills/openfoodjournal/SKILL.md) for conventions.
 
 ## Goal
 Replace developer-facing terms in **user-visible** UI strings with plain product language. Normal app workflows should read like a polished food journal, not an implementation note. Intentionally diagnostic/debug surfaces (Gemini log export, Turso debug, developer docs) may keep technical terms.

@@ -249,38 +249,51 @@ struct AssistantScanHandoffTests {
 
     // MARK: Transition plan
 
-    @Test("Reduce Motion and unusable geometry fall back to a direct reveal")
+    @Test("Reduce Motion and unusable or clipped geometry fall back to a direct reveal")
     func flightFallbacks() {
         let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
         let source = CGRect(x: 40, y: 200, width: 320, height: 240)
         let target = CGRect(x: 16, y: 700, width: 64, height: 64)
         typealias Plan = AssistantAttachmentFlightPlan
 
-        #expect(Plan.make(source: source, target: target, container: screen, reduceMotion: true).style == .crossfade)
-        #expect(Plan.make(source: source, target: nil, container: screen, reduceMotion: false).style == .crossfade)
-        #expect(Plan.make(source: nil, target: target, container: screen, reduceMotion: false).style == .crossfade)
-        #expect(Plan.make(source: source, target: .zero, container: screen, reduceMotion: false).style == .crossfade)
+        #expect(Plan.momentum(source: source, target: target, container: screen, reduceMotion: true).style == .crossfade)
+        #expect(Plan.momentum(source: source, target: nil, container: screen, reduceMotion: false).style == .crossfade)
+        #expect(Plan.momentum(source: nil, target: target, container: screen, reduceMotion: false).style == .crossfade)
+        #expect(Plan.momentum(source: source, target: .zero, container: screen, reduceMotion: false).style == .crossfade)
         let offscreen = target.offsetBy(dx: 0, dy: 2_000)
-        #expect(Plan.make(source: source, target: offscreen, container: screen, reduceMotion: false).style == .crossfade)
+        #expect(Plan.momentum(source: source, target: offscreen, container: screen, reduceMotion: false).style == .crossfade)
+        // A composer tile scrolled partly out of the strip is revealed, not
+        // flown to a clipped position.
+        let clipped = CGRect(x: 380, y: 700, width: 102, height: 136)
+        #expect(Plan.momentum(source: source, target: clipped, container: screen, reduceMotion: false).style == .crossfade)
         let nanRect = CGRect(x: CGFloat.nan, y: 0, width: 64, height: 64)
-        #expect(Plan.make(source: source, target: nanRect, container: screen, reduceMotion: false).style == .crossfade)
+        #expect(Plan.momentum(source: source, target: nanRect, container: screen, reduceMotion: false).style == .crossfade)
     }
 
-    @Test("a real flight arcs inside the screen within the motion budget")
+    @Test("a momentum flight lets the springs set its duration and ends exactly on the tile")
     func flightPlan() {
-        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let source = CGRect(x: 40, y: 200, width: 320, height: 240)
-        let target = CGRect(x: 16, y: 700, width: 64, height: 64)
-        let plan = AssistantAttachmentFlightPlan.make(source: source, target: target, container: screen, reduceMotion: false)
+        let screen = CGRect(x: 0, y: 0, width: 440, height: 956)
+        let source = CGRect(x: 16, y: 120, width: 408, height: 522)
+        let target = CGRect(x: 29, y: 640, width: 102, height: 136)
+        let plan = AssistantAttachmentFlightPlan.momentum(source: source, target: target, container: screen, reduceMotion: false)
 
         #expect(plan.style == .flight)
+        #expect(plan.motion == .momentum)
         #expect(plan.target == target)
-        #expect(screen.contains(plan.arcControlPoint))
-        #expect(plan.duration >= AssistantAttachmentFlightPlan.minimumDuration)
-        #expect(plan.duration <= AssistantAttachmentFlightPlan.maximumDuration)
-        // The arc bows off the straight line rather than sliding along it.
-        let mid = CGPoint(x: (source.midX + target.midX) / 2, y: (source.midY + target.midY) / 2)
-        #expect(hypot(plan.arcControlPoint.x - mid.x, plan.arcControlPoint.y - mid.y) > 20)
+        #expect(plan.duration == AssistantMomentumLanding.duration(from: source, to: target))
+        #expect(plan.duration > 0.5 && plan.duration < 0.8)
+
+        let keyframes = plan.keyframes(sourceRadius: 34, targetRadius: 15)
+        #expect(keyframes.keyTimes.first == 0)
+        #expect(keyframes.keyTimes.last == 1)
+        #expect(zip(keyframes.keyTimes, keyframes.keyTimes.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(keyframes.frames.first == source)
+        #expect(keyframes.frames.last == target)
+        #expect(keyframes.radii.first == 34)
+        #expect(keyframes.radii.last == 15)
+        // Dense enough for Core Animation's linear interpolation to keep the
+        // sampled velocity (≈120 Hz).
+        #expect(Double(keyframes.frames.count) >= plan.duration * 115)
     }
 
     @Test("target frames must repeat before the flight starts")
@@ -298,7 +311,7 @@ struct AssistantScanHandoffTests {
     func coordinatorWithoutStage() {
         let coordinator = AssistantAttachmentTransitionCoordinator()
         coordinator.land(handoffID: UUID(), on: UUID())
-        #expect(coordinator.concealedAttachmentID == nil)
+        #expect(coordinator.concealedAttachmentIDs.isEmpty)
         #expect(coordinator.phase == .idle)
     }
 
@@ -314,7 +327,7 @@ struct AssistantScanHandoffTests {
         #expect(coordinator.phase == .staged(handoffID: handoffID), "a different handoff must not consume this stage")
 
         coordinator.land(handoffID: handoffID, on: UUID())
-        #expect(coordinator.concealedAttachmentID == nil)
+        #expect(coordinator.concealedAttachmentIDs.isEmpty)
         #expect(coordinator.phase == .idle)
     }
 
@@ -326,7 +339,7 @@ struct AssistantScanHandoffTests {
         coordinator.stage(handoffID: handoffID, snapshot: nil, cornerRadius: 16)
         coordinator.cancel()
         #expect(coordinator.phase == .idle)
-        #expect(coordinator.concealedAttachmentID == nil)
+        #expect(coordinator.concealedAttachmentIDs.isEmpty)
         coordinator.cancel()
         #expect(coordinator.phase == .idle)
     }

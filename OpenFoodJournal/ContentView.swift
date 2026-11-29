@@ -32,16 +32,16 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Journal", systemImage: "book.pages", value: .journal) {
+            Tab("Journal", image: "JournalTab", value: .journal) {
                 DailyLogView()
             }
-            Tab("Food Bank", systemImage: "refrigerator", value: .foodBank) {
+            Tab("Food Bank", image: "FoodBankTab", value: .foodBank) {
                 FoodBankView()
             }
-            Tab("History", systemImage: "chart.xyaxis.line", value: .history) {
+            Tab("History", image: "HistoryTab", value: .history) {
                 HistoryView()
             }
-            Tab("Assistant", systemImage: chatService.isStreaming ? "sparkles.square.filled.on.square" : "sparkles", value: .assistant) {
+            Tab("Assistant", image: "AssistantTab", value: .assistant) {
                 ChatView(isSelected: selectedTab == .assistant)
             }
             .badge(chatService.isStreaming ? Text("Active") : nil)
@@ -82,6 +82,12 @@ struct ContentView: View {
             // exercised without a camera or real meals.
             if let source = AssistantScanHandoffFixture.requestedSource() {
                 navigation.openAssistant(withPhotos: AssistantScanHandoffFixture.handoff(source: source))
+            }
+            // `-ofj-composer-demo` (UI-test mode only) opens the Assistant
+            // for composer recordings.
+            if AssistantComposerDemo.isActive {
+                showWhatsNew = false
+                selectedTab = .assistant
             }
         }
         #endif
