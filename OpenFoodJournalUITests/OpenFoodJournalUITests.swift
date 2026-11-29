@@ -82,6 +82,70 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["The Assistant run was stopped."].waitForExistence(timeout: 3))
     }
 
+    @MainActor
+    func testComposerMenusKeepOutsideTapsOutOfTheDraft() throws {
+        app.launchArguments = ["-ofj-composer-demo", "interactive"]
+        app.launch()
+        let starter = app.buttons["Plan my next meal"]
+        XCTAssertTrue(starter.waitForExistence(timeout: 8))
+        starter.tap()
+
+        let mode = app.buttons["assistant.model-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 3))
+        let originalChip = mode.frame
+        mode.tap()
+        let smart = app.buttons["assistant.model-mode.smart"]
+        XCTAssertTrue(smart.waitForExistence(timeout: 3))
+        XCTAssertTrue(smart.frame.intersects(originalChip), "The menu should cover the mode chip.")
+        smart.tap()
+        XCTAssertTrue(mode.label.contains("Smart"))
+
+        let add = app.buttons["assistant.attach"]
+        add.tap()
+        let library = app.buttons["assistant.attach.library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 3))
+
+        // Tap the visible Send location by coordinate. The overlay should
+        // consume the event before the underlying button submits the draft.
+        let send = app.buttons["assistant.send"]
+        let sendFrame = send.frame
+        XCTAssertFalse(sendFrame.isEmpty)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: sendFrame.midX, dy: sendFrame.midY))
+            .tap()
+        XCTAssertTrue(library.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(send.isHittable)
+
+        // Expose the tab bar on keyboard configurations which cover it.
+        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        add.tap()
+        XCTAssertTrue(library.waitForExistence(timeout: 3))
+        let journal = app.tabBars.buttons["Journal"]
+        let tabFrame = journal.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: tabFrame.midX, dy: tabFrame.midY))
+            .tap()
+        XCTAssertTrue(library.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.tabBars.buttons["Assistant"].isSelected)
+    }
+
+    @MainActor
+    func testMissingCredentialNoticesCanBeDismissed() throws {
+        app.launchEnvironment["OFJ_UI_TEST_MISSING_KEY"] = "1"
+        app.launchArguments = ["-ofj-composer-demo", "interactive"]
+        app.launch()
+        let close = app.buttons["Dismiss notice"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+        app.buttons["Plan my next meal"].tap()
+        app.buttons["assistant.send"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "Dismiss notice").count, 1)
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+    }
+
     private func scrollToElement(_ element: XCUIElement) -> Bool {
         if element.exists && element.isHittable { return true }
         for _ in 0..<8 {

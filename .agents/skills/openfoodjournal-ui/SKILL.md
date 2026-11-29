@@ -470,3 +470,7 @@ Before merging any new view:
 - [ ] Sticky month/year header that transitions smoothly as user scrolls between months
 - [ ] Days show the same progress ring colors as current day cells
 - [ ] Tapping a day selects it and scrolls the journal to that date
+
+### Assistant composer menus and starters
+
+Fast/Smart overlaps its measured chip. Open composer menus consume outside taps, including taps on the composer and tab bar. Attachment actions use monochrome glyphs in gray circles. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, and History uses a custom trend glyph.

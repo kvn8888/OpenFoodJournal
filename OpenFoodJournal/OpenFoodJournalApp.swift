@@ -179,7 +179,7 @@ struct MacrosApp: App {
                 modelProxyFactory: { selection in
                     AssistantUITestModelProxy(descriptor: selection.descriptor)
                 },
-                apiKeyProvider: { _ in "ui-test-key" },
+                apiKeyProvider: { _ in environment["OFJ_UI_TEST_MISSING_KEY"] == "1" ? nil : "ui-test-key" },
                 modelCatalog: nil
             ))
         } else {
