@@ -822,6 +822,7 @@ struct SettingsView: View {
                     }
                     .disabled(!healthKitEnabled || isSyncingHealthKit)
 
+                    #if !PREVIEW || OFF_LABEL_UPLOAD
                     Toggle(isOn: $offContributeEnabled) {
                         Label("Offer to share label photos", systemImage: "globe.americas")
                     }
@@ -832,10 +833,15 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(offContributionSuccessCount > 0 ? .green : .secondary)
                     }
+                    #endif
                 } header: {
                     Text("Integrations")
                 } footer: {
+                    #if PREVIEW && !OFF_LABEL_UPLOAD
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only.")
+                    #else
                     Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. After a barcode scan, you can choose a package photo to share with Open Food Facts. Saving a meal doesn’t post it to Open Food Facts.")
+                    #endif
                 }
 
                 // MARK: Data
