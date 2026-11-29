@@ -192,6 +192,13 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The Assistant composer attachment menu keeps distinct actions for Take Photo, Photo Library, and Attach PDF.
 - Take Photo uses `AssistantCameraPicker` only as a one-image UIKit camera bridge; the result must pass through the same downscaled JPEG and `ChatDraftAttachment` pipeline as library images.
 
+### Assistant History Sidebar (Preview/Debug)
+
+- Opens over the whole Assistant (not a sheet, not a push). The chat stays in place and blurs/fades to a ghost; sidebar content comes out of a blur from a short leading offset; the bottom New Chat capsule (accent-tinted interactive glass, white label) and the circular Search button land last. One progress value drives all of it so it can be scrubbed by a finger.
+- Destinations must be real and working: previous threads, New Chat, Search, Photos & Files, and per-thread Rename / Regenerate Title / Delete (with confirmation). Do not add decorative or unsupported navigation items.
+- Swipe direction, not start position, separates the transcript gestures: toward trailing opens the sidebar (edge strip or transcript); toward leading peeks at send times. Keep new horizontal transcript gestures compatible with `AssistantHorizontalPan`'s rules (horizontal bias, vertical scroll waits for failure, horizontal scrollers keep touches).
+- Day headers are centered `caption.semibold` secondary text, at most one per day and none for a today-only thread. Send times are trailing `caption2` monospaced digits.
+
 ### Assistant Response Metadata
 
 - Keep the transcript focused on the conversation. Do not render separate completed-run boxes or an always-visible context meter below every thread.

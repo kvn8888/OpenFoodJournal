@@ -14,6 +14,7 @@
 // `AssistantUITestModelProxy`. Autoplay presses the same controls a person
 // would, in order. Nothing here is compiled into Preview or Release.
 
+import SwiftData
 import SwiftUI
 import UIKit
 
@@ -21,6 +22,9 @@ enum AssistantComposerDemo {
     enum Mode: String, Equatable {
         case interactive
         case autoplay
+        /// Synthetic multi-day history for the previous-chats sidebar, day
+        /// headers, send-time peek, and camera-to-keyboard focus.
+        case history
     }
 
     static let launchArgument = "-ofj-composer-demo"
@@ -59,6 +63,69 @@ enum AssistantComposerDemo {
 
 #if DEBUG
 extension AssistantComposerDemo {
+    /// Opt-in, in-memory history spanning several days (including a thread
+    /// that crosses midnight), so the sidebar sections, day headers and
+    /// send-time peek can be recorded without user data or a network.
+    /// Returns the thread to open first: the one that crosses midnight.
+    static func historyThreads(in context: ModelContext, now: Date = Date(), calendar: Calendar = .autoupdatingCurrent) -> ChatThread {
+        precondition(context.container.configurations.allSatisfy(\.isStoredInMemoryOnly))
+        let today = calendar.startOfDay(for: now)
+        func at(daysAgo: Int, _ hour: Int, _ minute: Int) -> Date {
+            let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) ?? today
+            return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
+        }
+        func thread(_ title: String, _ turns: [(ChatRole, String, Date)], photoTurn: Int? = nil) -> ChatThread {
+            let thread = ChatThread(title: title)
+            context.insert(thread)
+            for (index, turn) in turns.enumerated() {
+                let message = ChatMessage(role: turn.0, text: turn.1, timestamp: turn.2)
+                message.transcriptOrdinal = Int64(index + 1)
+                context.insert(message)
+                message.thread = thread
+                if index == photoTurn, let data = sampleImage(index: 1).jpegData(compressionQuality: 0.8) {
+                    let attachment = ChatAttachment(data: data, mimeType: "image/jpeg", filename: "dinner.jpg")
+                    context.insert(attachment)
+                    attachment.message = message
+                }
+            }
+            thread.createdAt = turns.first?.2 ?? now
+            thread.updatedAt = turns.last?.2 ?? now
+            return thread
+        }
+
+        _ = thread("Holiday baking swaps", [
+            (.user, "Can I swap half the butter in shortbread for Greek yogurt?", at(daysAgo: 46, 15, 10)),
+            (.model, "You can, but expect a softer, more cake-like cookie. Try a quarter first.", at(daysAgo: 46, 15, 11)),
+        ])
+        _ = thread("Sodium on takeout days", [
+            (.user, "How much sodium was in Friday's ramen?", at(daysAgo: 12, 20, 4)),
+            (.model, "About 1,900 mg, roughly 80% of your daily limit.", at(daysAgo: 12, 20, 5)),
+        ])
+        _ = thread("Hydration and electrolytes", [
+            (.user, "Do I need electrolytes after a 40 minute run?", at(daysAgo: 5, 7, 32)),
+            (.model, "Usually water is enough for under an hour unless it is very hot.", at(daysAgo: 5, 7, 33)),
+        ])
+        _ = thread("Protein goal planning", [
+            (.user, "I keep missing my protein goal at breakfast.", at(daysAgo: 3, 8, 10)),
+            (.model, "Greek yogurt with oats gets you about 30 g. Eggs on toast is around 20 g.", at(daysAgo: 3, 8, 11)),
+            (.user, "What about dinner, can it make up the gap?", at(daysAgo: 2, 19, 45)),
+            (.model, "Yes. A 150 g chicken breast adds roughly 45 g of protein.", at(daysAgo: 2, 19, 46)),
+        ])
+        let midnight = thread("Late-night snack check", [
+            (.user, "Was a bowl of cereal at midnight a bad idea?", at(daysAgo: 1, 23, 52)),
+            (.model, "Not at all. It fits inside today's calories with room to spare.", at(daysAgo: 1, 23, 53)),
+            (.user, "Should it count toward yesterday or today?", at(daysAgo: 0, 0, 6)),
+            (.model, "Today. Your dinner window ends at 2 AM, so it lands in today's journal.", at(daysAgo: 0, 0, 7)),
+        ])
+        let recent = now.addingTimeInterval(-38 * 60)
+        _ = thread("Rice bowl leftovers", [
+            (.user, "Here's my bowl. How should I log it?", recent),
+            (.model, "Log the rice, carrots and peas separately so you can adjust portions later.", recent.addingTimeInterval(60)),
+        ], photoTurn: 0)
+        try? context.save()
+        return midnight
+    }
+
     /// Generated 3:4 meal photo (same aspect as the camera card and draft
     /// tile). Deterministic per index; contains no real or personal imagery.
     static func sampleImage(index: Int) -> UIImage {

@@ -144,7 +144,8 @@ struct MacrosApp: App {
         _userGoals = State(initialValue: goals)
         #if DEBUG
         if isUITest {
-            if !ScreenshotConfiguration.isEnabled && !AssistantPhotoStorageFixture.isRequested {
+            if !ScreenshotConfiguration.isEnabled, !AssistantPhotoStorageFixture.isRequested,
+               AssistantComposerDemo.mode != .history {
                 let thread = ChatThread(title: "Interrupted research")
                 container.mainContext.insert(thread)
                 let base = Date(timeIntervalSince1970: 1_700_200_000)

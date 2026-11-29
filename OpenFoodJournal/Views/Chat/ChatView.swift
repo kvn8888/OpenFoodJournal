@@ -69,6 +69,19 @@ struct ChatView: View {
     @State private var isPlayingComposerDemo = false
     #endif
 
+    // Previous-chats sidebar, day headers and send-time peek (Preview/Debug).
+    private let usesHistorySidebar = AssistantHistoryFeature.isEnabled()
+    @State private var sidebarProgress: CGFloat = 0
+    @State private var sidebarTarget: CGFloat = 0
+    @State private var sidebarMounted = false
+    @State private var sidebarOpensOnAppear = false
+    @State private var sidebarDragOrigin: CGFloat?
+    @State private var transcriptGesture: AssistantTranscriptGesture?
+    @State private var timestampReveal: CGFloat = 0
+    @State private var transcriptNow = Date()
+    /// A camera photo whose landing should put the caret in the composer.
+    @State private var focusAfterCapture: UUID?
+
     // Calculator review flow (create/update_calculator permission cards)
     @State private var calculatorReview: CalculatorReviewSession?
     @State private var calculatorResolved = false
@@ -93,16 +106,48 @@ struct ChatView: View {
     }
 
     var body: some View {
+        Group {
+            if usesHistorySidebar {
+                chatBody
+                    .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
+                    .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
+                    .accessibilityHidden(sidebarMounted && sidebarTarget > 0)
+                    .overlay { historySidebar }
+                    .onChange(of: isSelected) { _, selected in
+                        if !selected { closeSidebarInstantly() }
+                    }
+            } else {
+                chatBody
+            }
+        }
+        .onChange(of: navigation.attachmentTransition.phase) {
+            focusComposerAfterCaptureIfReady()
+        }
+        .onChange(of: cameraRequest == nil) {
+            focusComposerAfterCaptureIfReady()
+        }
+    }
+
+    private var chatBody: some View {
         NavigationStack {
             conversation
             .navigationTitle(currentThread?.displayTitle ?? "Assistant")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showThreadList = true
-                    } label: {
-                        Label("Conversations", systemImage: "clock.arrow.circlepath")
+                    if usesHistorySidebar {
+                        Button {
+                            openSidebar()
+                        } label: {
+                            Label("Show Chats", systemImage: "line.3.horizontal")
+                        }
+                        .accessibilityIdentifier("assistant.sidebar.open")
+                    } else {
+                        Button {
+                            showThreadList = true
+                        } label: {
+                            Label("Conversations", systemImage: "clock.arrow.circlepath")
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -230,6 +275,7 @@ struct ChatView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                focusAfterCapture = nil
                 navigation.attachmentTransition.cancel()
                 sendFlight.cancel()
                 composerState.handleContextReset()
@@ -294,6 +340,7 @@ struct ChatView: View {
                         if let thread = currentThread {
                             ScopedChatTranscript(
                                 thread: thread,
+                                now: transcriptNow,
                                 onEdit: beginEditing
                             )
                         }
@@ -326,7 +373,10 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
+                    .environment(\.assistantTimestampReveal, timestampReveal)
                 }
+                .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
+                .assistantTracksCurrentDay($transcriptNow)
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     // Reserve only the composer bar's own live height so floating
@@ -356,6 +406,7 @@ struct ChatView: View {
                     }
                 }
                 .onChange(of: currentThread?.id) {
+                    focusAfterCapture = nil
                     sendFlight.cancel()
                     cancelEditing()
                     dismissComposerOverlay()
@@ -1245,7 +1296,35 @@ struct ChatView: View {
                 hasScanSuggestions: scanHandoffContext?.isVisible(with: pendingAttachments) ?? false
             )
         }
+        // Once the photo has landed, put the caret back in the message so the
+        // next thing typed describes it. Cancel and failure never get here.
+        focusAfterCapture = attachment.id
         UIAccessibility.post(notification: .announcement, argument: "Photo added to your message. Nothing is sent until you tap Send.")
+    }
+
+    /// Raises the keyboard only after the camera copy has landed and
+    /// dissolved and the camera is gone. Moving the composer earlier would
+    /// pull the tile out from under a flight aimed at its settled frame.
+    /// UIKit's text view keeps its own caret/selection across the camera,
+    /// so existing text and selection are preserved.
+    private func focusComposerAfterCaptureIfReady() {
+        guard let attachmentID = focusAfterCapture,
+              cameraRequest == nil,
+              navigation.attachmentTransition.phase == .idle
+        else { return }
+        focusAfterCapture = nil
+        Task { @MainActor in
+            // Let the landed copy finish its 0.1 s dissolve first.
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : 120))
+            guard isSelected,
+                  scenePhase == .active,
+                  cameraRequest == nil,
+                  !sidebarMounted,
+                  composerState.overlay == .none,
+                  pendingAttachments.contains(where: { $0.id == attachmentID })
+            else { return }
+            inputFocused = true
+        }
     }
 
     /// Sends the draft and flies its photos and text from their composer
@@ -1723,6 +1802,195 @@ struct ChatView: View {
         inputFocused = false
     }
 
+    // MARK: - Previous-chats sidebar (Preview/Debug)
+
+    private var sidebarTravel: CGFloat {
+        AssistantSidebarMotion.travel(forWidth: stageSize.width)
+    }
+
+    @ViewBuilder
+    private var historySidebar: some View {
+        if sidebarMounted {
+            AssistantHistorySidebar(
+                progress: sidebarProgress,
+                currentThreadID: currentThread?.id,
+                canStartNewChat: !chatService.isStreaming,
+                closeGesture: sidebarClosePan,
+                onSelect: { thread in
+                    activeThread = thread
+                    closeSidebar()
+                },
+                onNewChat: {
+                    if !messages.isEmpty { startNewThread() }
+                    closeSidebar()
+                },
+                onClose: closeSidebar,
+                onDelete: deleteThread
+            )
+            .onAppear {
+                guard sidebarOpensOnAppear else { return }
+                sidebarOpensOnAppear = false
+                settleSidebar(open: true, animation: AssistantSidebarMotion.toggleAnimation(reduceMotion: reduceMotion))
+            }
+        }
+    }
+
+    /// Transcript pans: toward trailing opens the sidebar (from the edge or
+    /// anywhere on the transcript); toward leading peeks at send times.
+    private var transcriptPan: AssistantHorizontalPan {
+        AssistantHorizontalPan(
+            shouldBegin: { towardTrailing, inset in
+                guard isSelected, sidebarTarget == 0, sidebarDragOrigin == nil,
+                      cameraRequest == nil, composerState.overlay == .none
+                else { return false }
+                return AssistantTranscriptGesture.resolve(
+                    towardTrailing: towardTrailing,
+                    leadingInset: inset,
+                    timestampsAvailable: !messages.isEmpty
+                ) != nil
+            },
+            onBegan: { towardTrailing, inset in
+                transcriptGesture = AssistantTranscriptGesture.resolve(
+                    towardTrailing: towardTrailing,
+                    leadingInset: inset,
+                    timestampsAvailable: !messages.isEmpty
+                )
+                if transcriptGesture == .sidebar { beginSidebarDrag() }
+            },
+            onChanged: { value in
+                switch transcriptGesture {
+                case .sidebar:
+                    updateSidebarDrag(value)
+                case .timestamps:
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        timestampReveal = AssistantTimestampPeek.reveal(forDrag: -value.translation)
+                    }
+                case nil:
+                    break
+                }
+            },
+            onEnded: { value in
+                switch transcriptGesture {
+                case .sidebar:
+                    endSidebarDrag(value)
+                case .timestamps:
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : AssistantTimestampPeek.releaseAnimation) {
+                        timestampReveal = 0
+                    }
+                case nil:
+                    break
+                }
+                transcriptGesture = nil
+            }
+        )
+    }
+
+    /// Toward leading anywhere on the open sidebar closes it.
+    private var sidebarClosePan: AssistantHorizontalPan {
+        AssistantHorizontalPan(
+            shouldBegin: { towardTrailing, _ in
+                !towardTrailing && sidebarTarget == 1 && sidebarDragOrigin == nil
+            },
+            onBegan: { _, _ in beginSidebarDrag() },
+            onChanged: updateSidebarDrag,
+            onEnded: endSidebarDrag
+        )
+    }
+
+    private func prepareSidebarForOpening() {
+        inputFocused = false
+        dismissComposerOverlay()
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { sidebarMounted = true }
+    }
+
+    private func openSidebar() {
+        guard !sidebarMounted || sidebarTarget == 0 else { return }
+        if sidebarMounted {
+            settleSidebar(open: true, animation: AssistantSidebarMotion.toggleAnimation(reduceMotion: reduceMotion))
+        } else {
+            sidebarOpensOnAppear = true
+            prepareSidebarForOpening()
+        }
+    }
+
+    private func closeSidebar() {
+        guard sidebarMounted else { return }
+        settleSidebar(open: false, animation: AssistantSidebarMotion.toggleAnimation(reduceMotion: reduceMotion))
+    }
+
+    private func closeSidebarInstantly() {
+        guard sidebarMounted else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            sidebarProgress = 0
+            sidebarTarget = 0
+            sidebarDragOrigin = nil
+            sidebarOpensOnAppear = false
+            sidebarMounted = false
+        }
+    }
+
+    private func beginSidebarDrag() {
+        if !sidebarMounted { prepareSidebarForOpening() }
+        sidebarDragOrigin = sidebarProgress
+    }
+
+    private func updateSidebarDrag(_ value: AssistantHorizontalPan.Value) {
+        guard let origin = sidebarDragOrigin else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            sidebarProgress = AssistantSidebarMotion.progress(
+                from: origin,
+                translation: value.translation,
+                travel: sidebarTravel
+            )
+        }
+    }
+
+    private func endSidebarDrag(_ value: AssistantHorizontalPan.Value) {
+        guard sidebarDragOrigin != nil else { return }
+        sidebarDragOrigin = nil
+        let open = AssistantSidebarMotion.settlesOpen(
+            progress: sidebarProgress,
+            velocity: value.velocity,
+            travel: sidebarTravel
+        )
+        settleSidebar(open: open, animation: AssistantSidebarMotion.settleAnimation(
+            progress: sidebarProgress,
+            target: open ? 1 : 0,
+            velocity: value.velocity,
+            travel: sidebarTravel,
+            reduceMotion: reduceMotion
+        ))
+    }
+
+    private func settleSidebar(open: Bool, animation: Animation) {
+        let target: CGFloat = open ? 1 : 0
+        sidebarTarget = target
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
+            sidebarProgress = target
+        } completion: {
+            guard sidebarTarget == 0, sidebarDragOrigin == nil, !sidebarOpensOnAppear else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { sidebarMounted = false }
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private func deleteThread(_ thread: ChatThread) {
+        if activeThread == thread {
+            activeThread = nil
+        }
+        chatService.deleteConversation(thread)
+    }
+
     private func startNewThread() {
         cancelEditing()
         let thread = ChatThread()
@@ -1741,6 +2009,10 @@ extension ChatView {
     fileprivate func startComposerDemoIfNeeded() async {
         guard AssistantComposerDemo.isActive, isSelected, !hasStartedComposerDemo else { return }
         hasStartedComposerDemo = true
+        if AssistantComposerDemo.mode == .history {
+            activeThread = AssistantComposerDemo.historyThreads(in: modelContext)
+            return
+        }
         // A fresh conversation in the UI-test in-memory store.
         if !messages.isEmpty || currentThread == nil {
             startNewThread()
@@ -1844,9 +2116,15 @@ private struct ScopedChatTranscript: View {
     @Query private var messages: [ChatMessage]
     @Query private var runs: [ChatAgentRun]
     @State private var infoMessage: ChatMessage?
+    // Day headers and send-time peek (Preview/Debug).
+    private let showsHistoryChrome = AssistantHistoryFeature.isEnabled()
+    let now: Date
+    @Environment(\.calendar) private var calendar
+    @Environment(\.timeZone) private var timeZone
 
-    init(thread: ChatThread, onEdit: @escaping (ChatMessage) -> Void) {
+    init(thread: ChatThread, now: Date = Date(), onEdit: @escaping (ChatMessage) -> Void) {
         self.thread = thread
+        self.now = now
         self.onEdit = onEdit
         let threadID = thread.id
         _messages = Query(
@@ -1867,8 +2145,26 @@ private struct ScopedChatTranscript: View {
         )
     }
 
+    /// Rows that render (tool calls collapse into their group's first row),
+    /// with the day header each one starts, if any.
+    private var dayHeaders: [UUID: Date] {
+        guard showsHistoryChrome else { return [:] }
+        let rows = messages.indices
+            .filter { messages[$0].role != .tool || isFirstToolInGroup(at: $0) }
+            .map { (id: messages[$0].id, date: messages[$0].timestamp) }
+        return AssistantTranscriptDates.headers(
+            for: rows,
+            now: now,
+            calendar: AssistantTranscriptDates.calendar(calendar, timeZone: timeZone)
+        )
+    }
+
     var body: some View {
+        let headers = dayHeaders
         ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+            if let day = headers[message.id] {
+                AssistantDayHeader(day: day, now: now)
+            }
             if message.role == .tool {
                 if isFirstToolInGroup(at: index) {
                     let group = toolGroup(startingAt: index)
@@ -1885,6 +2181,9 @@ private struct ScopedChatTranscript: View {
                         ToolChipView(message: message)
                     }
                 }
+            } else if showsHistoryChrome {
+                chatMessageRow(message)
+                    .modifier(AssistantTimestampPeekRow(date: message.timestamp, isUser: message.role == .user))
             } else {
                 chatMessageRow(message)
             }
@@ -1921,6 +2220,7 @@ private struct ScopedChatTranscript: View {
                     ChatBubble(message: message)
                         .frame(maxWidth: 320)
                 }
+                .modifier(AssistantTimestampAccessibility(date: message.timestamp))
 
             if message.role == .model { Spacer(minLength: 40) }
         }
@@ -2488,9 +2788,7 @@ struct ChatThreadListView: View {
         if activeThread == thread {
             activeThread = nil
         }
-        chatService.photoStore?.queueDeletion(thread.safeMessages.flatMap(\.safeAttachments))
-        modelContext.delete(thread)
-        if (try? modelContext.save()) != nil { chatService.photoStore?.schedule() }
+        chatService.deleteConversation(thread)
     }
 
     private func open(_ thread: ChatThread) {
