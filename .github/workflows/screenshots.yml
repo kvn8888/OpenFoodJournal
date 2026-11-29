@@ -25,6 +25,8 @@ jobs:
           recorder=$!
           trap 'kill -INT "$recorder" || true; wait "$recorder" || true' EXIT
           xcodebuild "${args[@]}" -resultBundlePath "$RUNNER_TEMP/review.xcresult" -only-testing:OpenFoodJournalUITests/OpenFoodJournalUITests/testRapidRetarget test-without-building
+          datadir="$(xcrun simctl get_app_container "$udid" k3vnc.OpenFoodJournal.dev data)"
+          /usr/libexec/PlistBuddy -c 'Print :review.finishedRetarget' "$datadir/Library/Preferences/k3vnc.OpenFoodJournal.dev.plist" | grep -x true
       - name: Export screenshot evidence
         if: always()
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/review.xcresult" --output-path evidence/screens

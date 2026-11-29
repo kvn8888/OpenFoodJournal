@@ -1880,7 +1880,7 @@ struct ChatView: View {
                 onDelete: deleteThread
             )
             .overlay(alignment: .topTrailing) {
-                if probeStage == 5 { Text("Reversal verified").accessibilityIdentifier("review.reversal") }
+                Text("Probe stage \(probeStage)").accessibilityIdentifier("review.reversal")
             }
             .allowsHitTesting(sidebarTarget == 1 || sidebarDragOrigin != nil)
             .accessibilityHidden(sidebarTarget == 0)
@@ -2025,14 +2025,14 @@ struct ChatView: View {
                 sidebarAnimator.stop()
                 sidebarProgress = target
                 if !open { sidebarMounted = false }
-                if open && probeStage == 4 { probeStage = 5 }
+                if open && probeStage == 4 { probeStage = 5; UserDefaults.standard.set(true, forKey: "review.finishedRetarget") }
                 UIAccessibility.post(notification: .screenChanged, argument: nil)
             } else {
                 sidebarProgress = AssistantSidebarMotion.clamp(position)
                 if ProcessInfo.processInfo.arguments.contains("-ofj-sidebar-interrupt-probe"),
                    position > 0.03, position < 0.97 {
                     switch (probeStage, open) {
-                    case (0, true):
+                    case (0, true) where position >= 0.4:
                         probeStage = 1
                         closeSidebar()
                     case (1, false):
@@ -2041,7 +2041,7 @@ struct ChatView: View {
                         precondition(sidebarDragOrigin == sidebarProgress)
                         updateSidebarDrag(.init(translation: 20, velocity: 350))
                         endSidebarDrag(.init(translation: 20, velocity: 950))
-                    case (2, true):
+                    case (2, true) where position >= 0.4:
                         probeStage = 3
                         closeSidebar()
                     case (3, false):
