@@ -130,3 +130,7 @@ Debug and Preview use First Log at first launch and Settings → About → Show 
 SavedFoodRowView renders “(on shelf)” as a secondary text run after the food name. The macro summary stays at the trailing edge. Shelf status never changes the stored name.
 
 In Preview and Debug, onboarding and Settings configure the same Assistant provider. Food and label photos are staged for sending in Assistant. Calculator OCR, nutrition lookup, and text emojis reuse the Assistant model adapters and Keychain credential. Generated Food Bank images have an independent image backend. Release retains its existing scan flow.
+
+### iPad browse and edit (Design B experiment)
+
+On `exp/ipad-design-b` only. `OFJPaneLayout` (`Views/Shared/OFJSelectionLayout.swift`) decides whether a selected object opens beside its collection (`.medium` on selection, `.wide` always) or as a pushed page with Back (`.compact`); iPhone is `.phone` and unchanged. Panes use `OFJInspectorPane` (scrolling content, pinned bar, hairline leading edge) and `OFJPaneActionButton`. Journal → `ServingInspectorView`; Saved Foods tab → `FoodTemplateInspector`; History (wide) → `HistoryDayPane`; Assistant (wide) → `AssistantThreadListColumn`; Settings Hub (wide) → index beside `SettingsHubDestination`. Drafts are owned by the root view (`JournalServingDrafts`, `FoodBankSelection`) so layout changes keep them.

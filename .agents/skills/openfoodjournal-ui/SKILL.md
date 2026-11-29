@@ -187,6 +187,15 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Strip: 60 pt thumbnails (14 pt radius; selected = full opacity + white 2 pt ring with a dark inner ring; others 62%), then Add angle/Library glass tiles (72×60) until four photos. Remove lives on the card (dark glass trash, only with >1 photo) with a 5 s Undo toast.
 - Motion: shutter → hero uses `ScanLightboxCaptureMotion` (no overshoot); camera opens from its control via `ScanLightboxCameraReveal`; Ask Assistant uses the momentum landing (no ring/pulse). Every shared-element copy conceals its original until it lands; Reduce Motion crossfades instead.
 
+### iPad selected-object panes (Design B experiment)
+
+- Applies only on `exp/ipad-design-b`; iPhone layouts are unchanged.
+- The pane is a quiet `background.secondary` surface with a 1 px separator on its leading edge, white 20 pt cards inside, and a `.bar` bottom bar holding Revert (Esc) and one `glassProminent` primary action (⌘S). Do not put the pane in a floating glass card or a sheet.
+- The selected row gets `ofjSelectedRow`: 12% accent fill, 4 pt accent bar, `.isSelected` trait; an unsaved draft adds an orange "Edited" capsule and the accessibility value "Unsaved serving change".
+- Keep row-relevant actions beside the selection (inspector action list, the Assistant thread's inline Rename / Title / Delete), with the context menu as an accelerator.
+- Empty panes never block the collection: they explain what selecting does and offer the collection's existing actions (Journal Add actions with shortcut labels, Saved Foods add actions).
+- Before → after values (serving, meal subtotal, day protein) are text with units, never color alone; numeric readouts use `ofjNumericTextTransition`.
+
 ### Assistant Attachments
 
 - The Assistant composer attachment menu keeps distinct actions for Take Photo, Photo Library, and Attach PDF.
