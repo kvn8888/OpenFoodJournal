@@ -740,9 +740,9 @@ struct ChatView: View {
                 && composerState.showsEmptyStateStarters && draft.isEmpty && editingMessageID == nil
             if showStarters {
                 VStack(spacing: 8) {
-                    suggestionChip("Plan my next meal", draft: "Look at what I’ve logged today and suggest a dinner that fits my remaining goals. Use foods I’ve eaten before if they fit.")
-                    suggestionChip("Compare my breakfasts", draft: "Compare the breakfasts I logged this week. Which had the most protein and fiber per serving?")
-                    suggestionChip("Log a restaurant order", draft: "Help me look up my restaurant order and review the portions and nutrition before logging it. My order was: ")
+                    suggestionChip("Plan my next meal", draft: "Check my remaining calories and macros today, look at my logged micronutrients, and suggest a meal or snack that fits my goals.")
+                    suggestionChip("Review my week", draft: "Review my logged meals from the last 7 days against my goals, and highlight my main macro patterns and any notable micronutrient gaps.")
+                    suggestionChip("Log a meal", draft: "Help me log a meal. Check my Food Bank or look up official nutrition facts first, and show me the macros and key micronutrients before saving. I had: ")
                 }
                 .transition(
                     reduceMotion

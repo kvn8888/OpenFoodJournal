@@ -170,7 +170,7 @@ struct MacroSummaryBar: View {
             let value = totals.micronutrients[nutrient.id] ?? 0
             MacroRingView(
                 value: value,
-                goal: nutrient.dailyValue,
+                goal: goals.target(for: nutrient),
                 color: colorForSlot(slotIndex),
                 label: nutrient.name,
                 unit: nutrient.unit,
@@ -234,6 +234,7 @@ extension Int: @retroactive Identifiable {
 /// Lets the user pick any nutrient (macro or micro) for a specific slot.
 /// Writes directly to the Preferences model. Excludes nutrients in other slots.
 private struct NutrientPickerSheet: View {
+    @Environment(UserGoals.self) private var goals
     @Bindable var preferences: Preferences
     let slotIndex: Int
     let otherSlotIDs: [String]
@@ -331,7 +332,7 @@ private struct NutrientPickerSheet: View {
                                     HStack {
                                         Text(nutrient.name)
                                         Spacer()
-                                        Text(nutrientDailyValueText(nutrient))
+                                        Text(nutrientDailyValueText(nutrient, goals: goals))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                         if nutrient.id == currentID {
@@ -476,6 +477,7 @@ private struct SlotEditSheet: View {
 /// Nutrient picker embedded inside the SlotEditSheet's NavigationStack.
 /// Writes to the slots binding array and syncs to Preferences. Auto-pops on selection.
 private struct InlineNutrientPicker: View {
+    @Environment(UserGoals.self) private var goals
     @Bindable var preferences: Preferences
     let slotIndex: Int
     @Binding var slots: [String]
@@ -554,7 +556,7 @@ private struct InlineNutrientPicker: View {
                                 HStack {
                                     Text(nutrient.name)
                                     Spacer()
-                                    Text(nutrientDailyValueText(nutrient))
+                                    Text(nutrientDailyValueText(nutrient, goals: goals))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     if nutrient.id == currentID {
@@ -575,9 +577,10 @@ private struct InlineNutrientPicker: View {
     }
 }
 
-private func nutrientDailyValueText(_ nutrient: KnownMicronutrient) -> String {
-    guard nutrient.dailyValue > 0 else { return "No DV" }
-    return "\(nutrient.dailyValue.formatted(.number.precision(.fractionLength(0)))) \(nutrient.unit)/day"
+@MainActor private func nutrientDailyValueText(_ nutrient: KnownMicronutrient, goals: UserGoals) -> String {
+    let target = goals.target(for: nutrient)
+    guard target > 0 else { return "No target" }
+    return "\(target.formatted()) \(nutrient.unit)/day"
 }
 
 #Preview {

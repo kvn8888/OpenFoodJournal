@@ -20,7 +20,7 @@ This is the single source of truth for any LLM agent working on this project. Re
 | Build Verification | GitHub Cloud CI (`cloud-ci.yml`) runs hosted compile and unit tests. For an authorized manual run: `gh workflow run cloud-ci.yml --ref <branch>`. |
 | Build Notes | Do not build the shipping iOS app locally or run local development previews on the physical iPhone. Preserve Debug/Preview/Release data isolation; use isolated OFJ Preview TestFlight for authorized device UAT. See [build safety](references/build-safety.md). |
 | Release Automation | GitHub `xcode-27` Cloud CI pinned to stable Xcode 27.2; `testflight` builds OFJ Preview for UAT; `app-store` validates a reachable Preview manifest and builds or reuses the production Release candidate. |
-| AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
+| AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini, direct OpenAI, or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
 | App Entry | `MacrosApp` in `OpenFoodJournalApp.swift` |
 
 ## Architecture Overview
@@ -33,8 +33,12 @@ MacrosApp (creates ModelContainer w/ CloudKit + @Observable services)
        ├─ History tab → HistoryView (CalendarGridView with progress rings, MacroChartView, macro cards → NutritionDetailView)
        └─ Assistant tab → ChatView (streaming AI chat over nutrition data, persistent CloudKit-synced threads)
 
-Journal's top-right Settings toolbar control pushes `SettingsView` on the Journal
-`NavigationStack`. Settings is intentionally not a persistent root tab.
+Journal's top-right Settings toolbar control pushes Settings on the Journal
+`NavigationStack`. Settings is intentionally not a persistent root tab. Release
+pushes `SettingsView`; Preview and Debug push the Modular Hub `SettingsHubView`
+(`Views/Settings/Hub/`, gated by `SettingsHubFeature`). Both read and write the
+same AppStorage keys, Keychain accounts, and services, so switching lanes keeps
+saved values.
 ```
 
 **Radial FAB**: DailyLogView uses `RadialMenuButton` — a "+" icon at bottom center that fans out Scan / Manual / Containers / Food Bank in an upper semicircle (210°–330°). Supports tap-to-toggle and drag-to-action. Containers are accessed from here instead of a separate tab.
@@ -44,6 +48,12 @@ Journal's top-right Settings toolbar control pushes `SettingsView` on the Journa
 **Sheet management**: `DailyLogView` uses a single `DailyLogSheet` enum with `.sheet(item:)` — never multiple booleans.
 
 Journal appearance overrides are stored locally in `appearance.journalPalette.v1` and travel in the optional `journalPalette` field of an app settings backup. An older backup restores the adaptive defaults. See the UI skill for calorie state and preview behavior.
+
+The Settings hub’s Goals & Meals page supports personal daily nutrient targets keyed by canonical nutrient ID, stored locally in UserGoals and included in JSON backups. Use the personal target for progress and recommendations; retain KnownMicronutrients.dailyValue for FDA references and nutrition-label interpretation. A missing target falls back to the catalog value, including zero for nutrients with no DV.
+
+Fresh installations initialize the Assistant to direct OpenAI, first in the provider picker. Explicit Assistant selections and legacy shared provider selections take precedence. Native OpenAI Fast defaults to GPT-6.1 Terra and Smart to GPT-6.2 Sol; each is editable. Scanning has independent defaults. Azure keeps its existing deployment slots.
+
+The Food Bank image provider is independent from the Assistant and scanner. Direct OpenAI reuses the OpenAI Keychain account and calls only the official Images API with the editable image model (default GPT-Image-2.6 Flare). Custom OpenAI-compatible servers have their own credential, base URL and image model. JSON backups preserve the model choice and exclude credentials.
 
 ## Data Models
 

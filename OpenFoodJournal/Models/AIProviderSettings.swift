@@ -45,10 +45,10 @@ enum AIProvider: String, CaseIterable, Identifiable {
 /// intentionally absent from `AIProvider` because scans still require the
 /// Gemini/OpenRouter nutrition-specific adapters.
 enum AssistantProvider: String, CaseIterable, Identifiable, Codable, Sendable {
+    case openAI
     case gemini
     case openRouter
     case azureOpenAI
-    case openAI
     case anthropic
     case museSpark
     case openAICompatible
@@ -85,13 +85,18 @@ enum AssistantProvider: String, CaseIterable, Identifiable, Codable, Sendable {
             return provider
         }
 
-        // Existing installs used one provider for everything. Preserve that
-        // choice until the user explicitly selects an Assistant provider.
-        switch AIProvider.stored(in: defaults) {
-        case .gemini: return .gemini
-        case .openRouter: return .openRouter
-        case .openAICompatible: return .openAICompatible
+        // Only migrate a saved legacy choice. The scanner's fallback is independent.
+        if let legacy = defaults.string(forKey: AIProviderSettings.providerKey),
+           let scan = AIProvider(rawValue: legacy), let assistant = AssistantProvider(rawValue: scan.rawValue) {
+            return assistant
         }
+        return .openAI
+    }
+
+    static func initializeSelection(in defaults: UserDefaults = .standard) {
+        if let raw = defaults.string(forKey: AIProviderSettings.assistantProviderKey),
+           AssistantProvider(rawValue: raw) != nil { return }
+        defaults.set(stored(in: defaults).rawValue, forKey: AIProviderSettings.assistantProviderKey)
     }
 }
 
@@ -100,12 +105,14 @@ enum AssistantProvider: String, CaseIterable, Identifiable, Codable, Sendable {
 /// a Gemini scan setup can still render icons through e.g. Meta's Muse Image.
 enum FoodIconImageProvider: String, CaseIterable, Identifiable {
     case gemini
+    case openAI
     case openAICompatible
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
+        case .openAI: "OpenAI"
         case .gemini: "Gemini"
         case .openAICompatible: "OpenAI-Compatible"
         }
@@ -113,6 +120,7 @@ enum FoodIconImageProvider: String, CaseIterable, Identifiable {
 
     var keychainAccount: String {
         switch self {
+        case .openAI: KeychainService.openAIAPIKeyAccount
         case .gemini: KeychainService.geminiAPIKeyAccount
         case .openAICompatible: KeychainService.openAICompatibleAPIKeyAccount
         }
@@ -162,7 +170,7 @@ enum AssistantResearchProvider: String, CaseIterable, Identifiable, Codable, Sen
 
     var displayName: String {
         switch self {
-        case .modelProvider: "Model Provider"
+        case .modelProvider: "Built-in search"
         case .tavily: "Tavily"
         case .parallel: "Parallel"
         case .exa: "Exa"
@@ -194,9 +202,9 @@ enum ParallelSearchMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var description: String {
         switch self {
-        case .turbo: "Lowest latency and cost for straightforward lookups."
-        case .basic: "Fast retrieval with deeper excerpts for normal Assistant research."
-        case .advanced: "Highest-quality retrieval for complex, multi-hop questions."
+        case .turbo: "Fastest and lowest cost for simple questions."
+        case .basic: "Returns longer source excerpts."
+        case .advanced: "For questions that need several sources."
         }
     }
 
@@ -225,9 +233,9 @@ enum TavilySearchDepth: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var description: String {
         switch self {
-        case .fast: "Lowest-latency search for normal Assistant research."
-        case .basic: "Broader general search with standard latency."
-        case .advanced: "Deeper relevance pass that uses more Tavily credits."
+        case .fast: "Fastest for everyday searches."
+        case .basic: "Searches a broader range of sources."
+        case .advanced: "Searches in more depth and uses more Tavily credits."
         }
     }
 
@@ -392,7 +400,7 @@ enum ChatModelCatalog {
                 supportsWebSearch: true,
                 supportsNativeCompaction: true
             ),
-            lastVerifiedAt: "2026-08-27"
+            lastVerifiedAt: model == .sol || model == .terra ? "2026-11-29" : "2026-08-27"
         )
     }
 
@@ -431,16 +439,18 @@ enum ChatModelCatalog {
 }
 
 enum OpenAIAssistantModel: String, CaseIterable, Identifiable, Codable, Sendable {
-    case sol = "gpt-5.6-sol"
-    case terra = "gpt-5.6-terra"
+    // Public OpenAI model IDs. Sol and Terra do not share a release cadence.
+    case sol = "gpt-6.2-sol"
+    case terra = "gpt-6.1-terra"
+    case legacySol = "gpt-5.6-sol"
+    case legacyTerra = "gpt-5.6-terra"
 
     var id: String { rawValue }
 
     var displayName: String {
-        switch self {
-        case .sol: "GPT-5.6 Sol"
-        case .terra: "GPT-5.6 Terra"
-        }
+        rawValue.replacingOccurrences(of: "gpt-", with: "GPT-")
+            .replacingOccurrences(of: "-sol", with: " Sol")
+            .replacingOccurrences(of: "-terra", with: " Terra")
     }
 }
 
@@ -478,11 +488,15 @@ nonisolated enum ChatPricingCatalog {
     static let lastVerifiedAt = "2026-07-24"
 
     static func pricing(for selection: AssistantModelSelection) -> ChatModelPricing? {
-        if (selection.provider == .azureOpenAI || selection.provider == .openAI),
-           let model = AzureAssistantModel(rawValue: selection.descriptor.baseModelID) {
+        let modelID = selection.descriptor.baseModelID
+        if (selection.provider == .openAI || selection.provider == .azureOpenAI),
+           let model = OpenAIAssistantModel(rawValue: modelID),
+           selection.provider == .openAI || AzureAssistantModel(rawValue: modelID) != nil {
             let rates: (input: Double, cached: Double, output: Double) = switch model {
-            case .sol: (5.00, 0.50, 30.00)
-            case .terra: (2.50, 0.25, 15.00)
+            case .sol: (2.00, 0.10, 10.00)
+            case .terra: (1.00, 0.05, 5.00)
+            case .legacySol: (5.00, 0.50, 30.00)
+            case .legacyTerra: (2.50, 0.25, 15.00)
             }
             return ChatModelPricing(
                 inputPerMillionUSD: rates.input,
@@ -495,7 +509,7 @@ nonisolated enum ChatPricingCatalog {
                 outputIncludesThinking: true,
                 source: selection.provider == .azureOpenAI
                     ? "GPT-5.6 public standard token rates checked \(lastVerifiedAt); Azure agreement and deployment type may differ"
-                    : "OpenAI GPT-5.6 public token rates checked \(lastVerifiedAt)"
+                    : "OpenAI \(model.displayName) public standard token rates"
             )
         }
 
@@ -669,9 +683,9 @@ enum OpenRouterRoutingMode: String, CaseIterable, Identifiable, Codable, Sendabl
     var description: String {
         switch self {
         case .automatic:
-            return "OpenRouter chooses the provider route."
+            return "Let OpenRouter choose the provider."
         case .preferGoogleVertex:
-            return "OpenRouter tries Google Vertex first, then may fall back."
+            return "Try Google Vertex first, then another provider if needed."
         case .requireGoogleVertex:
             return "OpenRouter uses only Google Vertex routes."
         }
@@ -714,6 +728,9 @@ enum AIProviderSettings {
     static let openAICompatibleEmojiModelKey = "ai.openAICompatible.emojiModel"
     static let openAICompatibleFastModelKey = "assistant.openAICompatible.fastModel"
     static let openAICompatibleSmartModelKey = "assistant.openAICompatible.smartModel"
+    static let openAIImageModelKey = "foodBank.openAI.imageModel"
+    static let defaultOpenAIImageModel = "gpt-image-2.6-flare"
+    static let openAIImagesURL = URL(string: "https://api.openai.com/v1/images/generations")!
     static let openAICompatibleImageModelKey = "foodBank.openAICompatible.imageModel"
     static let foodIconImageProviderKey = "foodBank.iconImageProvider"
     nonisolated static let chatContextBudgetKey = "assistant.contextBudget"
@@ -831,6 +848,10 @@ enum AIProviderSettings {
 
     static func openAICompatibleSmartModel(in defaults: UserDefaults = .standard) -> String {
         trimmed(defaults.string(forKey: openAICompatibleSmartModelKey), fallback: defaultOpenAICompatibleModel)
+    }
+
+    static func openAIImageModel(in defaults: UserDefaults = .standard) -> String {
+        trimmed(defaults.string(forKey: openAIImageModelKey), fallback: defaultOpenAIImageModel)
     }
 
     static func openAICompatibleImageModel(in defaults: UserDefaults = .standard) -> String {

@@ -47,6 +47,7 @@ struct SettingsView: View {
     @AppStorage(AIProviderSettings.openAICompatibleEmojiModelKey) private var openAICompatibleEmojiModel: String = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleFastModelKey) private var openAICompatibleFastModel: String = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleSmartModelKey) private var openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel
+    @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) private var openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel
     @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var foodIconImageProviderRawValue: String = FoodIconImageProvider.gemini.rawValue
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var chatContextBudgetRawValue: String = ChatContextBudget.balanced.rawValue
@@ -660,6 +661,14 @@ struct SettingsView: View {
                             }
                         }
 
+                        if selectedFoodIconImageProvider == .openAI {
+                            apiKeyRow(providerName: "OpenAI", placeholder: "Paste your OpenAI API key",
+                                      input: $openAIAPIKeyInput, hasKey: $hasOpenAIAPIKey,
+                                      account: KeychainService.openAIAPIKeyAccount)
+                            TextField("Image model", text: $openAIImageModel)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
                         if selectedFoodIconImageProvider == .openAICompatible {
                             openAICompatibleEndpointRows
 
@@ -1434,6 +1443,7 @@ struct SettingsView: View {
     private var selectedFoodIconModeHasKey: Bool {
         guard useGeneratedFoodIconImages else { return selectedAIProviderHasKey }
         switch selectedFoodIconImageProvider {
+        case .openAI: return hasOpenAIAPIKey
         case .gemini: return hasAPIKey
         case .openAICompatible: return hasOpenAICompatibleAPIKey
         }
@@ -1448,6 +1458,8 @@ struct SettingsView: View {
     private var foodBankFooterText: String {
         let base = "When icon generation and generated images are enabled, each newly saved Food Bank item is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
         switch selectedFoodIconImageProvider {
+        case .openAI:
+            return base + " OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
             return base + " Image mode uses Gemini 3.1 Flash Lite Image with your Gemini key and stores compact 160 px JPEG thumbnails."
         case .openAICompatible:
@@ -1679,6 +1691,7 @@ struct SettingsView: View {
                     openAICompatibleEmojiModel: openAICompatibleEmojiModel,
                     openAICompatibleFastModel: openAICompatibleFastModel,
                     openAICompatibleSmartModel: openAICompatibleSmartModel,
+                    openAIImageModel: openAIImageModel,
                     openAICompatibleImageModel: openAICompatibleImageModel,
                     foodIconImageProvider: foodIconImageProviderRawValue,
                     chatContextBudget: chatContextBudgetRawValue,
@@ -1757,6 +1770,7 @@ struct SettingsView: View {
             openAICompatibleEmojiModel = backup.appSettings.openAICompatibleEmojiModel
             openAICompatibleFastModel = backup.appSettings.openAICompatibleFastModel
             openAICompatibleSmartModel = backup.appSettings.openAICompatibleSmartModel
+            openAIImageModel = backup.appSettings.openAIImageModel
             openAICompatibleImageModel = backup.appSettings.openAICompatibleImageModel
             foodIconImageProviderRawValue = backup.appSettings.foodIconImageProvider
             chatContextBudgetRawValue = backup.appSettings.chatContextBudget

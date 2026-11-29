@@ -267,7 +267,7 @@ struct LogFoodSheet: View {
                 Text("Micronutrients")
                     .font(.headline)
                 Spacer()
-                Text("% of daily value")
+                Text("% of daily goal")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -285,7 +285,10 @@ struct LogFoodSheet: View {
                             name: known?.name ?? key,
                             value: scaledValue.value,
                             unit: baseValue.unit,
-                            dailyValue: known?.dailyValue,
+                            dailyValue: known.flatMap {
+                                NutritionAnalytics.convert(goals.target(for: $0), from: NutritionAnalytics.normalizedUnit($0.unit),
+                                                           to: NutritionAnalytics.normalizedUnit(baseValue.unit))
+                            },
                             accentColor: accentTheme.accentColor,
                             onValueChanged: { newValue in
                                 editedMicros[key] = MicronutrientValue(
@@ -1303,7 +1306,7 @@ private struct EditableMicroRow: View {
 
     private var percentText: String {
         guard let dv = dailyValue, dv > 0 else { return "—" }
-        return "\(Int((value / dv) * 100))%"
+        return "\((value / dv * 100).formatted(.number.precision(.fractionLength(0))))%"
     }
 
     private var highlightsProgress: Bool {

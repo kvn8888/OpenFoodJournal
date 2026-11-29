@@ -12,7 +12,8 @@ import shutil
 import subprocess
 import sys
 
-SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings")
+SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
+           "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai")
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max")
 
 

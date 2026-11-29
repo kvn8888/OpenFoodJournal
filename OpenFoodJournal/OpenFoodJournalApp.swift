@@ -42,6 +42,8 @@ struct MacrosApp: App {
     }
 
     init() {
+        // Resolve once before onboarding can write a new, scan-only preference.
+        AssistantProvider.initializeSelection()
         let environment = ProcessInfo.processInfo.environment
         let isUITest = environment["OFJ_UI_TEST_MODE"] == "1"
         let isTest = environment["XCTestConfigurationFilePath"] != nil || isUITest
