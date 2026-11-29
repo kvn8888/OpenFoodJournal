@@ -29,15 +29,19 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
-          key: ofj-cross-provider-20261129-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
+          key: ofj-cross-unit-delayed-20261129-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
           restore-keys: |
-            ofj-cross-provider-20261129-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
+            ofj-cross-unit-delayed-20261129-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
 
       - name: Select unit-test simulator
         run: bash .github/scripts/select-unit-test-simulator.sh
 
-      - name: Start simulator during compilation
-        run: xcrun simctl boot "$UNIT_TEST_SIMULATOR_ID"
+      - name: Build simulator unit products before simulator startup
+        run: |
+          bash .github/scripts/ci-xcodebuild.sh \
+            -scheme OpenFoodJournalUnitTests \
+            -destination "platform=iOS Simulator,id=${UNIT_TEST_SIMULATOR_ID}" \
+            build-for-testing
 
       - name: Execute non-UI unit and provider-contract tests
         run: |
@@ -46,7 +50,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${UNIT_TEST_SIMULATOR_ID}" \
             -resultBundlePath "${RUNNER_TEMP}/OpenFoodJournalUnitTests.xcresult" \
             -parallel-testing-enabled NO \
-            test
+            test-without-building
 
       - name: Record test result summary and named inventory
         run: |
