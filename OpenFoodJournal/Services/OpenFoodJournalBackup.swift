@@ -691,6 +691,7 @@ struct AppSettingsRecord: Codable {
     var chatContextBudget: String
     var useGeneratedFoodIconImages: Bool
     var showJournalFoodImages: Bool
+    var journalPalette: JournalPalette?
     var pinnedMicronutrientIDs: [String]
     var offContributeEnabled: Bool
     var breakfastStartMinutes: Int
@@ -731,6 +732,7 @@ struct AppSettingsRecord: Codable {
         chatContextBudget: String = ChatContextBudget.balanced.rawValue,
         useGeneratedFoodIconImages: Bool = false,
         showJournalFoodImages: Bool = JournalAppearanceSettings.defaultShowFoodImages,
+        journalPalette: JournalPalette? = nil,
         pinnedMicronutrientIDs: [String] = [],
         offContributeEnabled: Bool,
         breakfastStartMinutes: Int = MealScheduleDefaults.breakfastStartMinutes,
@@ -769,6 +771,7 @@ struct AppSettingsRecord: Codable {
         self.foodIconImageProvider = foodIconImageProvider
         self.chatContextBudget = chatContextBudget
         self.useGeneratedFoodIconImages = useGeneratedFoodIconImages
+        self.journalPalette = journalPalette
         self.showJournalFoodImages = showJournalFoodImages
         self.pinnedMicronutrientIDs = PinnedMicronutrientSettings.normalized(pinnedMicronutrientIDs)
         self.offContributeEnabled = offContributeEnabled
@@ -811,6 +814,7 @@ struct AppSettingsRecord: Codable {
         case chatContextBudget
         case useGeneratedFoodIconImages
         case showJournalFoodImages
+        case journalPalette
         case pinnedMicronutrientIDs
         case offContributeEnabled
         case breakfastStartMinutes
@@ -855,6 +859,7 @@ struct AppSettingsRecord: Codable {
         foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.gemini.rawValue
         chatContextBudget = try container.decodeIfPresent(String.self, forKey: .chatContextBudget) ?? ChatContextBudget.balanced.rawValue
         useGeneratedFoodIconImages = try container.decodeIfPresent(Bool.self, forKey: .useGeneratedFoodIconImages) ?? false
+        journalPalette = try container.decodeIfPresent(JournalPalette.self, forKey: .journalPalette)
         showJournalFoodImages = try container.decodeIfPresent(Bool.self, forKey: .showJournalFoodImages) ?? JournalAppearanceSettings.defaultShowFoodImages
         pinnedMicronutrientIDs = PinnedMicronutrientSettings.normalized(
             try container.decodeIfPresent([String].self, forKey: .pinnedMicronutrientIDs) ?? []
