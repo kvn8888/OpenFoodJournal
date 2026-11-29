@@ -28,6 +28,7 @@ enum AssistantComposerDemo {
         /// Synthetic multi-day history for the previous-chats sidebar, day
         /// headers, send-time peek, and camera-to-keyboard focus.
         case history
+        case activity
     }
 
     static let launchArgument = "-ofj-composer-demo"
@@ -155,6 +156,45 @@ extension AssistantComposerDemo {
         ], photoTurn: 0)
         try? context.save()
         return midnight
+    }
+
+    static func activityThread(in context: ModelContext) -> ChatThread {
+        let thread = ChatThread(title: "Pumpkin pie")
+        let run = ChatAgentRun(providerID: "demo", modelID: "demo")
+        context.insert(thread)
+        context.insert(run)
+        run.thread = thread
+        run.createdAt = Date.now.addingTimeInterval(-12)
+        run.setPhase(.completed)
+        run.state = .completed
+        var ordinal: Int64 = 0
+        func append(_ role: ChatRole, _ text: String, record: ChatToolRecord? = nil) {
+            let message = ChatMessage(role: role, text: text)
+            ordinal += 1
+            message.transcriptOrdinal = ordinal
+            message.thread = thread
+            message.runID = run.id
+            if let record { message.setToolRecord(record) }
+            context.insert(message)
+        }
+        append(.user, "Find Costco pumpkin pie and log a 152 g slice.")
+        let actions = [
+            ("search_food_bank", "Searched Saved Foods for Costco pumpkin pie"),
+            ("web_search", "Searched the web for Kirkland Signature pumpkin pie"),
+            ("web_search", "Searched for the nutrition label"),
+            ("save_food", "Saved Pumpkin Pie to Saved Foods"),
+            ("log_saved_food", "Logged a 152 g slice")
+        ]
+        for (index, action) in actions.enumerated() {
+            for status: ChatToolRecord.Status in [.queued, .completed] {
+                let record = ChatToolRecord(callID: "demo-\(index)", runID: run.id, name: action.0,
+                                            argsJSON: "{}", resultJSON: "{}", status: status, summary: action.1)
+                append(.tool, action.1, record: record)
+            }
+        }
+        append(.model, "Saved Costco pumpkin pie to Saved Foods and logged a 152 g slice as a snack.")
+        try? context.save()
+        return thread
     }
 
     /// Generated 3:4 meal photo (same aspect as the camera card and draft

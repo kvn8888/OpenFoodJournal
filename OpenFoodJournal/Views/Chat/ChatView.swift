@@ -713,16 +713,7 @@ struct ChatView: View {
                         Label("Stop", systemImage: "stop.fill")
                     }
                     .font(.caption.weight(.semibold))
-                    .buttonStyle(.glass)
-                }
-
-                if !chatService.visibleReasoningSummary.isEmpty {
-                    DisclosureGroup("Reasoning summary") {
-                        Text(chatService.visibleReasoningSummary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
+                    .buttonStyle(.plain)
                 }
 
                 if !chatService.streamingText.isEmpty {
@@ -731,9 +722,7 @@ struct ChatView: View {
                         .textSelection(.enabled)
                 }
             }
-            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular.tint(.blue.opacity(0.10)), in: .rect(cornerRadius: 20))
             .accessibilityIdentifier("assistant.run-card")
         }
     }
@@ -2246,6 +2235,11 @@ extension ChatView {
             activeThread = AssistantComposerDemo.historyThreads(in: modelContext)
             return
         }
+        if AssistantComposerDemo.mode == .activity {
+            dismissedKeyProvider = chatService.providerDisplayName
+            activeThread = AssistantComposerDemo.activityThread(in: modelContext)
+            return
+        }
         // A fresh conversation in the UI-test in-memory store.
         if !messages.isEmpty || currentThread == nil {
             startNewThread()
@@ -2380,45 +2374,27 @@ private struct ScopedChatTranscript: View {
 
     /// Rows that render (tool calls collapse into their group's first row),
     /// with the day header each one starts, if any.
-    private var dayHeaders: [UUID: Date] {
-        guard showsHistoryChrome else { return [:] }
-        let rows = messages.indices
-            .filter { messages[$0].role != .tool || isFirstToolInGroup(at: $0) }
-            .map { (id: messages[$0].id, date: messages[$0].timestamp) }
-        return AssistantTranscriptDates.headers(
-            for: rows,
+    var body: some View {
+        let rows = AssistantActivityRow.project(messages)
+        let headers = showsHistoryChrome ? AssistantTranscriptDates.headers(
+            for: rows.map { (id: $0.id, date: $0.message.timestamp) },
             now: now,
             calendar: AssistantTranscriptDates.calendar(calendar, timeZone: timeZone)
-        )
-    }
-
-    var body: some View {
-        let headers = dayHeaders
-        ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-            if let day = headers[message.id] {
+        ) : [:]
+        ForEach(rows) { row in
+            if let day = headers[row.id] {
                 AssistantDayHeader(day: day, now: now)
             }
-            if message.role == .tool {
-                if isFirstToolInGroup(at: index) {
-                    let group = toolGroup(startingAt: index)
-                    if group.count > 1 {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("Parallel tools", systemImage: "square.3.layers.3d")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                            ForEach(group) { ToolChipView(message: $0) }
-                        }
-                        .padding(10)
-                        .glassEffect(.regular.tint(.blue.opacity(0.06)), in: .rect(cornerRadius: 14))
-                    } else {
-                        ToolChipView(message: message)
-                    }
+            if row.calls.isEmpty {
+                if showsHistoryChrome {
+                    chatMessageRow(row.message)
+                        .modifier(AssistantTimestampPeekRow(date: row.message.timestamp, isUser: row.message.role == .user))
+                } else {
+                    chatMessageRow(row.message)
                 }
-            } else if showsHistoryChrome {
-                chatMessageRow(message)
-                    .modifier(AssistantTimestampPeekRow(date: message.timestamp, isUser: message.role == .user))
             } else {
-                chatMessageRow(message)
+                let runID = row.calls.first?.record.runID ?? row.message.runID
+                AssistantToolActivity(calls: row.calls, run: runs.first { $0.id == runID })
             }
         }
         .onAppear { chatService.repairTranscriptOrdering(in: thread) }
@@ -2461,26 +2437,6 @@ private struct ScopedChatTranscript: View {
             if message.role == .model { Spacer(minLength: 40) }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func isFirstToolInGroup(at index: Int) -> Bool {
-        guard index > 0,
-              let record = messages[index].toolRecord,
-              let previous = messages[index - 1].toolRecord else { return true }
-        return record.modelTurnID == nil || previous.modelTurnID != record.modelTurnID
-    }
-
-    private func toolGroup(startingAt index: Int) -> [ChatMessage] {
-        guard let turnID = messages[index].toolRecord?.modelTurnID else { return [messages[index]] }
-        var result: [ChatMessage] = []
-        var cursor = index
-        while cursor < messages.count,
-              messages[cursor].role == .tool,
-              messages[cursor].toolRecord?.modelTurnID == turnID {
-            result.append(messages[cursor])
-            cursor += 1
-        }
-        return result
     }
 
     @ViewBuilder
@@ -2810,45 +2766,6 @@ struct ChatBubble: View {
 }
 
 // MARK: - Tool Activity Chip
-
-struct ToolChipView: View {
-    let message: ChatMessage
-
-    var body: some View {
-        if let record = message.toolRecord {
-            HStack(spacing: 6) {
-                Image(systemName: ChatToolRegistry.icon(for: record.name))
-                Text(record.summary)
-                    .lineLimit(1)
-                if let sourceCount = record.sourceArtifactIDs?.count, sourceCount > 0 {
-                    let sourceWord = sourceCount == 1 ? "source" : "sources"
-                    Label("\(sourceCount)", systemImage: "link")
-                        .accessibilityLabel("\(sourceCount) saved \(sourceWord)")
-                }
-                if record.status == .failed {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                } else if record.status == .queued {
-                    Image(systemName: "clock")
-                } else if record.status == .running {
-                    ProgressView().controlSize(.mini)
-                } else if record.status == .interrupted {
-                    Image(systemName: "pause.fill").foregroundStyle(.orange)
-                } else if record.status == .cancelled || record.status == .denied {
-                    Image(systemName: "xmark.circle").foregroundStyle(.secondary)
-                } else if record.status == .completed {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .glassEffect(in: .capsule)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
 
 // MARK: - Thread List
 
