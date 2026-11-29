@@ -35,7 +35,7 @@ def probe(command):
 def shot(name,facts):
     png=out/(name+'.png')
     sim('io',uid,'screenshot',str(png))
-    manifest['images'].append(dict(page=page,file=png.name,sha256=hashlib.sha256(png.read_bytes()).hexdigest(),pixels=Image.open(png).size,**facts))
+    manifest['images'].append(dict(facts,action=page,file=png.name,sha256=hashlib.sha256(png.read_bytes()).hexdigest(),pixels=Image.open(png).size))
     save()
 def axe(*args): return run(os.environ['AXE'],*args,'--udid',uid,timeout=20)
 pages=['journal','food-bank','history','assistant','sidebar','composer','attachments','scan','scan-review','settings']
@@ -43,13 +43,32 @@ if current: pages+=['reasoning']
 pages+=['onboard-'+str(i) for i in range(5 if current else 6)]
 routes='environment appearance journalBackground goalsMeals micronutrientGoals ai scanning assistant research keys key-gemini usage foodBank shelf foodIcons connections appleHealth turso data safety disclaimers about' if current else 'goalsMeals shelf turso disclaimers'
 pages+=['settings-'+s for s in routes.split()]
+variants={}
+if current:
+    for route, key, values in [
+        ('scanning','ai.provider',['openRouter','openAICompatible']),
+        ('assistant','assistant.provider',['openAI','azureOpenAI','anthropic','museSpark','openAICompatible','openRouter']),
+        ('research','assistant.researchProvider',['tavily','parallel','exa'])
+    ]:
+        for val in values:
+            variants['settings-'+route+'-'+val]=('settings-'+route,['-'+key,val])
+    for key in 'openRouter azureOpenAI openAI anthropic museSpark openAICompatible tavily parallel exa'.split():
+        variants['settings-key-'+key]=('settings-key-'+key,[])
+if current and os.environ.get('PAGES')=='all':
+    pages.extend(variants)
+if os.environ.get('PAGES')=='conditional':
+    pages=list(variants)
+elif os.environ.get('PAGES','all')!='all':
+    pages=os.environ['PAGES'].split(',')
+save()
 for page in pages:
     print(page,flush=True)
     try:
         tab={'food-bank':'foodBank','history':'history'}.get(page,'assistant' if page in ('assistant','sidebar','composer','attachments','reasoning') else 'journal')
+        target,launchArgs = variants.get(page,(page,[]))
         env=os.environ.copy()
-        env.update({'SIMCTL_CHILD_'+k:v for k,v in {'OFJ_UI_TEST_MODE':'1','OFJ_SCREENSHOT_MODE':'1','OFJ_PAGE':page,'OFJ_STEP':page.split('-')[-1],'OFJ_TAB':tab,'TZ':'UTC'}.items()})
-        sim('launch','--terminate-running-process',uid,bundle,'-AppleLanguages','(en)','-AppleLocale','en_US','-UIPreferredContentSizeCategoryName','UICTContentSizeCategoryL',env=env)
+        env.update({'SIMCTL_CHILD_'+k:v for k,v in {'OFJ_UI_TEST_MODE':'1','OFJ_SCREENSHOT_MODE':'1','OFJ_PAGE':target,'OFJ_STEP':page.split('-')[-1],'OFJ_TAB':tab,'TZ':'UTC'}.items()})
+        sim('launch','--terminate-running-process',uid,bundle,'-AppleLanguages','(en)','-AppleLocale','en_US','-UIPreferredContentSizeCategoryName','UICTContentSizeCategoryL',*launchArgs,env=env)
         time.sleep(2.7)
         facts=probe('read')
         if page=='attachments' and not current:

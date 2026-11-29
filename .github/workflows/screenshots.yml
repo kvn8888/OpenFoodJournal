@@ -2,6 +2,12 @@ name: Hosted OFJ gallery experiment
 on:
   workflow_dispatch:
     inputs:
+      pages:
+        description: all, conditional (Preview only), or comma-separated screen names
+        default: all
+      devices:
+        description: JSON array of phone and/or pad
+        default: '["phone","pad"]'
       artifacts:
         description: Build only the review package from capture run IDs (oldest first)
         default: ''
@@ -25,10 +31,11 @@ jobs:
       fail-fast: false
       matrix:
         lane: ${{ fromJSON(inputs.lanes) }}
-        device: [phone, pad]
+        device: ${{ fromJSON(inputs.devices) }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       OUT: /tmp/ofj-gallery
+      PAGES: ${{ inputs.pages }}
       DEVICE: ${{ matrix.device == 'pad' && 'iPad Pro 13-inch (M5)' || 'iPhone 17 Pro' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -90,6 +97,11 @@ jobs:
             for artifact in input-"$id"/*; do
               if [[ -f "$artifact/manifest.json" ]]; then
                 mkdir -p "output/captures/$(basename "$artifact")"
+                target="output/captures/$(basename "$artifact")"
+                if [[ -f "$target/manifest.json" ]]; then
+                  jq -s '.[0] as $a | .[1] as $b | $a + {runs: ([$a.run,$b.run] | unique), images: (($a.images + $b.images) | group_by(.file) | map(last)), gaps: ($a.gaps + $b.gaps)}' "$target/manifest.json" "$artifact/manifest.json" > "$artifact/joined"
+                  mv "$artifact/joined" "$artifact/manifest.json"
+                fi
                 cp -R "$artifact/." "output/captures/$(basename "$artifact")/"
               fi
             done

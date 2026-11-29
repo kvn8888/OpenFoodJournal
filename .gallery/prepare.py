@@ -29,6 +29,7 @@ if current:
     edit('Views/DailyLog/DailyLogView.swift',('galleryPath: [JournalRoute] = GalleryProbe.page.hasPrefix("settings") ? [.settings] : []','galleryPath = NavigationPath(GalleryProbe.page.hasPrefix("settings") ? [JournalRoute.settings] : [])'))
     routes='environment appearance journalBackground goalsMeals micronutrientGoals ai scanning assistant research keys usage foodBank shelf foodIcons connections appleHealth turso data safety disclaimers about'.split()
     switch='\n'.join(f'case "settings-{r}": .{r}' for r in routes)+'\ncase "settings-key-gemini": .key(.gemini)'
+    switch += ''.join(f'\ncase "settings-key-{k}": .key(.{k})' for k in 'openRouter azureOpenAI openAI anthropic museSpark openAICompatible tavily parallel exa'.split())
     edit('Views/Settings/Hub/SettingsHubView.swift',('    var body: some View {',f'''    @State private var galleryRoute: SettingsHubRoute?
     var initialRoute: SettingsHubRoute? {{
         switch GalleryProbe.page {{
