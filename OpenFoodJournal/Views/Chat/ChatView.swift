@@ -1063,7 +1063,7 @@ struct ChatView: View {
         AssistantAttachmentMenuOption.options(
             remainingImageSlots: remainingImageAttachmentSlots,
             cameraAvailable: composerCameraAvailable,
-            isSample: AssistantComposerDemo.isActive
+            isSample: AssistantComposerDemo.isActive && AssistantComposerDemo.mode != .menuReview
         )
     }
 
@@ -1718,6 +1718,10 @@ extension ChatView {
     fileprivate func startComposerDemoIfNeeded() async {
         guard AssistantComposerDemo.isActive, isSelected, !hasStartedComposerDemo else { return }
         hasStartedComposerDemo = true
+        if AssistantComposerDemo.mode == .menuReview {
+            activeThread = AssistantComposerDemo.menuReviewThread(in: modelContext)
+            return
+        }
         // A fresh conversation in the UI-test in-memory store.
         if !messages.isEmpty || currentThread == nil {
             startNewThread()

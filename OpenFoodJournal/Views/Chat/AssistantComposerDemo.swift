@@ -16,11 +16,15 @@
 
 import SwiftUI
 import UIKit
+#if DEBUG
+import SwiftData
+#endif
 
 enum AssistantComposerDemo {
     enum Mode: String, Equatable {
         case interactive
         case autoplay
+        case menuReview
     }
 
     static let launchArgument = "-ofj-composer-demo"
@@ -59,6 +63,34 @@ enum AssistantComposerDemo {
 
 #if DEBUG
 extension AssistantComposerDemo {
+    /// Opt-in, in-memory transcript for comparing the menu over text and photos.
+    static func menuReviewThread(in context: ModelContext) -> ChatThread {
+        precondition(context.container.configurations.allSatisfy(\.isStoredInMemoryOnly))
+        let thread = ChatThread(title: "Lunch at home")
+        context.insert(thread)
+        let turns: [(ChatRole, String)] = [
+            (.user, "I have rice, carrots and peas left from dinner. What could I do with them?"),
+            (.model, "A warm grain bowl would work well. Heat the vegetables in a little oil, then stir in the rice. A squeeze of lemon will brighten the flavors."),
+            (.user, "Here are two photos of my bowl. What should I add to the journal?"),
+            (.model, "Start with the rice, carrots and peas. Add each ingredient separately so you can adjust the portions later. If you cooked the vegetables with oil, include that too."),
+        ]
+        for (index, turn) in turns.enumerated() {
+            let message = ChatMessage(role: turn.0, text: turn.1)
+            message.transcriptOrdinal = Int64(index + 1)
+            context.insert(message)
+            message.thread = thread
+            if index == 2 {
+                for photo in 0..<2 {
+                    guard let data = sampleImage(index: photo).jpegData(compressionQuality: 0.8) else { continue }
+                    let attachment = ChatAttachment(data: data, mimeType: "image/jpeg", filename: "lunch-\(photo).jpg")
+                    context.insert(attachment)
+                    attachment.message = message
+                }
+            }
+        }
+        return thread
+    }
+
     /// Generated 3:4 meal photo (same aspect as the camera card and draft
     /// tile). Deterministic per index; contains no real or personal imagery.
     static func sampleImage(index: Int) -> UIImage {

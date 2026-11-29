@@ -13,6 +13,7 @@ struct AssistantModelChipAnchor: PreferenceKey {
 /// The app window also contains navigation and tab controls outside ChatView.
 /// Intercept the first touch there, while leaving the visible menu interactive.
 struct AssistantMenuDismissRegion: UIViewRepresentable {
+    var cornerRadius: CGFloat = OFJRadius.card
     var active = true
     let dismiss: () -> Void
 
@@ -20,6 +21,7 @@ struct AssistantMenuDismissRegion: UIViewRepresentable {
 
     func updateUIView(_ marker: Marker, context: Context) {
         marker.dismiss = dismiss
+        marker.cornerRadius = cornerRadius
         marker.active = active
         marker.syncShield()
     }
@@ -29,6 +31,7 @@ struct AssistantMenuDismissRegion: UIViewRepresentable {
     }
 
     final class Marker: UIView {
+        var cornerRadius: CGFloat = 0
         var active = false
         var dismiss: (() -> Void)?
         lazy var shield: Shield = {
@@ -62,7 +65,8 @@ struct AssistantMenuDismissRegion: UIViewRepresentable {
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             guard let marker, marker.active, marker.window === window else { return false }
             let local = marker.convert(point, from: self)
-            return !UIBezierPath(roundedRect: marker.bounds, cornerRadius: min(20, marker.bounds.height / 2)).contains(local)
+            let shape = RoundedRectangle(cornerRadius: marker.cornerRadius, style: .continuous)
+            return !shape.path(in: marker.bounds).contains(local)
         }
     }
 }

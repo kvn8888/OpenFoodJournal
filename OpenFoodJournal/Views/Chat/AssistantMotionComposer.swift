@@ -616,7 +616,7 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         .contentShape(shape)
         .onTapGesture { onSurfaceTap(progress) }
         .ofjPreservesKeyboardFocus()
-        .background { AssistantMenuDismissRegion(active: target == 1, dismiss: onDismiss) }
+        .background { AssistantMenuDismissRegion(cornerRadius: radius, active: target == 1, dismiss: onDismiss) }
         .position(x: rect.midX, y: rect.midY)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onDismiss)
