@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
-[[ "${CI_WORKFLOW:-}" == "OFJ Full Benchmark 20261129" ]] || exit 0
-[[ "${CI_XCODEBUILD_ACTION:-}" == "build-for-testing" ]] || exit 0
+case "${CI_WORKFLOW:-}/${CI_XCODEBUILD_ACTION:-}" in
+  "OFJ Full Benchmark 20261129/build-for-testing"|"OFJ Device Benchmark 20261129/build") ;;
+  *) exit 0 ;;
+esac
 cd "${CI_PRIMARY_REPOSITORY_PATH:?}"
 export RUNNER_TEMP="${CI_DERIVED_DATA_PATH:?}/OFJ-device"
 mkdir -p "$RUNNER_TEMP"
