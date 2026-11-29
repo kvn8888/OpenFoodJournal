@@ -2,6 +2,10 @@ name: Hosted OFJ gallery experiment
 on:
   workflow_dispatch:
     inputs:
+      artifacts:
+        description: Build only the review package from capture run IDs (oldest first)
+        default: ''
+        type: string
       after:
         description: Candidate source commit
         default: f8a686f99ee25e10a5c2f1111cbdcd8daa1c4af5
@@ -14,6 +18,7 @@ permissions:
   contents: read
 jobs:
   capture:
+    if: inputs.artifacts == ''
     runs-on: xcode-27
     timeout-minutes: 40
     strategy:
@@ -63,3 +68,37 @@ jobs:
           retention-days: 14
       - if: failure()
         run: rg -C 3 'error:' "$RUNNER_TEMP/build.log" | head -120
+
+  compose:
+    if: inputs.artifacts != ''
+    runs-on: xcode-27
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Assemble real simulator captures and review proofs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_IDS: ${{ inputs.artifacts }}
+        run: |
+          mkdir -p output/captures
+          for id in $RUN_IDS; do
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh run download "$id" --dir "input-$id"
+            for artifact in input-"$id"/*; do
+              if [[ -f "$artifact/manifest.json" ]]; then
+                mkdir -p "output/captures/$(basename "$artifact")"
+                cp -R "$artifact/." "output/captures/$(basename "$artifact")/"
+              fi
+            done
+          done
+          python3 -m venv "$RUNNER_TEMP/images"
+          "$RUNNER_TEMP/images/bin/pip" -q install Pillow numpy opencv-python-headless
+          "$RUNNER_TEMP/images/bin/python" .gallery/compose.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: comparison
+          path: output
+          retention-days: 14
