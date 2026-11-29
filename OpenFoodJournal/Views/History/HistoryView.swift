@@ -143,7 +143,7 @@ struct DayDetailView: View {
                             // gradient. The shared macro pills retain their own glass.
                         }
                     }
-                    if entries.isEmpty { Text("No meals recorded for this date.").foregroundStyle(.secondary) }
+                    if entries.isEmpty { Text("No meals recorded on this date.").foregroundStyle(.secondary) }
                 }.padding(16)
             }
             .background { JournalCalorieBackground(state: OFJColor.journalCalorieState(for: progress)) }
