@@ -831,6 +831,7 @@ struct SettingsView: View {
                     }
                     .disabled(!healthKitEnabled || isSyncingHealthKit)
 
+                    #if !PREVIEW || OFF_LABEL_UPLOAD
                     Toggle(isOn: $offContributeEnabled) {
                         Label("Contribute to Open Food Facts", systemImage: "globe.americas")
                     }
@@ -841,10 +842,15 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(offContributionSuccessCount > 0 ? .green : .secondary)
                     }
+                    #endif
                 } header: {
                     Text("Integrations")
                 } footer: {
+                    #if PREVIEW && !OFF_LABEL_UPLOAD
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only.")
+                    #else
                     Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. Successful Open Food Facts contributions are recorded on this device; if the count stays at zero, no upload has been confirmed.")
+                    #endif
                 }
 
                 // MARK: Data
