@@ -106,7 +106,7 @@ nonisolated struct AssistantStarterPrompt: Identifiable, Equatable, Sendable {
         .init(
             id: "log-meal",
             title: "Log a meal",
-            text: "Help me log a meal. Check my Saved Foods or look up official nutrition facts first, and show me the macros and key micronutrients before saving. I had: "
+            text: "Help me log a meal. Check my saved foods or look up official nutrition facts first, and show me the macros and key micronutrients before saving. I had: "
         ),
     ]
 }
