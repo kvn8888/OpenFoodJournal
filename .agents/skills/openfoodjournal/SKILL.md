@@ -43,6 +43,8 @@ Journal's top-right Settings toolbar control pushes `SettingsView` on the Journa
 
 **Sheet management**: `DailyLogView` uses a single `DailyLogSheet` enum with `.sheet(item:)` — never multiple booleans.
 
+Journal appearance overrides are stored locally in `appearance.journalPalette.v1` and travel in the optional `journalPalette` field of an app settings backup. An older backup restores the adaptive defaults. See the UI skill for calorie state and preview behavior.
+
 ## Data Models
 
 See [references/models.md](references/models.md) for full property lists.

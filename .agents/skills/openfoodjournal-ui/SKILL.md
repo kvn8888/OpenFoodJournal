@@ -42,6 +42,8 @@ Living reference for every visual and interaction pattern in the app. Consult be
 
 ### Journal Calendar Calorie Colors
 
+Settings → Appearance → Background gradient edits the two gradient colors and calendar ring for each of the four states. Light/Dark and state selection in the editor are previews. Near goal initially follows Below goal for its gradient; its ring is always independently editable. Strength (0–200%) affects the gradient only. The weekly and monthly calendar rings read the same local palette. The shared Journal, History and nutrition-detail backgrounds use it. The following are the adaptive defaults.
+
 These roles apply only to `WeeklyCalendarStrip` and the selected-day Journal background. They do not recolor History or other progress components.
 
 | Status | Ring | Threshold | Journal background |

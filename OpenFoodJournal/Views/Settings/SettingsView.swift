@@ -52,6 +52,7 @@ struct SettingsView: View {
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var chatContextBudgetRawValue: String = ChatContextBudget.balanced.rawValue
     @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodEmojis: Bool = false
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages: Bool = false
+    @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) private var showJournalFoodImages = JournalAppearanceSettings.defaultShowFoodImages
     @AppStorage(PinnedMicronutrientSettings.idsKey) private var pinnedMicronutrientIDsRaw = ""
     @AppStorage(ChatModelPreference.storageKey) private var chatModelPreferenceRawValue: String = ChatModelPreference.fast.rawValue
@@ -166,6 +167,13 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.navigationLink)
+                NavigationLink {
+                    JournalBackgroundEditor()
+                } label: {
+                    JournalBackgroundRow()
+                }
+                Toggle("Show Food Images", isOn: $showJournalFoodImages)
+                    .onChange(of: showJournalFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
             } header: {
                 Text("Appearance")
             } footer: {
@@ -173,15 +181,6 @@ struct SettingsView: View {
             }
 
             // MARK: Goals
-            Section {
-                Toggle("Show Food Images", isOn: $showJournalFoodImages)
-                    .onChange(of: showJournalFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
-            } header: {
-                Text("Journal")
-            } footer: {
-                Text("Show existing Food Bank images beside journal entries, with placeholders when unavailable. This does not generate images or make AI requests.")
-            }
-
             Section("Goals") {
                 NavigationLink("Daily Macro Goals") {
                     GoalsEditorView()
@@ -1679,6 +1678,7 @@ struct SettingsView: View {
                     chatContextBudget: chatContextBudgetRawValue,
                     useGeneratedFoodIconImages: useGeneratedFoodIconImages,
                     showJournalFoodImages: showJournalFoodImages,
+                    journalPalette: JournalPalette.read(journalPaletteData),
                     pinnedMicronutrientIDs: PinnedMicronutrientSettings.decode(pinnedMicronutrientIDsRaw),
                     offContributeEnabled: offContributeEnabled,
                     breakfastStartMinutes: mealTimeSettings.breakfastStartMinutes,
@@ -1755,6 +1755,7 @@ struct SettingsView: View {
             foodIconImageProviderRawValue = backup.appSettings.foodIconImageProvider
             chatContextBudgetRawValue = backup.appSettings.chatContextBudget
             useGeneratedFoodIconImages = backup.appSettings.useGeneratedFoodIconImages
+            journalPaletteData = backup.appSettings.journalPalette?.encoded ?? Data()
             showJournalFoodImages = backup.appSettings.showJournalFoodImages
             pinnedMicronutrientIDsRaw = PinnedMicronutrientSettings.encode(backup.appSettings.pinnedMicronutrientIDs)
             offContributeEnabled = backup.appSettings.offContributeEnabled
