@@ -55,6 +55,36 @@ struct OnboardingView: View {
     }
 
     var body: some View {
+        OFJTabletLayoutReader { layout, _ in
+            if layout.isTablet {
+                // iPad: a short progress rail beside one readable step.
+                HStack(spacing: 0) {
+                    onboardingRail
+                        .frame(width: OFJTabletMetrics.onboardingRailWidth)
+                    Divider().ignoresSafeArea()
+                    pages
+                        .frame(maxWidth: 600)
+                        .frame(maxWidth: .infinity)
+                }
+            } else {
+                pages
+            }
+        }
+        .interactiveDismissDisabled()
+        .onAppear {
+            // Pre-fill sliders with the user's current goals when re-opening
+            // from Settings, so they don't have to re-adjust everything.
+            if !goalsLoaded {
+                calorieGoal = userGoals.dailyCalories
+                proteinGoal = userGoals.dailyProtein
+                carbsGoal = userGoals.dailyCarbs
+                fatGoal = userGoals.dailyFat
+                goalsLoaded = true
+            }
+        }
+    }
+
+    private var pages: some View {
         TabView(selection: $currentPage) {
             // Page 0: Welcome
             welcomePage
@@ -84,19 +114,125 @@ struct OnboardingView: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .always))
         .indexViewStyle(.page(backgroundDisplayMode: .always))
-        .interactiveDismissDisabled()
         .animation(.easeInOut(duration: 0.3), value: currentPage)
-        .onAppear {
-            // Pre-fill sliders with the user's current goals when re-opening
-            // from Settings, so they don't have to re-adjust everything.
-            if !goalsLoaded {
-                calorieGoal = userGoals.dailyCalories
-                proteinGoal = userGoals.dailyProtein
-                carbsGoal = userGoals.dailyCarbs
-                fatGoal = userGoals.dailyFat
-                goalsLoaded = true
+    }
+
+    // MARK: - iPad progress rail
+
+    private var stepTitles: [String] {
+        let base = ["Welcome", "AI provider", "Daily goals", "Camera", "Add menu"]
+        return showsHealthKitPage ? base + ["Apple Health"] : base
+    }
+
+    private var onboardingRail: some View {
+        VStack(alignment: .leading, spacing: OFJSpace.s16) {
+            HStack(spacing: OFJSpace.s12) {
+                Image("AppIconImage")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: OFJSpace.s2) {
+                    Text("Set up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(welcomeDisplayName)
+                        .font(.headline)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.bottom, OFJSpace.s8)
+
+            VStack(alignment: .leading, spacing: OFJSpace.s4) {
+                ForEach(Array(stepTitles.enumerated()), id: \.offset) { index, title in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.3)) { currentPage = index }
+                    } label: {
+                        HStack(spacing: OFJSpace.s12) {
+                            ZStack {
+                                Circle()
+                                    .fill(index == currentPage ? Color.accentColor : Color.primary.opacity(0.08))
+                                if index < currentPage {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Color.accentColor)
+                                } else {
+                                    Text("\(index + 1)")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(index == currentPage ? Color.white : Color.secondary)
+                                }
+                            }
+                            .frame(width: 28, height: 28)
+                            Text(title)
+                                .font(.body.weight(index == currentPage ? .semibold : .regular))
+                                .foregroundStyle(index <= currentPage ? .primary : .secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, OFJSpace.s8)
+                        .frame(minHeight: OFJLayout.minimumHitTarget)
+                        .background {
+                            RoundedRectangle(cornerRadius: OFJRadius.control, style: .continuous)
+                                .fill(index == currentPage ? Color.accentColor.opacity(0.10) : Color.clear)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .accessibilityLabel("Step \(index + 1) of \(stepTitles.count), \(title)")
+                    .accessibilityValue(index < currentPage ? "Completed" : (index == currentPage ? "Current" : ""))
+                    .accessibilityAddTraits(index == currentPage ? .isSelected : [])
+                    .accessibilityIdentifier("onboarding.step.\(index)")
+                }
+            }
+
+            if currentPage == 2 {
+                goalPreviewCard
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            Spacer()
+        }
+        .padding(OFJSpace.s20)
+        .background(Color(.secondarySystemBackground).opacity(0.6).ignoresSafeArea())
+        .animation(OFJMotion.standardSpring, value: currentPage)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("onboarding.rail")
+    }
+
+    /// An illustrative (not logged) day so a goal change is visible as the
+    /// amount left, before any real food exists.
+    private var goalPreviewCard: some View {
+        let sample: [(String, Double, Double, String, Color)] = [
+            ("Calories", 1_470, calorieGoal, "kcal", OFJColor.calories),
+            ("Protein", 103, proteinGoal, "g", OFJColor.journalProtein),
+            ("Carbs", 160, carbsGoal, "g", OFJColor.journalCarbohydrates),
+            ("Fat", 48, fatGoal, "g", OFJColor.journalFat),
+        ]
+        return VStack(alignment: .leading, spacing: OFJSpace.s12) {
+            Text("Example day")
+                .font(.subheadline.weight(.semibold))
+            Text("Three logged meals, measured against the goals you are setting.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(sample, id: \.0) { label, eaten, goal, unit, color in
+                let nutrient = JournalNutrientGoal(id: label, label: label, unit: unit, value: eaten, goal: goal, color: color)
+                VStack(alignment: .leading, spacing: OFJSpace.s4) {
+                    HStack {
+                        Text(label).font(.caption.weight(.semibold))
+                        Spacer()
+                        Text(nutrient.remainingText)
+                            .font(.caption.monospacedDigit())
+                            .contentTransition(.numericText(value: nutrient.remaining))
+                    }
+                    JournalGoalBar(progress: nutrient.progress, color: color, height: 5)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Example, \(nutrient.accessibilitySummary)")
             }
         }
+        .padding(OFJSpace.s16)
+        .modifier(JournalOverviewSurface())
+        .accessibilityIdentifier("onboarding.goal-preview")
     }
 
     // MARK: - Page 0: Welcome

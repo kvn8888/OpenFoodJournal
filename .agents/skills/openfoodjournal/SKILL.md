@@ -172,6 +172,18 @@ User taps Scan → CameraController (AVCaptureSession) → 1-4 photos
   → NutritionStore automatically schedules HealthKitService.sync(entry) if enabled (replaces OpenFoodJournal-owned HealthKit samples by sync identifier)
 ```
 
+## iPad Design A — Journal and nutrition overview (experiment branch `exp/ipad-design-a`)
+
+Experiment only; not merged, not released. Debug and Preview set `TARGETED_DEVICE_FAMILY = "1,2"`; Release stays iPhone-only (`1`).
+
+- **Layout resolver**: `OFJTabletLayout.resolve(width:horizontalSizeClass:idiom:)` in `Views/Shared/OFJTabletLayout.swift` → `.compact` (iPhone, including Plus/Max landscape, and iPad windows < 640 pt), `.stacked` (640–899 pt), `.split` (≥ 900 pt). Views read it through `OFJTabletLayoutReader`, which measures the container, so the tab sidebar, Split View and Stage Manager all fall back the same way. `.compact` is the unchanged iPhone path.
+- **Shell**: `ContentView` uses `.tabViewStyle(.sidebarAdaptable)` (top tab bar/sidebar on iPad, unchanged bottom tab bar on iPhone). Still four roots; Settings stays a Journal push.
+- **Journal** (`DailyLogView`): split = week strip + meal list (radial `+` at the bottom of the meal column) beside `JournalDayOverviewColumn` (remaining calories, tracked ring-slot nutrients with "N left", per-meal breakdown for the focused nutrient that scrolls/highlights the meal, Shelf fits, All nutrients link). Stacked = `JournalGoalBand` one-row tiles above meals, breakdown + Shelf cards after the meals. iPad toolbar adds a labeled Add menu (⌘N Manual, ⇧⌘N Scan, ⇧⌘F Food Bank) and ⌘T Today. Shelf fits open `LogFoodSheet` via `DailyLogSheet.logSuggestion`.
+- **Shelf**: `ShelfSuggestionProvider` is the single SwiftData → `ShelfRecommendationEngine` mapping used by Food Bank and the Journal overview.
+- **Food Bank** split: row tap selects; `FoodBankPreviewPane` previews nutrition against the log day (eaten → after logging) with explicit Log to Journal / Edit / Shelf buttons. Compact/stacked keep tap-to-log.
+- **History** split: calendar + selected-day summary beside range picker + trend card. **Assistant**: transcript/composer capped at 720 pt on iPad; ≥ 1000 pt shows `AssistantThreadColumn` (open/new/search/regenerate title/delete) and disables the swipe-in history sidebar. **Settings Hub**: pages capped at 720 pt. **Onboarding**: progress rail with an illustrative goal preview on iPad.
+- **Review harness (Debug only)**: `OFJ_RECORD_MOTION=1` keeps animations in screenshot mode, `OFJ_FIXTURE_SHELF=1` enables Shelf in the fixture, `OFJ_IPAD_NARROW_HARNESS=1` confines the app to a 390 pt compact canvas (approximation of a narrow window, not real multitasking). `.github/workflows/ipad-design-review.yml` (branch push with `[ipad-review]` / `[baseline]` in the commit message) records `IPadDesignReviewTests` segments with `simctl io recordVideo`.
+
 ## Scan → Assistant Composer Handoff (Preview/Debug only)
 
 Gated by `AssistantScanHandoffFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the legacy Analyze path above unchanged; barcode keeps its legacy overlay in every build.

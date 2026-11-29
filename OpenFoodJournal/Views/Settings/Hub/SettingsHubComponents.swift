@@ -25,7 +25,10 @@ struct SettingsHubPage<Content: View>: View {
             .padding(.horizontal, SettingsHubMetrics.pageGutter)
             .padding(.top, largeTitle ? 2 : 12)
             .padding(.bottom, 44)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // iPad: a readable form column centred in the page. Phones are
+            // narrower than the cap, so their layout is unchanged.
+            .frame(maxWidth: OFJTabletMetrics.readableWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(SettingsHubColor.canvas.ignoresSafeArea())
