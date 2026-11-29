@@ -46,7 +46,7 @@ enum OFJTabletMetrics {
     static let overviewColumnWidth: CGFloat = 372
     static let columnGutter: CGFloat = 20
     static let assistantThreadColumnWidth: CGFloat = 300
-    static let assistantThreadColumnMinimumWindow: CGFloat = 1_000
+    static let assistantThreadColumnMinimumWindow: CGFloat = OFJTabletLayout.splitMinimumWidth
     static let foodBankPreviewWidth: CGFloat = 400
     static let historySideWidth: CGFloat = 430
     static let onboardingRailWidth: CGFloat = 280

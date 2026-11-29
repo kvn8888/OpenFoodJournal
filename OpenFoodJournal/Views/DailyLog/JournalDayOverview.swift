@@ -534,12 +534,15 @@ struct JournalGoalBand: View {
             slotIDs: JournalNutrientCatalog.slotIDs(preferences.first), totals: totals, goals: goals
         )
         let calories = JournalNutrientCatalog.calories(totals: totals, goals: goals)
-        HStack(spacing: OFJSpace.s8) {
-            JournalGoalTile(nutrient: calories, isFocused: false, emphasized: true, action: nil)
-                .layoutPriority(1)
-            ForEach(tracked) { nutrient in
-                JournalGoalTile(nutrient: nutrient, isFocused: nutrient.id == focusedNutrientID, emphasized: false) {
-                    withAnimation(OFJMotion.standardSpring) { focusedNutrientID = nutrient.id }
+        // Equal columns; calories spans two so its headline reads first.
+        Grid(horizontalSpacing: OFJSpace.s8) {
+            GridRow {
+                JournalGoalTile(nutrient: calories, isFocused: false, emphasized: true, action: nil)
+                    .gridCellColumns(2)
+                ForEach(tracked) { nutrient in
+                    JournalGoalTile(nutrient: nutrient, isFocused: nutrient.id == focusedNutrientID, emphasized: false) {
+                        withAnimation(OFJMotion.standardSpring) { focusedNutrientID = nutrient.id }
+                    }
                 }
             }
         }
@@ -583,7 +586,7 @@ private struct JournalGoalTile: View {
         .modifier(JournalOverviewSurface())
 
         if let action {
-            Button(action: action) { content.contentShape(.rect) }
+            Button(action: action) { content.frame(maxWidth: .infinity).contentShape(.rect) }
                 .buttonStyle(.plain)
                 .hoverEffect(.highlight)
                 .accessibilityElement(children: .ignore)

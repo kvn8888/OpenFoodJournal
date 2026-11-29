@@ -81,9 +81,9 @@ final class IPadDesignReviewTests: XCTestCase {
         openTab("Food Bank")
         hold(1.8)
         capture("a1-08-food-bank")
-        let salmon = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000005"].firstMatch
-        if salmon.waitForExistence(timeout: 6) {
-            salmon.tap()
+        let avocado = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000002"].firstMatch
+        if avocado.waitForExistence(timeout: 6) {
+            avocado.tap()
             hold(1.8)
             capture("a1-09-food-bank-preview")
         } else {
@@ -109,6 +109,16 @@ final class IPadDesignReviewTests: XCTestCase {
         openTab("Assistant")
         hold(2.0)
         capture("a1-12-assistant")
+        tap(id: "assistant.column.new")
+        hold(1.6)
+        capture("a1-12b-assistant-new-chat")
+        let fixtureThread = element("assistant.column.thread.00000000-0000-4000-8000-000000002000")
+        if fixtureThread.waitForExistence(timeout: 4) {
+            fixtureThread.tap()
+            hold(1.6)
+        } else {
+            XCTFail("Assistant thread column was not shown")
+        }
 
         openTab("Journal")
         hold(1.2)
