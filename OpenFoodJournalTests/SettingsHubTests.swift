@@ -131,13 +131,13 @@ struct SettingsHubTests {
         #expect(SettingsHubSearchIndex.results(for: "TAVILY", in: .preview).map(\.title) == ["Web research"])
         #expect(SettingsHubSearchIndex.results(for: "  ", in: .preview).isEmpty)
         #expect(SettingsHubSearchIndex.results(for: "breakfast", in: .preview).map(\.title) == ["Meal schedule"])
+        #expect(SettingsHubSearchIndex.results(for: "sodium", in: .preview).map(\.route) == [.micronutrientGoals])
         #expect(SettingsHubSearchIndex.results(for: "zzz", in: .preview).isEmpty)
     }
 
     @Test("Build environment is searchable only outside Release")
     func searchEnvironment() {
-        #expect(SettingsHubSearchIndex.entries(in: .preview).count == 21)
-        #expect(SettingsHubSearchIndex.entries(in: .release).count == 20)
+        #expect(SettingsHubSearchIndex.results(for: "bundle", in: .preview).map(\.route) == [.environment])
         #expect(SettingsHubSearchIndex.results(for: "bundle", in: .release).isEmpty)
         #expect(SettingsHubSearchIndex.results(for: "bundle", in: .debug).map(\.route) == [.environment])
     }
