@@ -220,13 +220,13 @@ nonisolated enum ChatContextAccumulator {
             return estimate(text: text)
         case .attachment(let attachment):
             if attachment.mimeType.hasPrefix("image/") {
-                return 1_500 + attachment.data.count / 1_024
+                return 1_500 + attachment.byteCount / 1_024
             }
             if attachment.mimeType == "application/pdf" {
                 // PDF APIs may inject extracted text plus page images.
-                return 2_000 + attachment.data.count / 4
+                return 2_000 + attachment.byteCount / 4
             }
-            return 500 + attachment.data.count / charactersPerToken
+            return 500 + attachment.byteCount / charactersPerToken
         case .providerContinuation(let continuation):
             return 8 + estimate(opaque: continuation.payload, key: nil)
         case .functionCall(let call):

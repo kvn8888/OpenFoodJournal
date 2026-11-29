@@ -11,6 +11,9 @@ nonisolated struct ChatModelAttachment: Equatable, Sendable {
     let data: Data
     let mimeType: String
     let filename: String
+    var cloudPhoto: AssistantPhotoReference? = nil
+    var photoDate: Date = .distantPast
+    var byteCount: Int { cloudPhoto?.count ?? data.count }
 }
 
 nonisolated struct ChatModelCall: Codable, Equatable, Sendable {
