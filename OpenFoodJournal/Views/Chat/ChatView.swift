@@ -1243,7 +1243,7 @@ struct ChatView: View {
                 images: sendFlight.images,
                 frames: composerFrames,
                 textController: composerText,
-                onSavePrompt: usesSavedPrompts ? saveSelectionAsPrompt : nil,
+                onSavePrompt: savePromptAction,
                 onAddButtonFrame: { _ in
                     refreshMenuGeometry()
                 },
@@ -1259,11 +1259,18 @@ struct ChatView: View {
         }
         .padding(.horizontal, 13)
         .padding(.top, 8)
-        .padding(.bottom, keyboardVisible
-            ? AssistantMotionComposerMetrics.keyboardBottomGap
-            : AssistantMotionComposerMetrics.restingBottomGap)
+        .padding(.bottom, composerBottomGap)
         .animation(composerOpacityAnimation, value: composerState.showsScanSuggestionTray)
         .animation(composerSurfaceAnimation, value: showsSavedPromptsBar)
+    }
+
+    private var composerBottomGap: CGFloat {
+        keyboardVisible ? AssistantMotionComposerMetrics.keyboardBottomGap : AssistantMotionComposerMetrics.restingBottomGap
+    }
+
+    private var savePromptAction: ((String) -> Void)? {
+        guard usesSavedPrompts else { return nil }
+        return { text in saveSelectionAsPrompt(text) }
     }
 
     /// Hidden on a short landscape screen while typing, where the keyboard
