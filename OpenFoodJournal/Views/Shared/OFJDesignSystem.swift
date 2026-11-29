@@ -104,28 +104,27 @@ enum OFJColor {
             }
         }
 
-        func backgroundGradientColors(for colorScheme: ColorScheme) -> [Color] {
-            let dark = colorScheme == .dark
-            return switch self {
-            case .belowGoal, .approachingGoal:
-                [
-                    Color.yellow.opacity(dark ? 0.20 : 0.13),
-                    Color.orange.opacity(dark ? 0.20 : 0.08),
-                    Color.clear,
-                ]
-            case .goalMet:
-                [
-                    Color.green.opacity(dark ? 0.20 : 0.14),
-                    Color.green.opacity(dark ? 0.10 : 0.05),
-                    Color.clear,
-                ]
-            case .overGoal:
-                [
-                    Color.orange.opacity(dark ? 0.20 : 0.15),
-                    OFJColor.calendarOverGoalRGB.color.opacity(dark ? 0.15 : 0.10),
-                    Color.clear,
-                ]
+        var gradientStops: (inner: Color, outer: Color) {
+            switch self {
+            case .belowGoal, .approachingGoal: (.yellow, .orange)
+            case .goalMet: (.green, .green)
+            case .overGoal: (.orange, OFJColor.calendarOverGoalRGB.color)
             }
+        }
+
+        func backgroundGradientColors(for scheme: ColorScheme, palette: JournalPalette = JournalPalette()) -> [Color] {
+            let dark = scheme == .dark
+            let opacity: (Double, Double) = switch self {
+            case .belowGoal, .approachingGoal: dark ? (0.20, 0.20) : (0.13, 0.08)
+            case .goalMet: dark ? (0.20, 0.10) : (0.14, 0.05)
+            case .overGoal: dark ? (0.20, 0.15) : (0.15, 0.10)
+            }
+            let strength = Double(palette.strength) / 100
+            return [
+                palette.color(.inner, for: self).opacity(opacity.0 * strength),
+                palette.color(.outer, for: self).opacity(opacity.1 * strength),
+                Color.clear
+            ]
         }
     }
 

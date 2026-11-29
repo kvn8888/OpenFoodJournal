@@ -50,9 +50,9 @@ enum DayCellState {
 
     /// Calendar-only palette: adaptive black below 80%, existing greens near
     /// and at goal, and #D86669 above goal.
-    var ringColor: Color {
+    func ringColor(in palette: JournalPalette) -> Color {
         guard let progress else { return .clear }
-        return OFJColor.journalCalorieState(for: progress).ringColor
+        return palette.color(.ring, for: OFJColor.journalCalorieState(for: progress))
     }
 
     /// The fraction (0.0–1.0) of the ring that should be filled.
@@ -335,6 +335,7 @@ private struct CalendarDayButtonStyle: ButtonStyle {
 /// A single day cell showing a day abbreviation and a date number inside
 /// a progress ring. Used in the week strip rows.
 private struct DayCellView: View {
+    @Environment(\.journalPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let date: Date
     let state: DayCellState
@@ -379,7 +380,7 @@ private struct DayCellView: View {
                     Circle()
                         .trim(from: 0, to: state.progressFraction)
                         .stroke(
-                            state.ringColor,
+                            state.ringColor(in: palette),
                             style: StrokeStyle(
                                 lineWidth: OFJLayout.calendarRingLineWidth,
                                 lineCap: .round

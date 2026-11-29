@@ -253,6 +253,8 @@ struct DailyLogView: View {
 }
 
 struct JournalCalorieBackground: View {
+    @Environment(\.journalPalette) private var palette
+    var radiusScale: CGFloat = 1
     let state: OFJColor.JournalCalorieState
     @Environment(\.colorScheme) private var colorScheme
 
@@ -263,11 +265,11 @@ struct JournalCalorieBackground: View {
                 : Color.white
 
             RadialGradient(
-                stops: zip(state.backgroundGradientColors(for: colorScheme), OFJLayout.journalGradientLocations)
+                stops: zip(state.backgroundGradientColors(for: colorScheme, palette: palette), OFJLayout.journalGradientLocations)
                     .map { Gradient.Stop(color: $0.0, location: $0.1) },
                 center: .top,
-                startRadius: 16,
-                endRadius: OFJLayout.journalGradientEndRadius
+                startRadius: 16 * radiusScale,
+                endRadius: OFJLayout.journalGradientEndRadius * radiusScale
             )
         }
         .ignoresSafeArea()
