@@ -226,6 +226,7 @@ final class ChatService {
 
     // MARK: Dependencies
 
+    @ObservationIgnored var photoStore: AssistantPhotoStore?
     @ObservationIgnored private let modelContext: ModelContext
     @ObservationIgnored private let nutritionStore: NutritionStore
     @ObservationIgnored private let userGoals: any ChatGoalsProviding
@@ -492,6 +493,7 @@ final class ChatService {
             return .persistenceFailed(error.localizedDescription)
         }
 
+        photoStore?.schedule()
         activeRun = run
         activeRunID = run.id
         activeThreadID = thread.id
@@ -584,6 +586,7 @@ final class ChatService {
             $0.originatingMessageID.map(removedMessageIDs.contains) == true
         }
 
+        photoStore?.queueDeletion(([message] + laterMessages).flatMap(\.safeAttachments))
         for later in laterMessages {
             modelContext.delete(later)
         }
@@ -668,6 +671,7 @@ final class ChatService {
             return .persistenceFailed(error.localizedDescription)
         }
 
+        photoStore?.schedule()
         activeRun = run
         activeRunID = run.id
         activeThreadID = thread.id
@@ -803,6 +807,7 @@ final class ChatService {
         else { return }
 
         for message in thread.safeMessages where message.timestamp > lastUser.timestamp {
+            photoStore?.queueDeletion(message.safeAttachments)
             modelContext.delete(message)
         }
         await performStreamReply(in: thread, modelOverride: override)
@@ -1279,6 +1284,7 @@ final class ChatService {
                     mimeType: draftAttachment.mimeType,
                     filename: draftAttachment.filename
                 )
+                attachment.id = draftAttachment.id
                 attachment.message = existing
                 modelContext.insert(attachment)
                 existing.attachments?.append(attachment)
@@ -1289,6 +1295,7 @@ final class ChatService {
                 }
             }
             try? modelContext.save()
+            if draftAttachment?.isImage == true { photoStore?.schedule() }
             return
         }
         let toolMessage = ChatMessage(role: .tool, text: record.summary)
@@ -1303,6 +1310,7 @@ final class ChatService {
                 mimeType: draftAttachment.mimeType,
                 filename: draftAttachment.filename
             )
+            attachment.id = draftAttachment.id
             attachment.message = toolMessage
             modelContext.insert(attachment)
             toolMessage.attachments?.append(attachment)
@@ -1314,6 +1322,7 @@ final class ChatService {
         }
         thread.messages?.append(toolMessage)
         try? modelContext.save()
+        if draftAttachment?.isImage == true { photoStore?.schedule() }
     }
 
     private func persistQueuedToolCall(
@@ -1694,9 +1703,11 @@ final class ChatService {
             thread: thread
         )
         try Task.checkCancellation()
+        let providerMessages = try await hydrated(preparedMessages)
+        try Task.checkCancellation()
         let request = ChatModelRequest(
             systemPrompt: systemPrompt,
-            messages: preparedMessages,
+            messages: providerMessages,
             tools: tools,
             maximumOutputTokens: min(effectiveSelection.descriptor.capabilities.maximumOutputTokens,
                 max(1, (contextUsage?.selectedLimit ?? 50_000)
@@ -1855,6 +1866,44 @@ final class ChatService {
         }
     }
 
+    private func modelAttachment(_ attachment: ChatAttachment) -> ChatModelAttachment {
+        let data = attachment.data
+        var part = ChatModelAttachment(data: data, mimeType: attachment.mimeType, filename: attachment.filename)
+        if data.isEmpty, let reference = attachment.photoReference {
+            part.cloudPhoto = reference
+            part.photoDate = attachment.createdAt
+        }
+        return part
+    }
+
+    func photoBytes(_ attachment: ChatAttachment) async throws -> Data {
+        if !attachment.data.isEmpty { return attachment.data }
+        guard let photoStore else { throw AssistantPhotoError.unavailable }
+        return try await photoStore.original(attachment)
+    }
+
+    /// Hydrate only attachments admitted to this provider request after compaction.
+    func hydrated(_ messages: [ChatModelMessage]) async throws -> [ChatModelMessage] {
+        var result: [ChatModelMessage] = []
+        for message in messages {
+            var parts: [ChatModelPart] = []
+            for part in message.parts {
+                if case .attachment(let attachment) = part, let ref = attachment.cloudPhoto {
+                    try Task.checkCancellation()
+                    guard let photoStore else { throw AssistantPhotoError.unavailable }
+                    let bytes = try await photoStore.original(ref, date: attachment.photoDate)
+                    parts.append(.attachment(ChatModelAttachment(data: bytes, mimeType: attachment.mimeType, filename: attachment.filename)))
+                } else if case .attachment(let attachment) = part, attachment.mimeType.hasPrefix("image/"), attachment.data.isEmpty {
+                    throw AssistantPhotoError.unavailable
+                } else {
+                    parts.append(part)
+                }
+            }
+            result.append(ChatModelMessage(role: message.role, parts: parts))
+        }
+        return result
+    }
+
     /// Builds provider-neutral history once. Gemini/OpenRouter adapters only
     /// translate this representation, so all agent behavior and tests share
     /// the same transcript semantics.
@@ -1871,11 +1920,7 @@ final class ChatService {
                     parts.append(.text(message.text))
                 }
                 parts.append(contentsOf: message.safeAttachments.map {
-                    .attachment(ChatModelAttachment(
-                        data: $0.data,
-                        mimeType: $0.mimeType,
-                        filename: $0.filename
-                    ))
+                    .attachment(modelAttachment($0))
                 })
                 if !parts.isEmpty {
                     result.append(ChatModelMessage(role: .user, parts: parts))
@@ -1997,11 +2042,7 @@ final class ChatService {
                 if !attachments.isEmpty {
                     var parts: [ChatModelPart] = [.text("Content of the fetched document(s):")]
                     parts.append(contentsOf: attachments.map {
-                        .attachment(ChatModelAttachment(
-                            data: $0.data,
-                            mimeType: $0.mimeType,
-                            filename: $0.filename
-                        ))
+                        .attachment(modelAttachment($0))
                     })
                     result.append(ChatModelMessage(role: .user, parts: parts))
                 }
@@ -3212,7 +3253,7 @@ final class ChatService {
         case "get_calculator": return getCalculator(call.args)
         case "web_search": return try await webSearch(call.args)
         case "fetch_url": return try await fetchURL(call.args)
-        case "read_conversation_source": return readConversationSource(call.args, thread: thread)
+        case "read_conversation_source": return try await readConversationSource(call.args, thread: thread)
         case "get_nutrition_context": return await getNutritionContext(call.args)
         case "log_entry": return logEntry(call.args)
         case "update_entry": return updateEntry(call.args)
@@ -3541,7 +3582,7 @@ final class ChatService {
         ]))
     }
 
-    private func readConversationSource(_ args: JSONValue, thread: ChatThread) -> ToolOutcome {
+    private func readConversationSource(_ args: JSONValue, thread: ChatThread) async throws -> ToolOutcome {
         guard let rawID = args["source_id"]?.stringValue,
               let sourceID = UUID(uuidString: rawID),
               let source = (thread.sourceArtifacts ?? []).first(where: { $0.id == sourceID })
@@ -3579,7 +3620,9 @@ final class ChatService {
                 predicate: #Predicate { $0.id == attachmentID }
             )
             descriptor.fetchLimit = 1
-            data = try? modelContext.fetch(descriptor).first?.data
+            if let attachment = try modelContext.fetch(descriptor).first {
+                data = try await photoBytes(attachment)
+            } else { data = nil }
         } else {
             data = nil
         }

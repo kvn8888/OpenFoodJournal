@@ -47,6 +47,7 @@ struct ChatView: View {
     /// Where staged photos came from when they arrived from a Journal scan;
     /// drives the contextual suggestion tray. Cleared on send.
     @State private var scanHandoffContext: AssistantComposerScanContext?
+    @State private var editLoadID = UUID()
     @State private var scanHandoffNotice: String?
 
     // Motion composer (Preview/Debug): morphing `+` panel, in-app camera,
@@ -1674,11 +1675,30 @@ struct ChatView: View {
 
     private func beginEditing(_ message: ChatMessage) {
         guard message.role == .user, !chatService.isStreaming else { return }
-        let staged = message.safeAttachments.map { attachment in
-            let draft = ChatDraftAttachment(data: attachment.data, mimeType: attachment.mimeType, filename: attachment.filename)
-            sendFlight.images.alias(attachment.id, to: draft.id)
-            return draft
+        let snapshot = draft
+        let attachmentIDs = pendingAttachments.map(\.id)
+        let request = UUID()
+        editLoadID = request
+        Task {
+            do {
+                var staged: [ChatDraftAttachment] = []
+                for attachment in message.safeAttachments {
+                    let data = try await chatService.photoBytes(attachment)
+                    let item = ChatDraftAttachment(data: data, mimeType: attachment.mimeType, filename: attachment.filename)
+                    sendFlight.images.alias(attachment.id, to: item.id)
+                    staged.append(item)
+                }
+                guard editLoadID == request, !chatService.isStreaming, !message.isDeleted,
+                      currentThread?.id == message.thread?.id, draft == snapshot,
+                      pendingAttachments.map(\.id) == attachmentIDs else { return }
+                stageEdit(message, attachments: staged)
+            } catch {
+                if request == editLoadID { scanHandoffNotice = error.localizedDescription }
+            }
         }
+    }
+
+    private func stageEdit(_ message: ChatMessage, attachments staged: [ChatDraftAttachment]) {
         withAnimation(composerSurfaceAnimation) {
             editingMessageID = message.id
             draft = message.text
@@ -1692,6 +1712,7 @@ struct ChatView: View {
     }
 
     private func cancelEditing() {
+        editLoadID = UUID()
         guard editingMessageID != nil else { return }
         withAnimation(composerSurfaceAnimation) {
             editingMessageID = nil
@@ -2231,10 +2252,8 @@ struct ChatBubble: View {
 
     @ViewBuilder
     private func attachmentView(_ attachment: ChatAttachment) -> some View {
-        if attachment.isImage, let image = UIImage(data: attachment.data) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
+        if attachment.isImage {
+            AssistantStoredPhoto(attachment: attachment)
                 .frame(maxHeight: 160)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         } else {
@@ -2413,11 +2432,8 @@ struct ChatThreadListView: View {
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: OFJSpace.s4) {
-                            if attachment.isImage,
-                               let image = UIImage(data: attachment.data) {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFill()
+                            if attachment.isImage {
+                                AssistantStoredPhoto(attachment: attachment, fill: true, opensOriginal: false)
                                     .frame(width: 76, height: 64)
                                     .clipped()
                             } else {
@@ -2472,7 +2488,9 @@ struct ChatThreadListView: View {
         if activeThread == thread {
             activeThread = nil
         }
+        chatService.photoStore?.queueDeletion(thread.safeMessages.flatMap(\.safeAttachments))
         modelContext.delete(thread)
+        if (try? modelContext.save()) != nil { chatService.photoStore?.schedule() }
     }
 
     private func open(_ thread: ChatThread) {
