@@ -107,6 +107,9 @@ for folder in sorted(cap.glob('*-*')):
         actions={'sidebar':'Assistant → Show Chats (1.6) / Conversations sheet (1.5).','attachments':'Assistant → Add attachment, open menu.','composer':'Assistant, focus the composer and stage an unsent sample question.','reasoning':'Assistant, focus the composer then open the Fast/Smart selector.','scan':'Journal → Scan, camera-free fixture and real camera controls.','scan-review':'Journal → Scan, insert the same synthetic bowl image into the real captured-photo review state.'}
         return actions.get(k, 'Select the '+k+' root tab with seeded data.')
     m.update(configuration='Preview' if folder.name.startswith('after-') else 'Release',storeBuildReference='1.5 (4)' if folder.name.startswith('before-') else None,simulatorOnly=True)
+    present={basename(r) for r in items}
+    m['supersededFailures']=[g for g in m['gaps'] if g[0] in present]
+    m['gaps']=[g for g in m['gaps'] if g[0] not in present]
     for r in items: r['actionDescription']=route_action(r)
     mfile.write_text(json.dumps(m,indent=2))
     names=[basename(i) for i in items if 'scroll-' not in i['file']]
@@ -169,6 +172,16 @@ for d,name,kicker,lines in [('phone','journal','FOOD JOURNAL',['Your day,','at a
     g.text((x,int(h*.955)),'DRAFT  /  '+('iPhone' if d=='phone' else 'iPad · iPhone compatibility mode'),font=font(int(w*.018)),fill=ink)
     art.save(promo/(d+'-draft.png'))
     art.thumbnail((550,900));art.save(promo/(d+'-review.jpg'),quality=92)
+for device in ['phone','pad']:
+    sides=[]
+    for lane,label in [('before','1.5 · Release-source rebuild'),('after','1.6 · Preview')]:
+        folder=cap/(lane+'-'+device)
+        if not (folder/'settings-full.png').exists(): continue
+        seq=[r for r in json.loads((folder/'manifest.json').read_text())['images'] if r['file']=='settings.png' or r['file'].startswith('settings-scroll-')]
+        href='../'+folder.name+'/settings-full.png'
+        raw=' '.join('<a href="../'+folder.name+'/'+r['file']+'">'+str(i+1)+'</a>' for i,r in enumerate(seq))
+        sides.append(f'<section><h2>{label}</h2><p>Raw viewports {raw}</p><div class="scroll"><a href="{href}"><img src="{href}" alt="Full Settings"></a></div></section>')
+    (proof/(device+'-settings-full.html')).write_text(page('Full Settings · '+device,'<style>.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.scroll{overflow:auto;max-height:78vh;border:1px solid #ccc}.columns section{min-width:0}</style><div class="columns">' + ''.join(sides)+'</div>'))
 links=' · '.join(f'<a href="{k}/index.html">{k}</a>' for k in sources)
-(cap/'index.html').write_text(page('OpenFoodJournal · 1.5 and 1.6',f'<p>US App Store 1.5 (4) release-source rebuild and 1.6 Preview simulator candidate. Both use synthetic August 12, 2026 data. The iPad runs each iPhone-only app in compatibility mode.</p><p>{links}</p><p><a href="review/phone-contact.jpg">iPhone contact sheet</a> · <a href="review/pad-contact.jpg">iPad contact sheet</a> · <a href="../promo-studies/phone-draft.png">iPhone promo draft</a> · <a href="../promo-studies/pad-draft.png">iPad promo draft</a></p><main>{"".join(pairs)}</main>'))
+(cap/'index.html').write_text(page('OpenFoodJournal · 1.5 and 1.6',f'<p>US App Store 1.5 (4) release-source rebuild and 1.6 Preview simulator candidate. Both use synthetic August 12, 2026 data. The iPad runs each iPhone-only app in compatibility mode.</p><p>{links}</p><p><a href="review/phone-settings-full.html">Compare full iPhone Settings</a> · <a href="review/pad-settings-full.html">Compare full iPad Settings</a></p><p><a href="review/phone-contact.jpg">iPhone contact sheet</a> · <a href="review/pad-contact.jpg">iPad contact sheet</a> · <a href="../promo-studies/phone-draft.png">iPhone promo draft</a> · <a href="../promo-studies/pad-draft.png">iPad promo draft</a></p><main>{"".join(pairs)}</main>'))
 print(json.dumps(report))
