@@ -29,12 +29,7 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(scrollToElement(aiModule))
         aiModule.tap()
 
-        let scanning = app.descendants(matching: .any)["settings.hub.scanning"]
-        XCTAssertTrue(scanning.waitForExistence(timeout: 5))
-        scanning.tap()
-        let scanProvider = app.descendants(matching: .any)["settings.scan-provider"]
-        XCTAssertTrue(scrollToElement(scanProvider))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertFalse(app.descendants(matching: .any)["settings.hub.scanning"].exists)
 
         let assistant = app.descendants(matching: .any)["settings.hub.assistant"]
         XCTAssertTrue(assistant.waitForExistence(timeout: 5))

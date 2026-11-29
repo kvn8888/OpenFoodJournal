@@ -72,29 +72,9 @@ struct SavedFoodRowView: View {
             }
             .frame(width: FoodIconMetrics.columnWidth)
 
-            if food.isOnShelf {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        foodDetails.fixedSize(horizontal: true, vertical: false)
-                        Spacer(minLength: 0)
-                        trailingSummary
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        foodDetails
-                        trailingSummary
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                foodDetails
-                Spacer()
-                trailingSummary
-            }
-        }
-        .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 8) {
-            if dynamicTypeSize.isAccessibilitySize && food.kind != .calculator {
-                FoodMacroPill(protein: food.protein, carbs: food.carbs, fat: food.fat)
-            }
+            foodDetails
+            Spacer(minLength: 0)
+            trailingSummary
         }
         .padding(.vertical, 4)
         .animation(.smooth(duration: 0.2), value: food.hasGeneratedFoodIconImage)
@@ -120,19 +100,11 @@ struct SavedFoodRowView: View {
                     .lineLimit(1)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(food.name)
-                    .font(.body.weight(.medium))
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                if food.isOnShelf {
-                    Label("On Shelf", systemImage: "cabinet.fill")
-                        .labelStyle(.titleAndIcon)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.green)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-            }
-            .accessibilityElement(children: .combine)
+            let suffix = Text("(on shelf)").font(.caption).foregroundStyle(.secondary)
+            let name = Text(verbatim: food.name)
+            (food.isOnShelf ? Text("\(name) \(suffix)") : name)
+                .font(.body.weight(.medium))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
 
             if food.kind == .calculator {
                 Label("Calculator · \(food.calculatorIngredients.count) ingredient\(food.calculatorIngredients.count == 1 ? "" : "s")", systemImage: "slider.horizontal.3")
@@ -165,7 +137,7 @@ struct SavedFoodRowView: View {
                 .ofjNumericTextTransition(
                     value: food.calculatorIngredients.count
                 )
-        } else if !dynamicTypeSize.isAccessibilitySize {
+        } else {
             FoodMacroPill(protein: food.protein, carbs: food.carbs, fat: food.fat)
         }
     }

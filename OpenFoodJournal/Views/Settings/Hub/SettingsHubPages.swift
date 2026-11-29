@@ -20,7 +20,6 @@ struct SettingsHubDestination: View {
         case .goalsMeals: SettingsHubGoalsMealsPage()
         case .micronutrientGoals: MicronutrientGoalsPage()
         case .ai: SettingsHubAIPage()
-        case .scanning: SettingsHubScanningPage()
         case .assistant: SettingsHubAssistantPage()
         case .research: SettingsHubResearchPage()
         case .keys: SettingsHubKeysPage()
@@ -428,7 +427,7 @@ struct SettingsHubFoodIconsPage: View {
     @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = false
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = false
     @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var imageProviderRawValue = FoodIconImageProvider.gemini.rawValue
-    @AppStorage(AIProviderSettings.providerKey) private var scanProviderRawValue = AIProviderSettings.defaultProvider.rawValue
+    @AppStorage(AIProviderSettings.assistantProviderKey) private var assistantProviderRawValue = ""
     @AppStorage(AIProviderSettings.openAICompatibleBaseURLKey) private var compatibleBaseURL = AIProviderSettings.defaultOpenAICompatibleBaseURL
     @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) private var compatibleImageModel = AIProviderSettings.defaultOpenAICompatibleImageModel
@@ -515,13 +514,13 @@ struct SettingsHubFoodIconsPage: View {
     private var requiredCredential: SettingsHubCredential {
         useGeneratedImages
             ? .init(iconImage: imageProvider)
-            : .init(scan: AIProvider(rawValue: scanProviderRawValue) ?? .gemini)
+            : .init(assistant: AssistantProvider(rawValue: assistantProviderRawValue) ?? AssistantProvider.stored())
     }
 
     private var hasRequiredKey: Bool { credentials.isSaved(requiredCredential) }
 
     private var libraryFooter: String {
-        guard useGeneratedImages else { return "Emoji mode uses the selected scanning provider." }
+        guard useGeneratedImages else { return "Food emojis use your Assistant provider (\(requiredCredential.displayName))." }
         switch imageProvider {
         case .openAI:
             return "OpenAI receives the food name and brand and bills your API account for image generation."
@@ -809,7 +808,7 @@ struct SettingsHubSafetyPage: View {
             SettingsHubModule("How your data is handled") {
                 SettingsHubNoteRow(icon: .data, text: "Your journal is stored on this device and in your private iCloud account.")
                 SettingsHubNoteRow(icon: .key, text: "API keys stay in the iOS Keychain and are never exported.")
-                SettingsHubNoteRow(icon: .scan, text: "Food photos are sent only to the AI provider you choose for scanning.")
+                SettingsHubNoteRow(icon: .scan, text: "Sending a photo or nutrition label in Assistant shares it with your selected AI provider.")
                 SettingsHubNoteRow(icon: .health, text: "OFJ writes nutrition to Apple Health only when you turn it on.")
                 SettingsHubNoteRow(icon: .cloud, text: "Turso mirroring is optional, one-way, and uses your own database.")
                 if OFJBuildEnvironment.current == .preview {
