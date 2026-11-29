@@ -822,8 +822,9 @@ struct SettingsView: View {
                     }
                     .disabled(!healthKitEnabled || isSyncingHealthKit)
 
+                    #if !PREVIEW || OFF_LABEL_UPLOAD
                     Toggle(isOn: $offContributeEnabled) {
-                        Label("Contribute to Open Food Facts", systemImage: "globe.americas")
+                        Label("Offer to share label photos", systemImage: "globe.americas")
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -832,10 +833,15 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(offContributionSuccessCount > 0 ? .green : .secondary)
                     }
+                    #endif
                 } header: {
                     Text("Integrations")
                 } footer: {
-                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. Successful Open Food Facts contributions are recorded on this device; if the count stays at zero, no upload has been confirmed.")
+                    #if PREVIEW && !OFF_LABEL_UPLOAD
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only.")
+                    #else
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. After a barcode scan, you can choose a package photo to share with Open Food Facts. Saving a meal doesn’t post it to Open Food Facts.")
+                    #endif
                 }
 
                 // MARK: Data
@@ -1563,9 +1569,7 @@ struct SettingsView: View {
 
     private var offContributionStatusText: String {
         guard offContributionSuccessCount > 0 else {
-            return offContributeEnabled
-                ? "Enabled, but no successful uploads have been recorded."
-                : "Disabled. No successful uploads have been recorded."
+            return "No confirmed uploads yet."
         }
 
         let countText = offContributionSuccessCount == 1

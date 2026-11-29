@@ -68,7 +68,7 @@ Assistant web research may use model-native search or a separately configured pr
 
 ### Open Food Facts
 
-When you search Open Food Facts or scan a barcode, the search text or barcode is sent to the public Open Food Facts service. Results are shown for review before you save them.
+When you search Open Food Facts or scan a barcode, the search text or barcode is sent to the public Open Food Facts service. Results are shown for review before you save them. If you enable contributions and choose Share label photo, the package barcode and the photo you review are sent to Open Food Facts using the username and password you enter for that upload. The photo is public on the production service. OFJ does not store those credentials or include journal entries in this request. Developer and Preview uploads use the Open Food Facts test server.
 
 ### models.dev
 
