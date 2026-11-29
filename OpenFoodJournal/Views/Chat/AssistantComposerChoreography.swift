@@ -184,6 +184,12 @@ nonisolated enum AssistantMorphCurve {
         min(upper, max(lower, value))
     }
 
+    // At rest the trigger is ink on the composer's glass. The panel
+    // acquires its own material as it separates from that surface.
+    static func menuGlassOpacity(at progress: Double) -> Double {
+        smooth(0, 0.5, progress)
+    }
+
     static func lerp(_ a: Double, _ b: Double, _ t: Double) -> Double {
         a + (b - a) * t
     }

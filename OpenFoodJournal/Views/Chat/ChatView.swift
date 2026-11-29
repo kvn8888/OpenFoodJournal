@@ -396,7 +396,7 @@ struct ChatView: View {
                 .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
                 .assistantTracksCurrentDay($transcriptNow)
                 .scrollDismissesKeyboard(.interactively)
-                .scrollEdgeEffectStyle(.soft, for: .bottom)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .safeAreaBar(edge: .bottom, spacing: 0) {
                     // Reserve only the composer bar's own live height so floating
                     // anchored panels never push or jump the transcript.
@@ -462,7 +462,7 @@ struct ChatView: View {
                 }
                 .zIndex(2)
 
-                if usesMotionComposer, menuSurfaceVisible, let menuGeometry {
+                if usesMotionComposer, let menuGeometry {
                     AssistantAttachmentMorphSurface(
                         progress: menuProgress,
                         target: composerState.overlay == .attachments ? 1 : 0,
@@ -477,7 +477,9 @@ struct ChatView: View {
                             refreshMenuGeometry()
                         }
                     )
-                    .transition(.opacity)
+                    .opacity(menuSurfaceVisible ? 1 : 0)
+                    .allowsHitTesting(menuSurfaceVisible)
+                    .accessibilityHidden(composerState.overlay != .attachments)
                     .zIndex(3)
                 }
             }
@@ -489,18 +491,17 @@ struct ChatView: View {
                         let right = min(proxy.size.width - 8, max(width + 8, chip.maxX))
                         let offset = chip.minX - (right - width)
                         ZStack(alignment: .bottomTrailing) {
-                            if modeSurfaceVisible {
-                                modelModePanel
-                                    .padding(OFJSpace.s8)
-                                    .frame(width: width)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .background { AssistantMenuDismissRegion(active: composerState.isModelModeOverlayOpen, dismiss: dismissComposerOverlay) }
-                                    .ofjPreservesKeyboardFocus()
-                                    .accessibilityAction(.escape, dismissComposerOverlay)
-                                    .modifier(AssistantModeMorph(progress: modeProgress, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion))
-                                    .allowsHitTesting(composerState.isModelModeOverlayOpen)
-                                    .transition(.identity)
-                            }
+                            modelModePanel
+                                .padding(OFJSpace.s8)
+                                .frame(width: width)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .background { AssistantMenuDismissRegion(active: composerState.isModelModeOverlayOpen, dismiss: dismissComposerOverlay) }
+                                .ofjPreservesKeyboardFocus()
+                                .accessibilityAction(.escape, dismissComposerOverlay)
+                                .modifier(AssistantModeMorph(progress: modeProgress, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion))
+                                .allowsHitTesting(composerState.isModelModeOverlayOpen)
+                                .opacity(modeSurfaceVisible ? 1 : 0)
+                                .accessibilityHidden(!composerState.isModelModeOverlayOpen)
                         }
                         .frame(width: right, height: max(0, chip.maxY), alignment: .bottomTrailing)
                     }
@@ -1112,7 +1113,7 @@ struct ChatView: View {
                 images: sendFlight.images,
                 frames: composerFrames,
                 onAddButtonFrame: { _ in
-                    if menuSurfaceVisible { refreshMenuGeometry() }
+                    refreshMenuGeometry()
                 },
                 onToggleMenu: { toggleComposerOverlay(.attachments) },
                 onToggleModelMode: { toggleComposerOverlay(.modelMode) },
@@ -1187,12 +1188,12 @@ struct ChatView: View {
             }
             return
         }
-        withAnimation(AssistantAttachmentMorphGeometry.closeSpring) {
+        withAnimation(AssistantAttachmentMorphGeometry.closeSpring, completionCriteria: .removed) {
             menuProgress = 0
         } completion: {
             // A re-open during the fold keeps the surface.
-            if composerState.overlay != .attachments {
-                menuSurfaceVisible = false
+            if composerState.overlay != .attachments && menuProgress == 0 {
+                withTransaction(immediate) { menuSurfaceVisible = false }
             }
         }
     }

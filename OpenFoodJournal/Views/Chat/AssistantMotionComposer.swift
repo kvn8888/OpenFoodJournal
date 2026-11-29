@@ -150,12 +150,6 @@ struct AssistantMotionComposer: View {
             let radius = isExpanded ? M.expandedRadius : M.compactRadius
             Color.clear
                 .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
-                // Tuck the underlying glass rim inside the menu's curved corner.
-                // Only the background moves; the plus anchor and hit areas stay put.
-                .padding(.leading, isMenuOpen ? M.panelRadius : 0)
-                .animation(reduceMotion ? nil : (isMenuOpen
-                    ? AssistantAttachmentMorphGeometry.openSpring
-                    : AssistantAttachmentMorphGeometry.closeSpring), value: isMenuOpen)
         }
         .contentShape(.rect(cornerRadius: isExpanded ? M.expandedRadius : M.compactRadius, style: .continuous))
         .onTapGesture {
@@ -199,7 +193,6 @@ struct AssistantMotionComposer: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.06), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -233,23 +226,11 @@ struct AssistantMotionComposer: View {
     }
 
     private var modelChip: some View {
-        let highlighted = modelPreference == .smart || isModelPanelOpen
-        return Button(action: onToggleModelMode) {
-            HStack(spacing: OFJSpace.s4) {
-                Image(systemName: modelPreference.composerSymbol)
-                    .font(.caption2.weight(.semibold))
-                Text(modelPreference.displayName)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(highlighted ? Color.accentColor : .secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                (highlighted ? Color.accentColor : Color.secondary).opacity(isModelPanelOpen ? 0.20 : 0.12),
-                in: Capsule()
-            )
-            .contentShape(Capsule())
+        Button(action: onToggleModelMode) {
+            AssistantModeTriggerLabel(selection: modelPreference)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .opacity(isExpanded && !isStreaming && !isModelPanelOpen ? 1 : 0)
@@ -616,11 +597,14 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         .frame(width: rect.width, height: rect.height, alignment: .bottomLeading)
         .clipShape(shape)
         .background {
-            if reduceTransparency {
-                shape.fill(Color(.secondarySystemBackground))
-            } else {
-                Color.clear.glassEffect(.regular, in: shape)
+            Group {
+                if reduceTransparency {
+                    shape.fill(Color(.secondarySystemBackground))
+                } else {
+                    Color.clear.glassEffect(.regular, in: shape)
+                }
             }
+            .opacity(AssistantMorphCurve.menuGlassOpacity(at: progress))
         }
         .contentShape(shape)
         .onTapGesture { onSurfaceTap(progress) }

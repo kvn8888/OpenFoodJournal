@@ -370,10 +370,6 @@ struct AssistantModelModePanel: View {
                     .padding(.horizontal, OFJSpace.s8)
                     .padding(.vertical, OFJSpace.s6)
                     .frame(minHeight: OFJLayout.minimumHitTarget)
-                    .background(
-                        isSelected ? Color.accentColor.opacity(0.10) : Color.clear,
-                        in: .rect(cornerRadius: OFJRadius.control, style: .continuous)
-                    )
                     .contentShape(.rect(cornerRadius: OFJRadius.control, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -425,6 +421,21 @@ private struct ModeRevealShape: Shape {
     }
 }
 
+struct AssistantModeTriggerLabel: View {
+    let selection: ChatModelPreference
+
+    var body: some View {
+        HStack(spacing: OFJSpace.s4) {
+            Image(systemName: selection.composerSymbol)
+                .font(.caption2.weight(.semibold))
+            Text(selection.displayName)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(selection == .smart ? Color.accentColor : .secondary)
+    }
+}
+
 struct AssistantModeMorph: ViewModifier, Animatable {
     var progress: Double
     let chip: CGSize
@@ -448,11 +459,10 @@ struct AssistantModeMorph: ViewModifier, Animatable {
                     Color.clear
                         .frame(width: rect.width, height: rect.height)
                         .glassEffect(.regular, in: .rect(cornerRadius: reveal.radius, style: .continuous))
+                        .opacity(reduceMotion ? 1 : AssistantMorphCurve.menuGlassOpacity(at: progress))
                         .position(x: rect.midX, y: rect.midY)
                     if !reduceMotion {
-                        Label(selection.displayName, systemImage: selection.composerSymbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                        AssistantModeTriggerLabel(selection: selection)
                             .position(x: offset + chip.width / 2, y: proxy.size.height - chip.height / 2)
                             .opacity(AssistantMorphCurve.clamp(1 - progress * 3))
                             .accessibilityHidden(true)
