@@ -95,31 +95,36 @@ struct FoodBankPreviewPane: View {
     }
 
     private var actionRow: some View {
-        HStack(spacing: OFJSpace.s12) {
+        VStack(spacing: OFJSpace.s8) {
             Button(action: onLog) {
                 Label("Log to Journal", systemImage: "plus.circle.fill")
+                    .lineLimit(1)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .accessibilityIdentifier("food-bank.preview.log")
 
-            Button(action: onEdit) {
-                Label(food.kind == .single ? "Edit Food" : "Edit Template", systemImage: "pencil")
-            }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .accessibilityHint("Changes this saved food for future logs. Past journal entries are unchanged.")
-            .accessibilityIdentifier("food-bank.preview.edit")
+            HStack(spacing: OFJSpace.s8) {
+                Button(action: onEdit) {
+                    Label(food.kind == .single ? "Edit Food" : "Edit Template", systemImage: "pencil")
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .accessibilityHint("Changes this saved food for future logs. Past journal entries are unchanged.")
+                .accessibilityIdentifier("food-bank.preview.edit")
 
-            Button(action: onToggleShelf) {
-                Label(food.isOnShelf ? "Remove from Shelf" : "Add to Shelf",
-                      systemImage: food.isOnShelf ? "cabinet.fill" : "cabinet")
-                    .labelStyle(.iconOnly)
+                Button(action: onToggleShelf) {
+                    Label(food.isOnShelf ? "Remove from Shelf" : "Add to Shelf",
+                          systemImage: food.isOnShelf ? "cabinet.fill" : "cabinet")
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("food-bank.preview.shelf")
             }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .accessibilityLabel(food.isOnShelf ? "Remove from Shelf" : "Add to Shelf")
+            .controlSize(.regular)
         }
     }
 

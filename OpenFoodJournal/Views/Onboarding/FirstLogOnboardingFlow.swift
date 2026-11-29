@@ -42,7 +42,9 @@ struct FirstLogOnboardingFlow: View {
                     .frame(width: OFJTabletMetrics.onboardingRailWidth)
                     Divider().ignoresSafeArea()
                 }
-                flow
+                // Beside the rail the step fills the remaining width; alone
+                // (iPhone, narrow windows) it keeps its readable cap.
+                flow(maxWidth: layout.isTablet ? .infinity : 760)
             }
         }
         .interactiveDismissDisabled()
@@ -76,7 +78,7 @@ struct FirstLogOnboardingFlow: View {
         }
     }
 
-    private var flow: some View {
+    private func flow(maxWidth: CGFloat) -> some View {
         NavigationStack(path: $path) {
             FirstLogWelcomeView(
                 onStart: { path.append(.practice) },
@@ -111,7 +113,7 @@ struct FirstLogOnboardingFlow: View {
                 }
             }
         }
-        .frame(maxWidth: 760)
+        .frame(maxWidth: maxWidth)
         .frame(maxWidth: .infinity)
     }
 
@@ -188,7 +190,9 @@ private struct FirstLogProgressRail: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(index >= current)
+                    // Back-only: later steps unlock through each step's action.
+                    // Not `.disabled`, which would dim the current step.
+                    .allowsHitTesting(index < current)
                     .hoverEffect(.highlight)
                     .accessibilityLabel("Step \(index + 1) of \(titles.count), \(title)")
                     .accessibilityValue(index < current ? "Completed" : (index == current ? "Current" : "Not started"))

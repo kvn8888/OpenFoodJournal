@@ -129,9 +129,9 @@ final class IPadDesignReviewTests: XCTestCase {
         tap(id: "settings.hub.goals")
         hold(1.6)
         capture("a1-14-settings-goals")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(from: "Goals & Meals")
         hold(1.0)
-        app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
+        goBack(from: "Settings")
         hold(1.8)
         XCTAssertTrue(element("journal.overview").waitForExistence(timeout: 6), "Back to the Journal overview")
         capture("a1-15-journal-return")
@@ -175,7 +175,7 @@ final class IPadDesignReviewTests: XCTestCase {
         tap(id: "journal.settings")
         hold(1.6)
         capture("a2-07-settings-portrait")
-        app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
+        goBack(from: "Settings")
         hold(1.2)
     }
 
@@ -363,6 +363,23 @@ final class IPadDesignReviewTests: XCTestCase {
             }
         }
         XCTFail("Could not open the \(title) tab", file: file, line: line)
+    }
+
+    /// iPad puts the floating tab bar inside the navigation bar, so "first
+    /// button" is not the back button. Use the system back button identity.
+    private func goBack(from title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let bar = app.navigationBars[title].firstMatch
+        let back = bar.buttons["BackButton"].firstMatch
+        if back.waitForExistence(timeout: 3) {
+            back.tap()
+            return
+        }
+        let labeled = bar.buttons.matching(NSPredicate(format: "label IN %@", ["Back", "Settings", "August 2026"])).firstMatch
+        if labeled.exists {
+            labeled.tap()
+            return
+        }
+        XCTFail("No back button on \(title)", file: file, line: line)
     }
 
     private func capture(_ name: String) {
