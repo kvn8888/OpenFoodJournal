@@ -642,7 +642,10 @@ struct UserGoalsRecord: Codable {
     var dailyCarbs: Double
     var dailyFat: Double
 
+    var micronutrientOverrides: [String: Double]?
+
     init(goals: UserGoals) {
+        micronutrientOverrides = goals.micronutrientOverrides
         dailyCalories = goals.dailyCalories
         dailyProtein = goals.dailyProtein
         dailyCarbs = goals.dailyCarbs
@@ -654,6 +657,7 @@ struct UserGoalsRecord: Codable {
         goals.dailyProtein = dailyProtein
         goals.dailyCarbs = dailyCarbs
         goals.dailyFat = dailyFat
+        if let micronutrientOverrides { goals.replaceMicronutrientOverrides(micronutrientOverrides) }
     }
 }
 

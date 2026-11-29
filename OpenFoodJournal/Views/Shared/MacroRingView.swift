@@ -72,7 +72,7 @@ struct MacroRingView: View {
         }
         .frame(width: 56, alignment: .top)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label): \(Int(value)) of \(Int(goal)) \(unit)")
+        .accessibilityLabel("\(label): \(Int(value)) of \(goal.formatted()) \(unit)")
     }
 }
 

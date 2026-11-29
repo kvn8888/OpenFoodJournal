@@ -3427,12 +3427,19 @@ final class ChatService {
     }
 
     private var goalsValue: JSONValue {
-        .object([
+        var values: [String: JSONValue] = [
             "calories": .number(userGoals.dailyCalories),
             "protein": .number(userGoals.dailyProtein),
             "carbs": .number(userGoals.dailyCarbs),
             "fat": .number(userGoals.dailyFat),
-        ])
+        ]
+        let overrides = userGoals.micronutrientOverrides
+        if !overrides.isEmpty {
+            values["personal_micronutrient_targets"] = .object(Dictionary(uniqueKeysWithValues: overrides.compactMap { id, value in
+                KnownMicronutrients.byID[id].map { (id, JSONValue.object(["value": .number(value), "unit": .string($0.unit)])) }
+            }))
+        }
+        return .object(values)
     }
 
     private func getGoals() -> ToolOutcome {

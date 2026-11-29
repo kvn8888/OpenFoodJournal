@@ -432,6 +432,7 @@ enum SettingsHubRoute: Hashable {
     case appearance
     case journalBackground
     case goalsMeals
+    case micronutrientGoals
     case ai
     case scanning
     case assistant
@@ -472,6 +473,7 @@ enum SettingsHubSearchIndex {
             .init(icon: .journal, title: "Journal background gradient", crumb: "Appearance", route: .journalBackground, keywords: "color colour gradient glow background tint calorie state below near met over strength intensity theme ring"),
             .init(icon: .image, title: "Show food images", crumb: "Appearance", route: .appearance, keywords: "journal photos pictures thumbnails"),
             .init(icon: .goals, title: "Daily goals", crumb: "Goals & meals", route: .goalsMeals, keywords: "calories protein carbs fat macro targets kcal"),
+            .init(icon: .goals, title: "Micronutrient goals", crumb: "Goals & meals", route: .micronutrientGoals, keywords: "daily value personal target " + KnownMicronutrients.all.map(\.name).joined(separator: " ")),
             .init(icon: .mealSchedule, title: "Meal schedule", crumb: "Goals & meals", route: .goalsMeals, keywords: "breakfast lunch dinner time snack windows"),
             .init(icon: .scan, title: "Scanning provider", crumb: "AI & models", route: .scanning, keywords: "gemini openrouter openai compatible pro lite model ocr camera photo label"),
             .init(icon: .assistant, title: "Assistant model", crumb: "AI & models", route: .assistant, keywords: "chat azure openai anthropic muse spark fast smart context deployment"),

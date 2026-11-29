@@ -920,11 +920,14 @@ extension URLSession: ChatURLFetching {}
 
 @MainActor
 protocol ChatGoalsProviding: AnyObject {
+    var micronutrientOverrides: [String: Double] { get }
     var dailyCalories: Double { get set }
     var dailyProtein: Double { get set }
     var dailyCarbs: Double { get set }
     var dailyFat: Double { get set }
 }
+
+extension ChatGoalsProviding { var micronutrientOverrides: [String: Double] { [:] } }
 
 extension UserGoals: ChatGoalsProviding {}
 

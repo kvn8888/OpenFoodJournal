@@ -110,7 +110,7 @@ struct ShelfRecommendationSettingsView: View {
 
             Section {
                 Toggle("Limit calories to goal", isOn: hardCapCaloriesBinding)
-                Toggle("Limit sodium to Daily Value", isOn: hardCapSodiumBinding)
+                Toggle("Limit sodium to daily goal", isOn: hardCapSodiumBinding)
             } header: {
                 Text("Limits")
             } footer: {

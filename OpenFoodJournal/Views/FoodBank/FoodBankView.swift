@@ -114,8 +114,10 @@ struct FoodBankView: View {
             goals: ShelfNutritionGoals(
                 calories: goals.dailyCalories,
                 protein: goals.dailyProtein,
+                fiber: goals.target(for: KnownMicronutrients.fiber),
                 carbs: goals.dailyCarbs,
-                fat: goals.dailyFat
+                fat: goals.dailyFat,
+                sodium: goals.target(for: KnownMicronutrients.sodium)
             ),
             configuration: configuration,
             rollingWeekContext: shelfRollingWeekContext()

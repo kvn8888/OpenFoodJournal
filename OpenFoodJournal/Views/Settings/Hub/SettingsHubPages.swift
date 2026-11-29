@@ -18,6 +18,7 @@ struct SettingsHubDestination: View {
         case .appearance: SettingsHubAppearancePage()
         case .journalBackground: JournalBackgroundEditor()
         case .goalsMeals: SettingsHubGoalsMealsPage()
+        case .micronutrientGoals: MicronutrientGoalsPage()
         case .ai: SettingsHubAIPage()
         case .scanning: SettingsHubScanningPage()
         case .assistant: SettingsHubAssistantPage()
@@ -206,6 +207,10 @@ struct SettingsHubGoalsMealsPage: View {
                         .foregroundStyle(SettingsHubColor.secondaryText)
                         .ofjNumericTextTransition(value: macroCalories)
                 }
+            }
+
+            SettingsHubModule {
+                SettingsHubNavigationRow(icon: .goals, title: "Micronutrient goals", route: .micronutrientGoals)
             }
 
             SettingsHubModule("Start times", iconRows: false) {
