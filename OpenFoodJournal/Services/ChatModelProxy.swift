@@ -792,6 +792,21 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.completed)
             return ChatModelTurn(text: "not valid checkpoint json")
         }
+        if request.systemPrompt.contains("Create a specific title") {
+            // Deterministic local title from the opening user message.
+            let opening = request.messages.first { $0.role == .user }?.parts.compactMap { part -> String? in
+                if case .text(let text) = part { return text }
+                return nil
+            }.joined(separator: " ") ?? ""
+            let words = opening
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { $0.count > 3 }
+                .prefix(4)
+                .map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }
+            onEvent(.providerEvent(kind: "scripted.title"))
+            onEvent(.completed)
+            return ChatModelTurn(text: words.isEmpty ? "Nutrition Check-in" : words.joined(separator: " "))
+        }
         let shouldBlock = request.messages.contains { message in
             message.parts.contains { part in
                 if case .text(let text) = part { return text.contains("UI_TEST_BLOCK") }

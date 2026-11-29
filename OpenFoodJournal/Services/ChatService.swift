@@ -744,6 +744,13 @@ final class ChatService {
         return true
     }
 
+    func deleteConversation(_ thread: ChatThread) {
+        guard activeThreadID != thread.id else { return }
+        photoStore?.queueDeletion(thread.safeMessages.flatMap(\.safeAttachments))
+        modelContext.delete(thread)
+        if (try? modelContext.save()) != nil { photoStore?.schedule() }
+    }
+
     func repairTranscriptOrdering(in thread: ChatThread) {
         if repairMessageOrdering(in: thread) {
             try? modelContext.save()
