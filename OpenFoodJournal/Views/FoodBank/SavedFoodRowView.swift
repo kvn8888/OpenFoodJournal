@@ -72,54 +72,23 @@ struct SavedFoodRowView: View {
             }
             .frame(width: FoodIconMetrics.columnWidth)
 
-            // ── Center: Food name + serving info ──
-            VStack(alignment: .leading, spacing: 2) {
-                // Show brand above food name if available
-                if let brand = food.brand, !brand.isEmpty {
-                    Text(brand)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            if food.isOnShelf {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        foodDetails.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 0)
+                        trailingSummary
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        foodDetails
+                        trailingSummary
+                    }
                 }
-
-                Text(food.name)
-                    .font(.body)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-
-                if food.kind == .calculator {
-                    Label("Calculator · \(food.calculatorIngredients.count) ingredient\(food.calculatorIngredients.count == 1 ? "" : "s")", systemImage: "slider.horizontal.3")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else if food.kind == .composite {
-                    Label("Composite", systemImage: "square.stack.3d.up")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                // Show serving size if available
-                if let serving = food.servingSize {
-                    Text(serving)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer()
-
-            // ── Right: Macro chips matching the journal's EntryRowView ──
-            if food.kind == .calculator {
-                Text("\(food.calculatorIngredients.count) item\(food.calculatorIngredients.count == 1 ? "" : "s")")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .ofjNumericTextTransition(
-                        value: food.calculatorIngredients.count
-                    )
-            } else if !dynamicTypeSize.isAccessibilitySize {
-                FoodMacroPill(protein: food.protein, carbs: food.carbs, fat: food.fat)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                foodDetails
+                Spacer()
+                trailingSummary
             }
         }
         .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 8) {
@@ -139,6 +108,66 @@ struct SavedFoodRowView: View {
         // Ensures the full row area is tappable/swipeable, even when brand is
         // absent and the row is shorter — prevents swipe gesture lag on compact rows
         .contentShape(Rectangle())
+    }
+
+    private var foodDetails: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // Show brand above food name if available
+            if let brand = food.brand, !brand.isEmpty {
+                Text(brand)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(food.name)
+                    .font(.body.weight(.medium))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                if food.isOnShelf {
+                    Label("On Shelf", systemImage: "cabinet.fill")
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            if food.kind == .calculator {
+                Label("Calculator · \(food.calculatorIngredients.count) ingredient\(food.calculatorIngredients.count == 1 ? "" : "s")", systemImage: "slider.horizontal.3")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else if food.kind == .composite {
+                Label("Composite", systemImage: "square.stack.3d.up")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            // Show serving size if available
+            if let serving = food.servingSize {
+                Text(serving)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var trailingSummary: some View {
+        if food.kind == .calculator {
+            Text("\(food.calculatorIngredients.count) item\(food.calculatorIngredients.count == 1 ? "" : "s")")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .ofjNumericTextTransition(
+                    value: food.calculatorIngredients.count
+                )
+        } else if !dynamicTypeSize.isAccessibilitySize {
+            FoodMacroPill(protein: food.protein, carbs: food.carbs, fat: food.fat)
+        }
     }
 }
 

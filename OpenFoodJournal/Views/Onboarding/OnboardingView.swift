@@ -55,6 +55,14 @@ struct OnboardingView: View {
     }
 
     var body: some View {
+        #if DEBUG || PREVIEW
+        FirstLogOnboardingFlow()
+        #else
+        existingPages
+        #endif
+    }
+
+    private var existingPages: some View {
         TabView(selection: $currentPage) {
             // Page 0: Welcome
             welcomePage
