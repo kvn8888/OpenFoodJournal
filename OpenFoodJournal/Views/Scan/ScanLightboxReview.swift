@@ -66,9 +66,7 @@ struct ScanLightboxReview: View {
     }
 
     var body: some View {
-        ZStack {
-            ambientBackdrop
-
+        Group {
             if verticalSizeClass == .compact {
                 HStack(spacing: M.sideInset) {
                     VStack(spacing: 0) {
@@ -99,6 +97,10 @@ struct ScanLightboxReview: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A fill-cropped photo may extend beyond the sheet. It must never
+        // enlarge the foreground layout or move the grabber above its edge.
+        .background { ambientBackdrop }
         .environment(\.colorScheme, .dark)
         .foregroundStyle(.white)
         .onChange(of: retakeFrame) { reportOrigins() }

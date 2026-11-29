@@ -129,13 +129,8 @@ private struct LiveScanCaptureView: View {
 
     var body: some View {
         ZStack {
-            // Attach the preview layer immediately so the sheet is not waiting
-            // on startRunning(). Frames appear when the session queue finishes.
             if cameraPermissionDenied && !usesDemoCamera {
-                Color.black.ignoresSafeArea()
                 CameraPermissionView()
-            } else {
-                viewfinder
             }
 
             if usesLightboxReview && !capturedPhotos.isEmpty {
@@ -207,6 +202,14 @@ private struct LiveScanCaptureView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if cameraPermissionDenied && !usesDemoCamera {
+                Color.black.ignoresSafeArea()
+            } else {
+                viewfinder
             }
         }
         .coordinateSpace(.named(ScanLightboxMetrics.coordinateSpace))
