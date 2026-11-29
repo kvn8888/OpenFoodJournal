@@ -333,54 +333,55 @@ struct AssistantModelModePanel: View {
     let selection: ChatModelPreference
     let onSelect: (ChatModelPreference) -> Void
     var body: some View {
-            VStack(alignment: .leading, spacing: OFJSpace.s4) {
-                ForEach(ChatModelPreference.allCases) { mode in
-                    let isSelected = mode == selection
-                    Button {
-                        onSelect(mode)
-                    } label: {
-                        HStack(spacing: OFJSpace.s12) {
-                            Image(systemName: mode.composerSymbol)
+        VStack(alignment: .leading, spacing: OFJSpace.s4) {
+            ForEach(ChatModelPreference.allCases) { mode in
+                let isSelected = mode == selection
+                Button {
+                    onSelect(mode)
+                } label: {
+                    HStack(spacing: OFJSpace.s12) {
+                        Image(systemName: mode.composerSymbol)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .frame(width: 32, height: 32)
+                            .background(
+                                (isSelected ? Color.accentColor : Color.secondary).opacity(0.14),
+                                in: .rect(cornerRadius: OFJRadius.badge, style: .continuous)
+                            )
+
+                        VStack(alignment: .leading, spacing: OFJSpace.s1) {
+                            Text(mode.displayName)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                                .frame(width: 32, height: 32)
-                                .background(
-                                    (isSelected ? Color.accentColor : Color.secondary).opacity(0.14),
-                                    in: .rect(cornerRadius: OFJRadius.badge, style: .continuous)
-                                )
-
-                            VStack(alignment: .leading, spacing: OFJSpace.s1) {
-                                Text(mode.displayName)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text(mode.composerSubtitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-
-                            Spacer(minLength: 0)
-
-                            if isSelected {
-                                Image(systemName: "checkmark")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color.accentColor)
-                            }
+                                .foregroundStyle(.primary)
+                            Text(mode.composerSubtitle)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
-                        .padding(.horizontal, OFJSpace.s8)
-                        .padding(.vertical, OFJSpace.s6)
-                        .frame(minHeight: OFJLayout.minimumHitTarget)
-                        .background(
-                            isSelected ? Color.accentColor.opacity(0.10) : Color.clear,
-                            in: .rect(cornerRadius: OFJRadius.control, style: .continuous)
-                        )
-                        .contentShape(.rect(cornerRadius: OFJRadius.control, style: .continuous))
+
+                        Spacer(minLength: 0)
+
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color.accentColor)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .accessibilityIdentifier("assistant.model-mode.\(mode.rawValue)")
+                    .padding(.horizontal, OFJSpace.s8)
+                    .padding(.vertical, OFJSpace.s6)
+                    .frame(minHeight: OFJLayout.minimumHitTarget)
+                    .background(
+                        isSelected ? Color.accentColor.opacity(0.10) : Color.clear,
+                        in: .rect(cornerRadius: OFJRadius.control, style: .continuous)
+                    )
+                    .contentShape(.rect(cornerRadius: OFJRadius.control, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("assistant.model-mode.\(mode.rawValue)")
             }
+        }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistant.model-mode-panel")
     }
 }
