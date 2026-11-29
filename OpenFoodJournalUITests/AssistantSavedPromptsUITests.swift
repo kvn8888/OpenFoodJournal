@@ -130,7 +130,7 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         dismissKeyboard()
         capture("12-instructions-custom")
 
-        app.tabBars.buttons["Assistant"].tap()
+        tab("Assistant").tap()
         let input = app.textViews["assistant.input"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         send("First check", in: input)
@@ -147,7 +147,7 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         XCTAssertTrue(confirmations.element(boundBy: 1).waitForExistence(timeout: 3))
         confirmations.allElementsBoundByIndex.last?.tap()
 
-        app.tabBars.buttons["Assistant"].tap()
+        tab("Assistant").tap()
         send("Third check", in: input)
         XCTAssertTrue(waitForCount("UI test response with a durable source.", 1))
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "UI test response using custom instructions.")).count, 2)
@@ -156,8 +156,15 @@ final class AssistantSavedPromptsUITests: XCTestCase {
 
     // MARK: Helpers
 
+    /// iPhone exposes a bottom tab bar; iPadOS shows tabs as top buttons.
+    private func tab(_ title: String) -> XCUIElement {
+        let barButton = app.tabBars.buttons[title]
+        if barButton.waitForExistence(timeout: 2) { return barButton }
+        return app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
+    }
+
     private func openAssistantInstructions() {
-        app.tabBars.buttons["Journal"].tap()
+        tab("Journal").tap()
         if app.switches["settings.assistant.custom-instructions.toggle"].waitForExistence(timeout: 1) { return }
         let settings = app.buttons["journal.settings"]
         if settings.waitForExistence(timeout: 3) { settings.tap() }
@@ -288,7 +295,9 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         let gap = keyboard.frame.minY - composer.frame.maxY
         note("Composer-to-keyboard gap: \(gap) pt")
         XCTAssertGreaterThanOrEqual(gap, -1)
-        XCTAssertLessThan(gap, 24, "Excess space between the composer and the keyboard")
+        // XCUI's keyboard frame starts below the predictive row (iPhone) or
+        // shortcut bar (iPad), which the composer rests directly on.
+        XCTAssertLessThan(gap, 72, "Excess space between the composer and the keyboard")
     }
 
     private func note(_ text: String) {
