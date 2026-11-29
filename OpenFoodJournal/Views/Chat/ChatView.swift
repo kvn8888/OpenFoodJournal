@@ -1674,8 +1674,10 @@ struct ChatView: View {
 
     private func beginEditing(_ message: ChatMessage) {
         guard message.role == .user, !chatService.isStreaming else { return }
-        let staged = message.safeAttachments.map {
-            ChatDraftAttachment(data: $0.data, mimeType: $0.mimeType, filename: $0.filename)
+        let staged = message.safeAttachments.map { attachment in
+            let draft = ChatDraftAttachment(data: attachment.data, mimeType: attachment.mimeType, filename: attachment.filename)
+            sendFlight.images.alias(attachment.id, to: draft.id)
+            return draft
         }
         withAnimation(composerSurfaceAnimation) {
             editingMessageID = message.id

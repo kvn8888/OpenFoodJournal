@@ -302,10 +302,19 @@ private struct AssistantSendDestinationModifier: ViewModifier {
         let concealed = coordinator?.isConcealed(key) ?? false
         content
             .opacity(concealed ? 0 : 1)
-            .onGeometryChange(for: CGRect.self) { proxy in
-                proxy.frame(in: .named(AssistantComposerStage.coordinateSpace))
-            } action: { frame in
-                coordinator?.report(key, frame: frame)
+            .background {
+                // An edit can reuse the same bubble at exactly the same frame.
+                // Mount a fresh probe for each flight, including on a stationary row.
+                if concealed, let coordinator, let flightID = coordinator.flight?.id {
+                    Color.clear
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .named(AssistantComposerStage.coordinateSpace))
+                        } action: { frame in
+                            guard coordinator.flight?.id == flightID else { return }
+                            coordinator.report(key, frame: frame)
+                        }
+                        .id(flightID)
+                }
             }
     }
 }

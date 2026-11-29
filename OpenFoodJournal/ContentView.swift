@@ -35,7 +35,7 @@ struct ContentView: View {
             Tab("Journal", image: "JournalTab", value: .journal) {
                 DailyLogView()
             }
-            Tab("Food Bank", systemImage: "refrigerator", value: .foodBank) {
+            Tab("Food Bank", image: "FoodBankTab", value: .foodBank) {
                 FoodBankView()
             }
             Tab("History", image: "HistoryTab", value: .history) {
