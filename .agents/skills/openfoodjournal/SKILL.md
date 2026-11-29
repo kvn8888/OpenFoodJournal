@@ -33,8 +33,12 @@ MacrosApp (creates ModelContainer w/ CloudKit + @Observable services)
        ├─ History tab → HistoryView (CalendarGridView with progress rings, MacroChartView, macro cards → NutritionDetailView)
        └─ Assistant tab → ChatView (streaming AI chat over nutrition data, persistent CloudKit-synced threads)
 
-Journal's top-right Settings toolbar control pushes `SettingsView` on the Journal
-`NavigationStack`. Settings is intentionally not a persistent root tab.
+Journal's top-right Settings toolbar control pushes Settings on the Journal
+`NavigationStack`. Settings is intentionally not a persistent root tab. Release
+pushes `SettingsView`; Preview and Debug push the Modular Hub `SettingsHubView`
+(`Views/Settings/Hub/`, gated by `SettingsHubFeature`). Both read and write the
+same AppStorage keys, Keychain accounts, and services, so switching lanes keeps
+saved values.
 ```
 
 **Radial FAB**: DailyLogView uses `RadialMenuButton` — a "+" icon at bottom center that fans out Scan / Manual / Containers / Food Bank in an upper semicircle (210°–330°). Supports tap-to-toggle and drag-to-action. Containers are accessed from here instead of a separate tab.

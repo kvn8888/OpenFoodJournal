@@ -8,7 +8,7 @@ release state. It is not a required release check.
 ## Run it
 
 For a pull request targeting `testflight` or `app-store`, add the `ci:screenshots`
-label. The workflow captures all seven screens in light and dark mode. New commits
+label. The workflow captures every screen (the seven app screens plus five Modular Hub Settings pages) in light and dark mode. New commits
 to a labeled PR refresh the gallery; unlabeled PRs skip the screenshot job.
 
 ```bash
@@ -24,7 +24,7 @@ Inputs are:
 
 | Input | Values | Default |
 | --- | --- | --- |
-| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings` | `all` |
+| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai` | `all` |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max` | `iPhone 17 Pro` |
 
