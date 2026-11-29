@@ -216,8 +216,14 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         XCTFail("Select All did not appear in the edit menu")
     }
 
+    /// A focused field that still holds the saved selection loses it to one
+    /// delete; otherwise select everything first.
     private func clear(_ field: XCUIElement) {
-        field.tap()
+        if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true {
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+        } else {
+            field.tap()
+        }
         let value = field.value as? String ?? ""
         guard !value.isEmpty, value != field.placeholderValue else { return }
         selectAll(in: field)
