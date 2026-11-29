@@ -42,6 +42,10 @@ Living reference for every visual and interaction pattern in the app. Consult be
 
 ### Journal Calendar Calorie Colors
 
+Settings → Appearance → Background gradient edits the two gradient colors and calendar ring for each of the four states. Light/Dark and state selection in the editor are previews. Near goal initially follows Below goal for its gradient; its ring is always independently editable. Strength (0–200%) affects the gradient only. The weekly and monthly calendar rings read the same local palette. The shared Journal, History and nutrition-detail backgrounds use it. The following are the adaptive defaults.
+
+The editor follows the owner-approved 2026-11-28 design (`journal-background-mobile.png`): one card with a fixed-size miniature Journal (402×874 pt layout scaled 0.34, using the production `JournalCalorieBackground`) beside a "Preview only" badge, a Light/Dark segmented picker, and four always-visible calorie-state choices with ring indicators and thresholds. Below it, `<State> colors` lists Inner, Outer, and Ring color rows: a Default pill, six wrapping 32 pt swatches, and a rainbow "+" that wraps the native `ColorPicker`. Then come Strength (Off/Default/Bold) and an accent-tinted Restore row. The preview card stays pinned while the controls scroll, except on short screens and at accessibility sizes. At accessibility sizes the card stacks vertically, and the title and value pairs stack too. Do not port the playground's DEMO pill.
+
 These roles apply only to `WeeklyCalendarStrip` and the selected-day Journal background. They do not recolor History or other progress components.
 
 | Status | Ring | Threshold | Journal background |

@@ -23,6 +23,7 @@ struct MacrosApp: App {
     @State private var navigation: AppNavigationRouter
     @State private var offService = OpenFoodFactsService()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue =
         OFJAccentTheme.defaultTheme.rawValue
 
@@ -242,6 +243,7 @@ struct MacrosApp: App {
                     .cursorAtEnd()
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
+                    .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -294,6 +296,7 @@ struct MacrosApp: App {
                 OnboardingView()
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
+                    .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
