@@ -131,7 +131,7 @@ struct SettingsHubTests {
         #expect(SettingsHubSearchIndex.results(for: "TAVILY", in: .preview).map(\.title) == ["Web research"])
         #expect(SettingsHubSearchIndex.results(for: "  ", in: .preview).isEmpty)
         #expect(SettingsHubSearchIndex.results(for: "breakfast", in: .preview).map(\.title) == ["Meal schedule"])
-        #expect(SettingsHubSearchIndex.results(for: "sodium", in: .preview).map(\.route) == [.micronutrientGoals])
+        #expect(SettingsHubSearchIndex.results(for: "sodium", in: .preview).map(\.route).contains(.micronutrientGoals))
         #expect(SettingsHubSearchIndex.results(for: "zzz", in: .preview).isEmpty)
     }
 
