@@ -66,8 +66,10 @@ final class AssistantPhotoStore {
         let owner = try await remote.owner()
         for id in ids {
             try Task.checkCancellation()
-            guard let attachment = context.model(for: id) as? ChatAttachment,
-                  attachment.modelContext != nil, !attachment.isDeleted, !attachment.photoOffloaded,
+            // Other tasks can delete a pending row during the preceding upload.
+            // Fetch for existence; model(for:) can return a fault for a deleted ID.
+            let row = FetchDescriptor<ChatAttachment>(predicate: #Predicate { $0.persistentModelID == id })
+            guard let attachment = try context.fetch(row).first, !attachment.photoOffloaded,
                   !attachment.data.isEmpty else { continue }
             let bytes = attachment.data
             let ref = attachment.photoReference ?? AssistantPhotoReference(
