@@ -132,6 +132,45 @@ struct AssistantComposerChoreographyTests {
         #expect(coordinator.flight == nil)
     }
 
+    @Test("resending an edited photo and caption starts a flight to an existing stationary row")
+    func stationaryEditDestinations() async throws {
+        let coordinator = AssistantSendFlightCoordinator()
+        coordinator.reduceMotion = { false }
+        let messageID = UUID()
+        let photo = AssistantSendFlightCoordinator.DestinationKey.attachment(UUID())
+        let caption = AssistantSendFlightCoordinator.DestinationKey.text(messageID: messageID)
+        let transcript = VStack {
+            Color.blue.frame(width: 100, height: 100)
+                .assistantSendDestination(photo, coordinator: coordinator)
+            Text("Edited caption")
+                .assistantSendDestination(caption, coordinator: coordinator)
+        }
+        .coordinateSpace(name: AssistantComposerStage.coordinateSpace)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: transcript)
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            coordinator.cancel()
+        }
+        window.layoutIfNeeded()
+        // Let the existing row finish its initial layout before sending again.
+        try await Task.sleep(for: .milliseconds(80))
+        let source = CGRect(x: 20, y: 550, width: 80, height: 90)
+        coordinator.begin(messageID: messageID, items: [
+            .init(id: photo, source: source, content: .image(UIImage(), sourceRadius: 15, targetRadius: 14)),
+            .init(id: caption, source: source, content: .text("Edited caption")),
+        ])
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while coordinator.flight != nil, coordinator.flight?.startedAt == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(coordinator.flight?.startedAt != nil)
+        #expect(coordinator.destinations[photo] != nil)
+        #expect(coordinator.destinations[caption] != nil)
+    }
+
     // MARK: `+` → panel morph
 
     @Test("the + surface starts on the control, ends on the panel, and reveals nearest rows first")
