@@ -154,13 +154,18 @@ def main():
                                              "--force", str(video)],
                                             stdout=(LOGS / f"record-{tag}-{attempt}.log").open("w"),
                                             stderr=subprocess.STDOUT)
+                record_started = time.time()
                 time.sleep(2)
                 bundle = ROOT / f"review-{LABEL}-{tag}.xcresult"
                 if bundle.exists():
                     shutil.rmtree(bundle)
-                code, _, seconds = run(f"test-{tag}-{attempt}", test_base + ["-resultBundlePath", str(bundle),
-                                       f"-only-testing:OpenFoodJournalUITests/{test}", "test-without-building"],
-                                       env=env, check=False)
+                code, test_log, seconds = run(f"test-{tag}-{attempt}", test_base + ["-resultBundlePath", str(bundle),
+                                              f"-only-testing:OpenFoodJournalUITests/{test}", "test-without-building"],
+                                              env=env, check=False)
+                # Orientation markers logged by the test, as seconds from the
+                # start of this recording (approximate: recorder start latency).
+                markers = [{"t": round(float(stamp) - record_started, 2), "orientation": name}
+                           for stamp, name in re.findall(r"OFJ-ORIENTATION ([0-9.]+) (portrait|landscape)", test_log)]
                 time.sleep(1.5)
                 recorder.send_signal(signal.SIGINT)
                 try:
@@ -177,6 +182,7 @@ def main():
                     continue
                 images = export_attachments(bundle, OUT / "screens", tag) if bundle.exists() else []
                 manifest["segments"].append({"test": test, "attempt": attempt, "exitCode": code, "seconds": seconds,
+                                             "orientationMarkers": markers,
                                              "video": video.name if video.exists() else None,
                                              "videoBytes": video.stat().st_size if video.exists() else 0,
                                              "screens": images,

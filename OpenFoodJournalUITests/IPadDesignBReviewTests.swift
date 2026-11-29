@@ -235,11 +235,11 @@ final class IPadDesignBReviewTests: XCTestCase {
         hold(1.4)
         capture("b3-01-draft-landscape-keyboard")
 
-        XCUIDevice.shared.orientation = .portrait
+        rotate(.portrait)
         hold(2.4)
         capture("b3-02-draft-portrait")
         XCTAssertEqual(quantityField().value as? String, "2", "Draft survives rotation to portrait")
-        XCUIDevice.shared.orientation = .landscapeLeft
+        rotate(.landscapeLeft)
         hold(2.4)
         capture("b3-03-draft-landscape-again")
         XCTAssertEqual(quantityField().value as? String, "2", "Draft survives rotation back")
@@ -355,7 +355,7 @@ final class IPadDesignBReviewTests: XCTestCase {
         tap(id: "onboarding.targets.continue")
         hold(1.8)
         capture("b5-09-assistant-provider")
-        XCUIDevice.shared.orientation = .portrait
+        rotate(.portrait)
         hold(2.2)
         capture("b5-10-portrait")
     }
@@ -376,10 +376,10 @@ final class IPadDesignBReviewTests: XCTestCase {
         } else {
             XCTFail("Composer input missing")
         }
-        XCUIDevice.shared.orientation = .portrait
+        rotate(.portrait)
         hold(2.4)
         capture("b6-03-portrait-photos-and-draft-kept")
-        XCUIDevice.shared.orientation = .landscapeLeft
+        rotate(.landscapeLeft)
         hold(2.4)
         capture("b6-04-landscape-again")
         XCTAssertTrue((input.value as? String ?? "").contains("good snack"), "Draft survives rotation")
@@ -393,7 +393,7 @@ final class IPadDesignBReviewTests: XCTestCase {
         environment: [String: String] = [:],
         arguments: [String] = []
     ) {
-        XCUIDevice.shared.orientation = orientation
+        rotate(orientation)
         app = XCUIApplication()
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
         app.launchEnvironment["OFJ_SCREENSHOT_MODE"] = "1"
@@ -409,6 +409,15 @@ final class IPadDesignBReviewTests: XCTestCase {
         if arguments.isEmpty {
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 20), "Journal did not load")
         }
+    }
+
+    /// Rotates the simulator (a real interface-orientation change) and logs
+    /// a wall-clock marker so the review script can turn each interval of
+    /// the portrait-framebuffer recording upright.
+    private func rotate(_ orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
+        let name = orientation == .portrait ? "portrait" : "landscape"
+        print("OFJ-ORIENTATION \(String(format: "%.3f", Date().timeIntervalSince1970)) \(name)")
     }
 
     private func hold(_ seconds: TimeInterval) {
