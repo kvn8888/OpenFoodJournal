@@ -6,11 +6,13 @@ On 2026-07-31, running a SwiftUI preview on the connected iPhone replaced the Te
 
 Do not run local `xcodebuild` for the shipping iOS app or use the physical iPhone for local development previews or app runs. Local verification previously interfered with signing artifacts in shared DerivedData. The availability of local simulator destinations can also change; never allow a development run to fall back to hardware. Authorized device UAT uses the separately installed OFJ Preview TestFlight app, not a local build.
 
-[Cloud CI](../../../../.github/workflows/cloud-ci.yml) compiles all app and test targets on the hosted `xcode-27` runner, using isolated DerivedData, then executes the non-UI unit tests on a hosted simulator. Pull requests to `testflight` and `app-store` run it automatically. For an explicitly authorized manual verification run:
+[Cloud CI](../../../../.github/workflows/cloud-ci.yml) compiles all app and test targets on the hosted `xcode-27` runner, using job-local DerivedData, then executes the non-UI unit tests on a hosted simulator. Pull requests to `testflight` and `app-store` run it automatically. For an explicitly authorized manual verification run:
 
 ```sh
 gh workflow run cloud-ci.yml --ref <branch>
 ```
+
+Cloud CI keeps the generic iOS build-for-testing, Preview device build and simulator test in sequence. It restores Xcode’s content-addressed compiler cache across eligible runs, with a fallback for changed sources on the same architecture and toolchain configuration. Signed archives, test results and other DerivedData products stay outside the cache.
 
 Report compilation and test status based on observed results, not an unrun build. The isolated macOS Journal design playground is separate from the shipping iOS target; follow its own README for use.
 
