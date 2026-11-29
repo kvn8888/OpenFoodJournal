@@ -20,7 +20,7 @@ This is the single source of truth for any LLM agent working on this project. Re
 | Build Verification | GitHub Cloud CI (`cloud-ci.yml`) runs hosted compile and unit tests. For an authorized manual run: `gh workflow run cloud-ci.yml --ref <branch>`. |
 | Build Notes | Do not build the shipping iOS app locally or run local development previews on the physical iPhone. Preserve Debug/Preview/Release data isolation; use isolated OFJ Preview TestFlight for authorized device UAT. See [build safety](references/build-safety.md). |
 | Release Automation | GitHub `xcode-27` Cloud CI pinned to stable Xcode 27.2; `testflight` builds OFJ Preview for UAT; `app-store` validates a reachable Preview manifest and builds or reuses the production Release candidate. |
-| AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
+| AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini, direct OpenAI, or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
 | App Entry | `MacrosApp` in `OpenFoodJournalApp.swift` |
 
 ## Architecture Overview
@@ -33,8 +33,12 @@ MacrosApp (creates ModelContainer w/ CloudKit + @Observable services)
        ├─ History tab → HistoryView (CalendarGridView with progress rings, MacroChartView, macro cards → NutritionDetailView)
        └─ Assistant tab → ChatView (streaming AI chat over nutrition data, persistent CloudKit-synced threads)
 
-Journal's top-right Settings toolbar control pushes `SettingsView` on the Journal
-`NavigationStack`. Settings is intentionally not a persistent root tab.
+Journal's top-right Settings toolbar control pushes Settings on the Journal
+`NavigationStack`. Settings is intentionally not a persistent root tab. Release
+pushes `SettingsView`; Preview and Debug push the Modular Hub `SettingsHubView`
+(`Views/Settings/Hub/`, gated by `SettingsHubFeature`). Both read and write the
+same AppStorage keys, Keychain accounts, and services, so switching lanes keeps
+saved values.
 ```
 
 **Radial FAB**: DailyLogView uses `RadialMenuButton` — a "+" icon at bottom center that fans out Scan / Manual / Containers / Food Bank in an upper semicircle (210°–330°). Supports tap-to-toggle and drag-to-action. Containers are accessed from here instead of a separate tab.
@@ -44,6 +48,12 @@ Journal's top-right Settings toolbar control pushes `SettingsView` on the Journa
 **Sheet management**: `DailyLogView` uses a single `DailyLogSheet` enum with `.sheet(item:)` — never multiple booleans.
 
 Journal appearance overrides are stored locally in `appearance.journalPalette.v1` and travel in the optional `journalPalette` field of an app settings backup. An older backup restores the adaptive defaults. See the UI skill for calorie state and preview behavior.
+
+The Settings hub’s Goals & Meals page supports personal daily nutrient targets keyed by canonical nutrient ID, stored locally in UserGoals and included in JSON backups. Use the personal target for progress and recommendations; retain KnownMicronutrients.dailyValue for FDA references and nutrition-label interpretation. A missing target falls back to the catalog value, including zero for nutrients with no DV.
+
+Fresh installations initialize the Assistant to direct OpenAI, first in the provider picker. Explicit Assistant selections and legacy shared provider selections take precedence. Native OpenAI Fast defaults to GPT-6.1 Terra and Smart to GPT-6.2 Sol; each is editable. Scanning has independent defaults. Azure keeps its existing deployment slots.
+
+The Food Bank image provider is independent from the Assistant and scanner. Direct OpenAI reuses the OpenAI Keychain account and calls only the official Images API with the editable image model (default GPT-Image-2.6 Flare). Custom OpenAI-compatible servers have their own credential, base URL and image model. JSON backups preserve the model choice and exclude credentials.
 
 ## Data Models
 
@@ -128,7 +138,7 @@ See [references/services.md](references/services.md) for full API contracts.
 - **`KeychainService`** — Static helper for secure Keychain storage (Security framework). Stores Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, Tavily, Parallel, and Exa API keys under dedicated accounts plus optional Turso mirror credentials. Provider choices, research modes, endpoints/deployments, editable model slugs, and context preset are non-secret UserDefaults/backup settings; API keys are never exported. Azure credentials may be attached only after `AzureOpenAIEndpointValidator` accepts the endpoint.
 - **`ServingConverter`** — Pure-value struct encapsulating all serving-unit conversion math. 4-strategy `factorFor(_:)` (ServingSize tables → direct mapping → chain → SI bridge), `availableUnits`, and `scaledCalories/Protein/Carbs/Fat`. Used by both `EditEntryView` and `LogFoodSheet` to eliminate duplicate conversion logic.
 - **`HealthKitService`** — Opt-in Apple Health sync. Writes calories/macros and every app-tracked dietary nutrient with an iOS 26.2 `HKQuantityTypeIdentifier` as separate `HKQuantitySample`s using deterministic `HKMetadataKeySyncIdentifier` values (`entry.id + nutrient key`). Supported writes include fiber, sugars, sodium, cholesterol, saturated/mono/polyunsaturated fat, vitamins A/C/D/E/K/B6/B12, thiamin, riboflavin, niacin, pantothenic acid, biotin, folate, calcium, iron, magnesium, phosphorus, potassium, zinc, copper, manganese, selenium, chromium, molybdenum, iodine, chloride, water, and caffeine. HealthKit does not expose separate write types for added sugars or trans fat; those stay in OpenFoodJournal only. Micronutrient lookup accepts both canonical IDs (`sodium`, `fiber`, `saturated_fat`) and legacy display-name keys (`Sodium`, `Fiber`, `Saturated Fat`) because historical entries contain both shapes. `NutritionEntry.healthKitWriteHash` includes a HealthKit export schema version so adding write mappings marks older successful exports stale for "Sync Missing Nutrition to Apple Health". Sync deletes only OpenFoodJournal-owned samples for an entry before saving replacements, so retries/edits are idempotent. Settings includes "Sync Missing Nutrition to Apple Health" for incremental stale rows and "Repair Apple Health Nutrition" for a forced historical rewrite when entries were previously marked synced with macro-only writes; forced repair also purges legacy no-sync samples written by this app by matching the entry food name across the affected local day before writing current samples. Reads `activeEnergyBurned`.
-- **`OpenFoodFactsService`** — Text search and barcode lookup against the Open Food Facts REST API. Search uses `search.openfoodfacts.org` (Elasticsearch-backed, the v1 CGI endpoint returns 503). Barcode lookup uses `world.openfoodfacts.org/api/v2/product/{code}`. `OFFProduct` model stores full nutrition and exposes `hasUsableNutrition`; text search and barcode lookup filter out zero-calorie/no-nutrition placeholder rows before showing or prefilling them. `lookupBarcode()` manages UI state (isLoading/errorMessage); internal `fetchProductByBarcode()` is stateless for batch use. Used by both `OpenFoodFactsSearchView` (text search) and `ScanCaptureView` (barcode camera scan). Settings has an Open Food Facts contribution status row backed by `off.contributionSuccessCount` and `off.lastContributionAt`; do not treat the contribution toggle itself as proof that a DB write happened.
+- **`OpenFoodFactsService`** — Barcode scans look up public product data. A missing or incomplete product opens manual entry; connectivity/decoding failures prompt a retry. With the contribution preference enabled, a validated retail barcode allows the user to review and share a separate nutrition-label photo. OFFLabelUpload submits only the barcode, re-encoded photo, image type and the contributor's OFF login. Debug/Preview writes target staging; Release writes target production. Counters advance only after a matching successful OFF receipt. Meal scans and journal saves do not upload journal data.
 - **`UserGoals`** — Daily targets for cal/protein/carbs/fat, persisted in UserDefaults.
 
 ## View Map

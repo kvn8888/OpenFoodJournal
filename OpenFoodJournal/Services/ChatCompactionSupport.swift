@@ -73,7 +73,7 @@ nonisolated enum ChatCompactionSupport {
                     lines.append("\(speaker): \(clipped(value, limit: characterLimit))")
                 case .attachment(let attachment):
                     lines.append(
-                        "\(speaker) attached \(attachment.filename) (\(attachment.mimeType), \(attachment.data.count) bytes; content not included)"
+                        "\(speaker) attached \(attachment.filename) (\(attachment.mimeType), \(attachment.byteCount) bytes; content not included)"
                     )
                 case .providerContinuation:
                     continue

@@ -163,6 +163,9 @@ final class HealthKitService {
 
     @discardableResult
     func sync(_ entry: NutritionEntry, in modelContext: ModelContext? = nil, force: Bool = false) async -> SyncResult {
+        #if PREVIEW
+        if PreviewSampleJournal.isSampleEntry(entry.id) { return .skipped }
+        #endif
         guard isAvailable, isAuthorized else { return .skipped }
 
         let writeHash = entry.healthKitWriteHash

@@ -24,9 +24,21 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()
 
+        // Debug runs the Modular Hub: provider settings live under AI & models.
+        let aiModule = app.descendants(matching: .any)["settings.hub.ai"]
+        XCTAssertTrue(scrollToElement(aiModule))
+        aiModule.tap()
+
+        let scanning = app.descendants(matching: .any)["settings.hub.scanning"]
+        XCTAssertTrue(scanning.waitForExistence(timeout: 5))
+        scanning.tap()
         let scanProvider = app.descendants(matching: .any)["settings.scan-provider"]
         XCTAssertTrue(scrollToElement(scanProvider))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
+        let assistant = app.descendants(matching: .any)["settings.hub.assistant"]
+        XCTAssertTrue(assistant.waitForExistence(timeout: 5))
+        assistant.tap()
         let assistantProvider = app.descendants(matching: .any)["settings.assistant-provider"]
         XCTAssertTrue(scrollToElement(assistantProvider))
         assistantProvider.tap()

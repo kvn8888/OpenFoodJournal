@@ -9,7 +9,9 @@ final class ScreenshotTests: XCTestCase {
             throw XCTSkip("Screenshot generation is an explicit CI action.")
         }
         continueAfterFailure = false
-        let supported: Set<String> = ["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"]
+        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai"]
+        let supported = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
+            .union(hubScreens)
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? supported : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -106,11 +108,44 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Today's nutrition"].waitForExistence(timeout: 10))
             capture("assistant")
         }
-        if screens.contains("settings") {
+        if screens.contains("settings") || !screens.isDisjoint(with: hubScreens) {
             tab("Journal")
             app.buttons["journal.settings"].tap()
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
-            capture("settings")
+            if screens.contains("settings") { capture("settings") }
+
+            // Modular Hub pages (Debug and Preview builds).
+            func openHub(_ identifier: String, title: String, screen: String) {
+                let row = app.descendants(matching: .any)[identifier]
+                for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
+                XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing \(identifier)")
+                row.tap()
+                XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
+                capture(screen)
+                app.navigationBars[title].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+            }
+            if screens.contains("settings-ai") {
+                openHub("settings.hub.ai", title: "AI & Models", screen: "settings-ai")
+            }
+            if screens.contains("settings-goals") {
+                openHub("settings.hub.goals", title: "Goals & Meals", screen: "settings-goals")
+            }
+            if screens.contains("settings-appearance") {
+                openHub("settings.hub.appearance", title: "Appearance", screen: "settings-appearance")
+            }
+            if screens.contains("settings-bottom") {
+                for _ in 0..<3 { app.swipeUp() }
+                capture("settings-bottom")
+                for _ in 0..<3 { app.swipeDown() }
+            }
+            if screens.contains("settings-search") {
+                let search = app.descendants(matching: .any)["settings.hub.search"]
+                XCTAssertTrue(search.waitForExistence(timeout: 10))
+                search.tap()
+                search.typeText("food")
+                capture("settings-search")
+            }
         }
         app.terminate()
     }

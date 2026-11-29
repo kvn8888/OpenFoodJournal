@@ -642,7 +642,10 @@ struct UserGoalsRecord: Codable {
     var dailyCarbs: Double
     var dailyFat: Double
 
+    var micronutrientOverrides: [String: Double]?
+
     init(goals: UserGoals) {
+        micronutrientOverrides = goals.micronutrientOverrides
         dailyCalories = goals.dailyCalories
         dailyProtein = goals.dailyProtein
         dailyCarbs = goals.dailyCarbs
@@ -654,6 +657,7 @@ struct UserGoalsRecord: Codable {
         goals.dailyProtein = dailyProtein
         goals.dailyCarbs = dailyCarbs
         goals.dailyFat = dailyFat
+        if let micronutrientOverrides { goals.replaceMicronutrientOverrides(micronutrientOverrides) }
     }
 }
 
@@ -686,6 +690,7 @@ struct AppSettingsRecord: Codable {
     var openAICompatibleEmojiModel: String
     var openAICompatibleFastModel: String
     var openAICompatibleSmartModel: String
+    var openAIImageModel: String
     var openAICompatibleImageModel: String
     var foodIconImageProvider: String
     var chatContextBudget: String
@@ -727,6 +732,7 @@ struct AppSettingsRecord: Codable {
         openAICompatibleEmojiModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAICompatibleFastModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
+        openAIImageModel: String = AIProviderSettings.defaultOpenAIImageModel,
         openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel,
         foodIconImageProvider: String = FoodIconImageProvider.gemini.rawValue,
         chatContextBudget: String = ChatContextBudget.balanced.rawValue,
@@ -767,6 +773,7 @@ struct AppSettingsRecord: Codable {
         self.openAICompatibleEmojiModel = openAICompatibleEmojiModel
         self.openAICompatibleFastModel = openAICompatibleFastModel
         self.openAICompatibleSmartModel = openAICompatibleSmartModel
+        self.openAIImageModel = openAIImageModel
         self.openAICompatibleImageModel = openAICompatibleImageModel
         self.foodIconImageProvider = foodIconImageProvider
         self.chatContextBudget = chatContextBudget
@@ -809,6 +816,7 @@ struct AppSettingsRecord: Codable {
         case openAICompatibleEmojiModel
         case openAICompatibleFastModel
         case openAICompatibleSmartModel
+        case openAIImageModel
         case openAICompatibleImageModel
         case foodIconImageProvider
         case chatContextBudget
@@ -855,6 +863,7 @@ struct AppSettingsRecord: Codable {
         openAICompatibleEmojiModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleEmojiModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAICompatibleFastModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleFastModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAICompatibleSmartModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleSmartModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
+        openAIImageModel = try container.decodeIfPresent(String.self, forKey: .openAIImageModel) ?? AIProviderSettings.defaultOpenAIImageModel
         openAICompatibleImageModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleImageModel) ?? AIProviderSettings.defaultOpenAICompatibleImageModel
         foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.gemini.rawValue
         chatContextBudget = try container.decodeIfPresent(String.self, forKey: .chatContextBudget) ?? ChatContextBudget.balanced.rawValue

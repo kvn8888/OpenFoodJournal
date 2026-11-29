@@ -311,12 +311,14 @@ struct GeminiGeneratedFoodIconPayload: Sendable {
 
 /// OpenAI Images API (`/v1/images/generations`) request, which is also the
 /// wire format for Meta's Muse Image. The body is intentionally minimal —
-/// optional parameters like `size` and `response_format` are rejected by some
-/// compatible servers, so only universally supported fields are sent.
+/// compatible servers receive only model, prompt and count. OpenAI also
+/// receives the size and quality selected for small Food Bank thumbnails.
 struct OpenAICompatibleImageGenerationRequest: Encodable, Sendable {
     let model: String
     let prompt: String
     let n: Int
+    let size: String?
+    let quality: String?
 }
 
 /// OpenAI Images API response. Depending on the provider and model the image
@@ -333,6 +335,12 @@ struct OpenAICompatibleImageResponseEnvelope: Decodable, Sendable {
     }
 
     let data: [Item]?
+    struct Usage: Decodable {
+        let input_tokens: Int?
+        let output_tokens: Int?
+        let total_tokens: Int?
+    }
+    let usage: Usage?
 }
 
 private struct GeminiInteractionResponseEnvelope: Decodable {
@@ -1190,6 +1198,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// to compose progress/status messages.
     private var foodIconImageKeyHint: String {
         switch selectedFoodIconImageProvider {
+        case .openAI: "Add an OpenAI API key"
         case .gemini: "Add a Gemini API key"
         case .openAICompatible: "Add an OpenAI-compatible API key and base URL"
         }
@@ -1211,6 +1220,9 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 model: Self.foodIconImageModel,
                 imagesURL: nil
             )
+        case .openAI:
+            return FoodIconImageBackend(provider: provider, apiKey: apiKey, model: AIProviderSettings.openAIImageModel(),
+                                        imagesURL: AIProviderSettings.openAIImagesURL)
         case .openAICompatible:
             guard let baseURL = AIProviderSettings.openAICompatibleBaseURL() else { return nil }
             return FoodIconImageBackend(
@@ -2184,9 +2196,11 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         // Keyed to the active provider+model so switching image providers
         // retries foods that recently failed on the other backend.
         let provider = selectedFoodIconImageProvider
-        let model = provider == .gemini
-            ? Self.foodIconImageModel
-            : AIProviderSettings.openAICompatibleImageModel()
+        let model = switch provider {
+        case .gemini: Self.foodIconImageModel
+        case .openAI: AIProviderSettings.openAIImageModel()
+        case .openAICompatible: AIProviderSettings.openAICompatibleImageModel()
+        }
         return generationFailureCacheKey(
             version: Self.foodIconImageGenerationCacheVersion,
             model: "\(provider.rawValue):\(model)",
@@ -2425,7 +2439,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             switch backend.provider {
             case .gemini:
                 icon = try await callGeminiFoodIconImage(prompt: prompt, apiKey: backend.apiKey, trace: trace)
-            case .openAICompatible:
+            case .openAI, .openAICompatible:
                 icon = try await callOpenAICompatibleFoodIconImage(prompt: prompt, backend: backend, trace: trace)
             }
             recordGeminiScanLog(
@@ -2610,7 +2624,8 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
         let requestBody = Self.openAICompatibleFoodIconImageRequest(
             model: backend.model,
-            prompt: prompt
+            prompt: prompt,
+            directOpenAI: backend.provider == .openAI
         )
 
         var httpRequest = URLRequest(url: url)
@@ -2651,6 +2666,20 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         var generatedIcon: GeminiGeneratedFoodIconPayload?
         var downloadedFromURL = false
         let envelope = try? JSONDecoder().decode(OpenAICompatibleImageResponseEnvelope.self, from: data)
+        if backend.provider == .openAI, let usage = envelope?.usage {
+            attempt.inputTokenCount = usage.input_tokens ?? 0
+            attempt.outputTokenCount = usage.output_tokens ?? 0
+            attempt.totalTokenCount = usage.total_tokens ?? (attempt.inputTokenCount + attempt.outputTokenCount)
+            if backend.model == "gpt-image-2.6-flare" {
+                // Text-only input. Standard uncached estimate; custom model rates may differ.
+                attempt.inputRatePerMillionTokens = 5
+                attempt.outputRatePerMillionTokens = 30
+                attempt.estimatedCostUSD = (Double(attempt.inputTokenCount) * attempt.inputRatePerMillionTokens
+                    + Double(attempt.outputTokenCount) * attempt.outputRatePerMillionTokens) / 1_000_000
+                attempt.pricingModel = "OpenAI GPT-Image-2.6 Flare standard text input and image output, checked 2026-11-29"
+            }
+
+        }
         if let item = envelope?.data?.first {
             if let base64 = item.b64JSON,
                let decoded = Data(base64Encoded: base64, options: [.ignoreUnknownCharacters]),
@@ -2696,16 +2725,13 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 storageMaxPixelDimension: Int(Self.foodIconStoredMaxPixelDimension),
                 storageJPEGQuality: Self.foodIconStoredJPEGQuality,
                 promptJSON: prompt,
-                // Custom endpoints do not have an auditable public rate card,
-                // so token counts and costs are reported as zero rather than
-                // estimated with the wrong provider's pricing.
-                reportedInputTokens: 0,
-                reportedOutputTokens: 0,
-                reportedTotalTokens: 0,
-                billableImageOutputTokens: 0,
-                estimatedImageOutputCostUSD: 0,
-                estimatedTotalCostUSD: 0,
-                pricingModel: "Unavailable for OpenAI-compatible endpoints"
+                reportedInputTokens: attempt.inputTokenCount,
+                reportedOutputTokens: attempt.outputTokenCount,
+                reportedTotalTokens: attempt.totalTokenCount,
+                billableImageOutputTokens: attempt.outputTokenCount,
+                estimatedImageOutputCostUSD: Double(attempt.outputTokenCount) * attempt.outputRatePerMillionTokens / 1_000_000,
+                estimatedTotalCostUSD: attempt.estimatedCostUSD,
+                pricingModel: attempt.pricingModel ?? "Image cost estimate unavailable for \(backend.provider.displayName)"
             )
         )
         attempt.succeeded = true
@@ -2764,12 +2790,15 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// per-food prompt JSON.
     static func openAICompatibleFoodIconImageRequest(
         model: String,
-        prompt: String
+        prompt: String,
+        directOpenAI: Bool = false
     ) -> OpenAICompatibleImageGenerationRequest {
         OpenAICompatibleImageGenerationRequest(
             model: model,
             prompt: "\(Self.foodIconImageSystemInstruction)\n\n\(prompt)",
-            n: 1
+            n: 1,
+            size: directOpenAI ? "1024x1024" : nil,
+            quality: directOpenAI ? "low" : nil
         )
     }
 

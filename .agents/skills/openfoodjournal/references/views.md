@@ -91,7 +91,12 @@ enum DailyLogSheet: Identifiable {
 ### HistoryView / MacroChartView (`Views/History/`)
 - MacroChartView: segmented picker (cal/protein/carbs/fat), stat pills (avg, goal, vs goal %), bar marks with goal RuleMark
 
-### SettingsView (`Views/Settings/SettingsView.swift`)
+### SettingsHubView (`Views/Settings/Hub/`, Preview and Debug)
+- Modular Hub redesign: root search + Environment + Daily targets macro bar + AI readiness + category module; `SettingsHubRoute` destinations are registered once on the root with `navigationDestination(for:)`.
+- Pages: Build Environment, Appearance (accent, Journal background, Show food images), Goals & Meals (inline targets saved as typed, meal start times), AI & Models (Scanning, Assistant, Web Research, API Keys, per-key page), Usage & Cost, Food Bank (Shelf, Food Icons), Health & Connections (Apple Health with Preview guard, Sync & repair, Open Food Facts, Turso), Data & Backup, Privacy & Safety, About.
+- Backup export/import uses `SettingsHubBackupSettings`, whose AppStorage keys and defaults mirror `SettingsView`; keep the two in step until the production form is retired.
+
+### SettingsView (`Views/Settings/SettingsView.swift`, Release)
 - **Data exports**: spreadsheet CSV via `NutritionStore.exportCSV()`, restore-grade JSON backup via `NutritionStore.exportBackup(...)`, and redacted Turso diagnostics CSV via `TursoMirrorService.exportDiagnosticCSV()`
 - **AI logs**: export flushes the bounded delivery outbox and reads scan, AI Search, icon-generation, Assistant, and research diagnostics from Turso's 14-day append-only event table; empty/missing-configuration state shows a "No AI logs" alert
 - **Assistant web research**: separate Model Provider/Tavily/Parallel picker. Tavily exposes Keychain-backed save/remove, fast/balanced/deep depth, a zero-search `/usage` connection test, and key-management link. Parallel exposes its own Keychain key, Turbo/Basic/Advanced mode, and an explicitly billed Turbo Test Search because no free credential-health endpoint is documented.

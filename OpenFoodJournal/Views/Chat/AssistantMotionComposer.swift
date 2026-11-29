@@ -154,8 +154,11 @@ struct AssistantMotionComposer: View {
         .contentShape(.rect(cornerRadius: isExpanded ? M.expandedRadius : M.compactRadius, style: .continuous))
         .onTapGesture {
             // Tapping the surface around the controls edits the message.
-            if !isStreaming { inputFocused.wrappedValue = true }
+            if !isStreaming && !inputFocused.wrappedValue { inputFocused.wrappedValue = true }
         }
+        // The attachment strip and its empty space belong to the editor too.
+        // Keep the window's outside-tap recognizer from ending this edit.
+        .ofjPreservesKeyboardFocus()
         .animation(surfaceAnimation, value: isExpanded)
         .animation(surfaceAnimation, value: showsPrimary)
         .animation(surfaceAnimation, value: attachments.map(\.id))
@@ -734,6 +737,7 @@ struct AssistantSentPhoto: View {
     let attachment: ChatAttachment
     let images: AssistantComposerImageCache?
 
+    @Environment(ChatService.self) private var service
     @Environment(\.displayScale) private var displayScale
     @State private var thumbnail: UIImage?
     @State private var pixelSize: CGSize?
@@ -770,9 +774,14 @@ struct AssistantSentPhoto: View {
         .accessibilityElement()
         .accessibilityLabel("Sent photo")
         .accessibilityAddTraits(.isImage)
-        .task(id: attachment.id) {
+        .modifier(AssistantPhotoViewer(attachment: attachment))
+        .task(id: attachment.photoOffloaded) {
             guard thumbnail == nil else { return }
-            let data = attachment.data
+            let data: Data
+            if let store = service.photoStore {
+                guard let preview = await store.thumbnail(attachment) else { return }
+                data = preview
+            } else { data = attachment.data }
             if pixelSize == nil { pixelSize = AssistantImageGeometry.pixelSize(of: data) }
             let cache = images ?? AssistantComposerImageCache(capacity: 1)
             if let entry = await cache.load(id: attachment.id, data: data, displayScale: displayScale) {
