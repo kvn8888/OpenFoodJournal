@@ -90,6 +90,31 @@ final class OpenFoodJournalUITests: XCTestCase {
     }
 
     @MainActor
+    func testLongPressOnSentPhotoOffersMessageActions() throws {
+        app.launchArguments = ["-ofj-composer-demo", "interactive"]
+        app.launch()
+        let attach = app.buttons["assistant.attach"]
+        XCTAssertTrue(attach.waitForExistence(timeout: 8))
+        attach.tap()
+        app.buttons["assistant.attach.library"].tap()
+        let input = app.descendants(matching: .any).matching(identifier: "assistant.input").firstMatch
+        input.tap()
+        input.typeText("Review this meal")
+        app.buttons["assistant.send"].tap()
+
+        XCTAssertTrue(app.staticTexts["UI test response with a durable source."].waitForExistence(timeout: 10))
+        let photo = app.buttons["Sent photo"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        photo.press(forDuration: 1.0)
+        let edit = app.buttons["Edit Message"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Copy"].exists)
+        edit.tap()
+        XCTAssertEqual(input.value as? String, "Review this meal")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
     func testComposerMenusKeepOutsideTapsOutOfTheDraft() throws {
         app.launchArguments = ["-ofj-composer-demo", "interactive"]
         app.launch()
