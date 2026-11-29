@@ -53,8 +53,9 @@ struct FoodBankPreviewPane: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                Text(food.name)
-                    .font(.title2.weight(.bold))
+                // On Shelf follows the name inline (same text run), so a short
+                // name keeps it on the first line and a long one wraps naturally.
+                nameWithShelfBadge
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: OFJSpace.s8) {
                     Text(servingText)
@@ -64,15 +65,20 @@ struct FoodBankPreviewPane: View {
                             .padding(.vertical, OFJSpace.s2)
                             .background(Color.primary.opacity(0.08), in: Capsule())
                     }
-                    if food.isOnShelf {
-                        Label("On Shelf", systemImage: "cabinet.fill")
-                            .foregroundStyle(.green)
-                    }
                 }
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var nameWithShelfBadge: Text {
+        let name = Text(food.name).font(.title2.weight(.bold))
+        guard food.isOnShelf else { return name }
+        let badge = Text("\(Image(systemName: "cabinet.fill")) On Shelf")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.green)
+        return Text("\(name)  \(badge)")
     }
 
     @ViewBuilder
