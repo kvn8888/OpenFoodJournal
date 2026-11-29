@@ -34,7 +34,8 @@ enum ScreenshotConfiguration {
         guard isEnabled else { return }
         NSTimeZone.default = TimeZone(secondsFromGMT: 0)!
         // A composer motion recording needs real animations; stills do not.
-        if !AssistantComposerDemo.isActive {
+        // `OFJ_RECORD_MOTION=1` keeps them for the iPad design recordings.
+        if !AssistantComposerDemo.isActive && ProcessInfo.processInfo.environment["OFJ_RECORD_MOTION"] != "1" {
             UIView.setAnimationsEnabled(false)
         }
         let defaults = UserDefaults.standard
@@ -70,7 +71,9 @@ enum ScreenshotFixtures {
         }
         let date = ScreenshotConfiguration.referenceDate
         let preferences = Preferences.current(in: context)
-        preferences.shelfRecommendationsEnabled = false
+        // Shelf stays off for the established gallery; the iPad design review
+        // opts in so the Journal overview can show its Shelf fits.
+        preferences.shelfRecommendationsEnabled = ProcessInfo.processInfo.environment["OFJ_FIXTURE_SHELF"] == "1"
         preferences.ringSlot4 = "fiber"
         preferences.ringSlot5 = "sodium"
         let emojis = ["🥣", "🥑", "🍲", "🥛", "🥗", "🫐"]

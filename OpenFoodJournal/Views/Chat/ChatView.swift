@@ -95,6 +95,23 @@ struct ChatView: View {
         let draft: CalculatorReviewDraft
     }
 
+    // iPad layout (Design A). Width is the Assistant tab's own measured
+    // width, so the tab sidebar, Split View and Stage Manager all count.
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var assistantWidth: CGFloat = 0
+
+    private var isTabletCanvas: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+    }
+
+    private var showsThreadColumn: Bool {
+        isTabletCanvas && assistantWidth >= OFJTabletMetrics.assistantThreadColumnMinimumWindow
+    }
+
+    private var transcriptMaxWidth: CGFloat {
+        isTabletCanvas ? OFJTabletMetrics.readableWidth : .infinity
+    }
+
     /// The thread on screen: explicitly selected, else the most recent.
     private var currentThread: ChatThread? {
         activeThread ?? threads.first
@@ -110,7 +127,21 @@ struct ChatView: View {
 
     var body: some View {
         Group {
-            if usesHistorySidebar {
+            if showsThreadColumn {
+                // iPad wide: conversations stay listed beside a readable
+                // transcript; the phone's swipe-in history surface is unused.
+                HStack(spacing: 0) {
+                    AssistantThreadColumn(
+                        activeThread: $activeThread,
+                        currentThreadID: currentThread?.id,
+                        onNewThread: startNewThread
+                    )
+                    .frame(width: OFJTabletMetrics.assistantThreadColumnWidth)
+                    Divider().ignoresSafeArea()
+                    chatBody
+                }
+                .onAppear { closeSidebarInstantly() }
+            } else if usesHistorySidebar {
                 chatBody
                     .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
                     .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
@@ -123,6 +154,11 @@ struct ChatView: View {
             } else {
                 chatBody
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            if abs(width - assistantWidth) > 0.5 { assistantWidth = width }
         }
         .onChange(of: navigation.attachmentTransition.phase) {
             focusComposerAfterCaptureIfReady()
@@ -139,7 +175,9 @@ struct ChatView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if usesHistorySidebar {
+                    if showsThreadColumn {
+                        EmptyView()
+                    } else if usesHistorySidebar {
                         Button {
                             openSidebar()
                         } label: {
@@ -396,6 +434,9 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
+                    // iPad: keep line length readable; phones are narrower than this.
+                    .frame(maxWidth: transcriptMaxWidth)
+                    .frame(maxWidth: .infinity)
                     .environment(\.assistantTimestampReveal, timestampReveal)
                 }
                 .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
@@ -489,6 +530,8 @@ struct ChatView: View {
                         }
                     }
                 }
+                .frame(maxWidth: transcriptMaxWidth)
+                .frame(maxWidth: .infinity)
                 .zIndex(2)
 
                 if usesMotionComposer, let menuGeometry {
@@ -1888,7 +1931,8 @@ struct ChatView: View {
     private var transcriptPan: AssistantHorizontalPan {
         AssistantHorizontalPan(
             shouldBegin: { towardTrailing, inset in
-                guard isSelected, sidebarTarget == 0, sidebarDragOrigin == nil,
+                guard !(showsThreadColumn && towardTrailing),
+                      isSelected, sidebarTarget == 0, sidebarDragOrigin == nil,
                       cameraRequest == nil, composerState.overlay == .none
                 else { return false }
                 return AssistantTranscriptGesture.resolve(

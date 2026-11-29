@@ -240,6 +240,7 @@ struct EditEntryView: View {
                     textAlignment: .right
                 )
                     .frame(width: 80)
+                    .accessibilityIdentifier("edit-entry.quantity")
                     .onChange(of: quantityText) { _, newVal in
                         if let val = OFJNumericInput.parse(newVal), val > 0 {
                             quantity = val

@@ -501,3 +501,5 @@ The Assistant camera leaves the top of the viewfinder clear and keeps capture co
 The Assistant transcript hides its vertical scroll indicator and offers a circular jump-to-latest control while scrolled away. Sidebar settling tracks the displayed fraction and relinquishes hit testing to the chat as soon as closing starts. Sidebar search expands in the bottom action bar above the keyboard and compacts New Chat to its glyph. The mode picker uses the attachment panel radius and marks selection with a checkmark. Scan review paints an edge-to-edge black layer behind its masked content to cover the live viewfinder beneath the home indicator.
 
 Use “Saved Foods” for the collection and navigation destination, “saved food” for an entry, and “Save Food” for an action.
+
+On iPad, use the approved day-overview layout: meals and daily targets share wide windows, with stacked goal tiles in medium windows. Keep selection and unsaved edits across rotation. Wide Assistant retains the send-time peek alongside its persistent conversation column. Saved Foods detail uses the same secondary “(on shelf)” suffix as the list.

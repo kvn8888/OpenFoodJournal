@@ -46,6 +46,9 @@ struct ContentView: View {
             }
             .badge(chatService.isStreaming ? Text("Active") : nil)
         }
+        // iPad: the four roots read as a top tab bar that can expand into a
+        // sidebar. iPhone keeps its bottom tab bar; nothing moves into a fifth root.
+        .tabViewStyle(.sidebarAdaptable)
         .onChange(of: navigation.pendingAssistantHandoff, initial: true) { _, handoff in
             if handoff != nil {
                 showWhatsNew = false
@@ -90,6 +93,9 @@ struct ContentView: View {
                 selectedTab = .assistant
             }
         }
+        #endif
+        #if DEBUG
+        .modifier(OFJNarrowWindowHarnessModifier())
         #endif
         .sheet(isPresented: $showWhatsNew, onDismiss: {
             // Mark this version as seen so the sheet isn't shown again

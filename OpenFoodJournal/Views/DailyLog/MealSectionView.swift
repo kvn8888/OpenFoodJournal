@@ -8,6 +8,8 @@ struct MealSectionView: View {
     @State private var foodBankMessage: String?
     let mealType: MealType
     let entries: [NutritionEntry]
+    /// Briefly true after the iPad overview jumps to this meal.
+    var isHighlighted = false
     let onSelect: (NutritionEntry) -> Void
     let onDelete: (NutritionEntry) -> Void
 
@@ -54,7 +56,7 @@ struct MealSectionView: View {
                     Label(mealType.rawValue, systemImage: mealType.systemImage)
                         .font(.headline)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isHighlighted ? Color.accentColor : .secondary)
                         .textCase(nil)
                     Spacer()
                     Text("\(Int(totalCalories)) kcal")
@@ -63,6 +65,14 @@ struct MealSectionView: View {
                         .textCase(nil)
                         .ofjNumericTextTransition(value: totalCalories)
                 }
+                .padding(.vertical, isHighlighted ? OFJSpace.s4 : 0)
+                .padding(.horizontal, isHighlighted ? OFJSpace.s8 : 0)
+                .background {
+                    if isHighlighted {
+                        Capsule().fill(Color.accentColor.opacity(0.12))
+                    }
+                }
+                .accessibilityAddTraits(.isHeader)
             }
             .alert("Saved Foods", isPresented: Binding(
                 get: { foodBankMessage != nil },
