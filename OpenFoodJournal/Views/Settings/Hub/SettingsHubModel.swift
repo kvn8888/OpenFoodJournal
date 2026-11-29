@@ -476,8 +476,9 @@ enum SettingsHubSearchIndex {
             .init(icon: .research, title: "Web research", crumb: "AI & models", route: .research, keywords: "tavily parallel exa search sources citations"),
             .init(icon: .key, title: "API keys", crumb: "AI & models", route: .keys, keywords: "keychain secret token credential gemini openrouter anthropic openai azure"),
             .init(icon: .usage, title: "Usage & cost", crumb: "AI & models", route: .usage, keywords: "tokens requests billing reset spend estimate"),
-            .init(icon: .foodBank, title: "Shelf recommendations", crumb: "Food Bank", route: .shelf, keywords: "good fits suggestions sodium caps intent"),
-            .init(icon: .image, title: "Food icons", crumb: "Food Bank", route: .foodIcons, keywords: "emoji generate images missing storage"),
+            .init(icon: .foodBank, title: "Saved Foods", crumb: "Settings", route: .foodBank, keywords: "food bank reusable foods"),
+            .init(icon: .foodBank, title: "Shelf recommendations", crumb: "Saved Foods", route: .shelf, keywords: "good fits suggestions sodium caps intent"),
+            .init(icon: .image, title: "Food icons", crumb: "Saved Foods", route: .foodIcons, keywords: "emoji generate images missing storage"),
             .init(icon: .health, title: "Apple Health", crumb: "Health & connections", route: .appleHealth, keywords: "healthkit sync repair write"),
             .init(icon: .cloud, title: "Turso mirror", crumb: "Health & connections", route: .turso, keywords: "database libsql sync migrations mirror"),
             .init(icon: .export, title: "Export & backup", crumb: "Data & backup", route: .data, keywords: "csv spreadsheet json import restore"),
@@ -494,7 +495,7 @@ enum SettingsHubSearchIndex {
         }
         #if PREVIEW
         if environment == .preview {
-            entries.append(.init(icon: .journal, title: "Add sample journal", crumb: "Build environment", route: .environment, keywords: "seed demo mock data food bank history"))
+            entries.append(.init(icon: .journal, title: "Add sample journal", crumb: "Build environment", route: .environment, keywords: "seed demo mock data history"))
         }
         #endif
         return entries

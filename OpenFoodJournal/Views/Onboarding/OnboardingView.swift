@@ -135,7 +135,7 @@ struct OnboardingView: View {
                 }
             }
 
-            Text("Track your nutrition with AI-powered label scanning, a personal food bank, and smart macro tracking.")
+            Text("Track your nutrition with AI-powered label scanning, a list of saved foods, and smart macro tracking.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

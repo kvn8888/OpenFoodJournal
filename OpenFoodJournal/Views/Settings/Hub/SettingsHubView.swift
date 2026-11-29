@@ -100,7 +100,7 @@ struct SettingsHubView: View {
                 }
             }
             SettingsHubNavigationRow(icon: .goals, title: "Goals & meals", route: .goalsMeals, identifier: "settings.hub.goals")
-            SettingsHubNavigationRow(icon: .foodBank, title: "Food Bank", route: .foodBank, identifier: "settings.hub.food-bank")
+            SettingsHubNavigationRow(icon: .foodBank, title: "Saved Foods", route: .foodBank, identifier: "settings.hub.food-bank")
             SettingsHubNavigationRow(
                 icon: .usage,
                 title: "Usage & cost",

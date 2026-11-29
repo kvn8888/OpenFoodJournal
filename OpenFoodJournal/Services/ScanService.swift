@@ -1841,7 +1841,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                     : "Queued food image generation finished. \(failedCount.formatted()) failed."
             } else if !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey)
                         || !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey) {
-                foodEmojiProgressMessage = "\(foodIconGenerationQueue.outstandingCount.formatted()) food image\(foodIconGenerationQueue.outstandingCount == 1 ? "" : "s") queued. Re-enable generated Food Bank images to continue."
+                foodEmojiProgressMessage = "\(foodIconGenerationQueue.outstandingCount.formatted()) food image\(foodIconGenerationQueue.outstandingCount == 1 ? "" : "s") queued. Re-enable generated images in Saved Foods to continue."
             }
             startQueuedFoodIconGenerationIfPossible()
         }

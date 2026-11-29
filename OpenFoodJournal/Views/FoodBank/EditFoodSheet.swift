@@ -92,7 +92,7 @@ struct EditFoodSheet: View {
                     Button(role: .destructive) {
                         showDeleteConfirm = true
                     } label: {
-                        Label("Delete from Food Bank", systemImage: "trash")
+                        Label("Delete Saved Food", systemImage: "trash")
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
@@ -110,7 +110,7 @@ struct EditFoodSheet: View {
                     dismiss()
                 }
             } message: {
-                Text("This food will be removed from your Food Bank. Journal entries that used it won't be affected.")
+                Text("This food will be removed from Saved Foods. Journal entries that used it won't be affected.")
             }
             .navigationTitle("Edit Food")
             .navigationBarTitleDisplayMode(.inline)

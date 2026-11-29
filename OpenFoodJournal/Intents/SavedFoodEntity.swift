@@ -26,7 +26,7 @@ nonisolated struct SavedFoodEntity: AppEntity {
     let name: String
     let subtitle: String
 
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Food Bank Item"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Saved Food"
     static let defaultQuery = SavedFoodEntityQuery()
 
     var displayRepresentation: DisplayRepresentation {

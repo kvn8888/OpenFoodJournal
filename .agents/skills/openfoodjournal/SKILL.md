@@ -23,13 +23,15 @@ This is the single source of truth for any LLM agent working on this project. Re
 | AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini, direct OpenAI, or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
 | App Entry | `MacrosApp` in `OpenFoodJournalApp.swift` |
 
+The user-facing collection is **Saved Foods**. Use **saved food** for one entry and **Save Food** for the action. Internal FoodBank symbols, storage keys, icon asset names, Assistant tool IDs, and legacy Siri phrases remain compatible.
+
 ## Architecture Overview
 
 ```
 MacrosApp (creates ModelContainer w/ CloudKit + @Observable services)
   └─ ContentView (4-tab TabView)
        ├─ Journal tab → DailyLogView (selected month/year title, WeeklyCalendarStrip, macro summary, meal sections, RadialMenuButton)
-       ├─ Food Bank tab → FoodBankView (searchable, sortable active saved food list, swipe-to-archive/edit, "+" menu: Composite/Nutrition Calculator/Search OFF/Manual/Archive)
+       ├─ Saved Foods tab → FoodBankView (searchable, sortable active saved food list, swipe-to-archive/edit, "+" menu: Composite/Nutrition Calculator/Search OFF/Manual/Archive)
        ├─ History tab → HistoryView (CalendarGridView with progress rings, MacroChartView, macro cards → NutritionDetailView)
        └─ Assistant tab → ChatView (streaming AI chat over nutrition data, persistent CloudKit-synced threads)
 

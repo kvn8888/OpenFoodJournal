@@ -22,7 +22,7 @@ This information is stored locally with SwiftData and may sync through your Appl
 
 When you scan food or a nutrition label, the App sends the selected images directly from your device to the AI provider you configured so it can return an editable nutrition estimate. Scan images are not retained as raw scan photos after the request completes.
 
-When you intentionally attach an image or PDF to an Assistant conversation, that attachment and related conversation source records may remain in the conversation and sync through your private iCloud database. Assistant photos can be stored as private iCloud assets. The app keeps recent photos and smaller previews on your device and downloads an older photo when you open or reuse it. Photos awaiting a confirmed upload stay on your device. Generated food icons may also be saved with Food Bank or Journal records.
+When you intentionally attach an image or PDF to an Assistant conversation, that attachment and related conversation source records may remain in the conversation and sync through your private iCloud database. Assistant photos can be stored as private iCloud assets. The app keeps recent photos and smaller previews on your device and downloads an older photo when you open or reuse it. Photos awaiting a confirmed upload stay on your device. Generated food icons may also be saved with Saved Foods or Journal records.
 
 ### API Keys and Service Credentials
 
@@ -97,7 +97,7 @@ You can:
 - Disable Apple Health integration or revoke Health permissions in iOS Settings
 - Disable optional Turso mirroring and diagnostics
 - Export spreadsheet data, a restore-grade JSON backup, or redacted diagnostics
-- Delete individual Journal, Food Bank, Assistant, source, or container records in the App
+- Delete individual Journal, Saved Foods, Assistant, source, or container records in the App
 - Delete OpenFoodJournal's Apple Health samples in the Health app
 - Delete local app data by uninstalling the App
 - Delete synced app data through iOS Settings → Apple ID → iCloud → Manage Storage → OpenFoodJournal

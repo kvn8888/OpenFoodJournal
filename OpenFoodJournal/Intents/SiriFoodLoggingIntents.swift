@@ -4,11 +4,11 @@ import AppIntents
 import Foundation
 
 struct LogFoodBankItemIntent: AppIntent {
-    static let title: LocalizedStringResource = "Log a Food Bank Item"
+    static let title: LocalizedStringResource = "Log a Saved Food"
     static let description = IntentDescription("Log a portion of a saved food after reviewing its nutrition.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
-    @Parameter(title: "Food", requestValueDialog: "Which Food Bank item?")
+    @Parameter(title: "Food", requestValueDialog: "Which saved food?")
     var food: SavedFoodEntity
 
     @Parameter(title: "Quantity", requestValueDialog: "How much did you have?")
@@ -67,7 +67,7 @@ struct LogFoodWithSiriIntent: AppIntent, ProgressReportingIntent {
     @Parameter(title: "Date")
     var date: Date?
 
-    @Parameter(title: "Food Bank Match")
+    @Parameter(title: "Saved Food Match")
     var foodBankMatch: SavedFoodEntity?
 
     @Dependency private var runtime: SiriAppRuntime
@@ -97,7 +97,7 @@ struct LogFoodWithSiriIntent: AppIntent, ProgressReportingIntent {
         case .ambiguous(let foods):
             let selected = try await $foodBankMatch.requestDisambiguation(
                 among: foods.map(SavedFoodEntity.init(food:)),
-                dialog: "Which Food Bank item did you have?"
+                dialog: "Which saved food did you have?"
             )
             draft = try await foodBankDraft(logging, foodID: selected.id, request: request, unitParameter: $unit)
         case .notFound:
@@ -176,6 +176,6 @@ private extension SiriNutritionDraft {
             }
             return "Assistant estimates \(macros) for \(portion). Add to \(meal) on \(day)?"
         }
-        return "Your Food Bank lists \(macros) for \(portion). Add to \(meal) on \(day)?"
+        return "This saved food lists \(macros) for \(portion). Add to \(meal) on \(day)?"
     }
 }

@@ -59,7 +59,7 @@ struct BackupImportSummary {
         """
         Journal logs: \(insertedDailyLogs) added, \(updatedDailyLogs) updated
         Entries: \(insertedEntries) added, \(updatedEntries) updated
-        Food Bank: \(insertedSavedFoods) added, \(updatedSavedFoods) updated
+        Saved Foods: \(insertedSavedFoods) added, \(updatedSavedFoods) updated
         Containers: \(insertedContainers) added, \(updatedContainers) updated
         """
     }

@@ -158,7 +158,7 @@ struct SettingsHubDataPage: View {
         SettingsHubPage(title: "Data & Backup") {
             SettingsHubModule("Export") {
                 SettingsHubActionRow(icon: .export, title: "Export spreadsheet (CSV)", subtitle: "For analysis. Not a restorable backup.", tone: .standard, action: exportCSV)
-                SettingsHubActionRow(icon: .data, title: "Export backup", subtitle: "Restorable JSON backup of your journal and Food Bank.", tone: .standard, action: exportBackup)
+                SettingsHubActionRow(icon: .data, title: "Export backup", subtitle: "Restorable JSON backup of your journal and saved foods.", tone: .standard, action: exportBackup)
             }
             SettingsHubModule("Restore", footer: "Importing the same backup again updates existing data instead of duplicating it. API keys are never part of a backup.") {
                 SettingsHubActionRow(icon: .import, title: "Import backup…", tone: .standard) {

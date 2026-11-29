@@ -114,7 +114,7 @@ struct DailyLogView: View {
                 RadialMenuButton(items: [
                     RadialMenuItem(
                         id: "foodbank",
-                        label: "Food Bank",
+                        label: "Saved Foods",
                         icon: "refrigerator",
                         color: OFJColor.foodBankAction,
                         action: { presentedSheet = .foodBank }

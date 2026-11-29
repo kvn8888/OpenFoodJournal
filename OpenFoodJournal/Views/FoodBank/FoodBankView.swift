@@ -138,7 +138,7 @@ struct FoodBankView: View {
                     foodList
                 }
             }
-            .navigationTitle("Food Bank")
+            .navigationTitle("Saved Foods")
             .searchable(text: $searchText, prompt: "Search saved foods")
             .toolbar {
                 // "+" menu for adding new foods — to the left of the sort button

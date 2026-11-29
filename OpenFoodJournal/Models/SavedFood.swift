@@ -258,7 +258,7 @@ final class SavedFood {
     var id: UUID = UUID()
     var name: String = ""
     var brand: String?             // Product brand, separate from name
-    var emoji: String?             // Optional user-visible Food Bank icon
+    var emoji: String?             // Optional user-visible Saved Foods icon
     var generatedIconImageData: Data?
     var generatedIconImageMimeType: String?
     var generatedIconImageUpdatedAt: Date?
