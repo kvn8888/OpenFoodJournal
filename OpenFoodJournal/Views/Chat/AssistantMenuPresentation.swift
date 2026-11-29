@@ -77,7 +77,7 @@ struct AssistantAttachmentBadge: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.subheadline.weight(.semibold))
+            .font(.title3.weight(.semibold))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(enabled ? Color.primary : .secondary)
             .frame(width: 33, height: 33)
