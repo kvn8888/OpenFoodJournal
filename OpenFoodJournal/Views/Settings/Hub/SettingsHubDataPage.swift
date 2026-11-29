@@ -40,6 +40,7 @@ struct SettingsHubBackupSettings: DynamicProperty {
     @AppStorage(AIProviderSettings.openAICompatibleEmojiModelKey) var openAICompatibleEmojiModel = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleFastModelKey) var openAICompatibleFastModel = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleSmartModelKey) var openAICompatibleSmartModel = AIProviderSettings.defaultOpenAICompatibleModel
+    @AppStorage(AIProviderSettings.openAIImageModelKey) var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) var openAICompatibleImageModel = AIProviderSettings.defaultOpenAICompatibleImageModel
     @AppStorage(AIProviderSettings.foodIconImageProviderKey) var foodIconImageProvider = FoodIconImageProvider.gemini.rawValue
     @AppStorage(AIProviderSettings.chatContextBudgetKey) var chatContextBudget = ChatContextBudget.balanced.rawValue
@@ -79,6 +80,7 @@ struct SettingsHubBackupSettings: DynamicProperty {
             openAICompatibleEmojiModel: openAICompatibleEmojiModel,
             openAICompatibleFastModel: openAICompatibleFastModel,
             openAICompatibleSmartModel: openAICompatibleSmartModel,
+            openAIImageModel: openAIImageModel,
             openAICompatibleImageModel: openAICompatibleImageModel,
             foodIconImageProvider: foodIconImageProvider,
             chatContextBudget: chatContextBudget,
@@ -122,6 +124,7 @@ struct SettingsHubBackupSettings: DynamicProperty {
         openAICompatibleEmojiModel = settings.openAICompatibleEmojiModel
         openAICompatibleFastModel = settings.openAICompatibleFastModel
         openAICompatibleSmartModel = settings.openAICompatibleSmartModel
+        openAIImageModel = settings.openAIImageModel
         openAICompatibleImageModel = settings.openAICompatibleImageModel
         foodIconImageProvider = settings.foodIconImageProvider
         chatContextBudget = settings.chatContextBudget

@@ -93,6 +93,27 @@ struct GeminiFoodIconContractTests {
 
     // MARK: - OpenAI-compatible images endpoint contract
 
+    @Test func directOpenAIUsesSavedKeyFixedEndpointAndEditableImageModel() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(FoodIconImageProvider.openAI.keychainAccount == AssistantProvider.openAI.keychainAccount)
+        #expect(AIProviderSettings.openAIImagesURL.absoluteString == "https://api.openai.com/v1/images/generations")
+        defaults.set("  ", forKey: AIProviderSettings.openAIImageModelKey)
+        #expect(AIProviderSettings.openAIImageModel(in: defaults) == "gpt-image-2.6-flare")
+        defaults.set(" custom-image-model ", forKey: AIProviderSettings.openAIImageModelKey)
+        let request = ScanService.openAICompatibleFoodIconImageRequest(
+            model: AIProviderSettings.openAIImageModel(in: defaults), prompt: "Lentil soup", directOpenAI: true
+        )
+        let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        #expect(json["model"] as? String == "custom-image-model")
+        #expect(json["size"] as? String == "1024x1024")
+        #expect(json["quality"] as? String == "low")
+        #expect(json["n"] as? Int == 1)
+        #expect(json["response_format"] == nil)
+    }
+
     @Test func openAICompatibleImageRequestUsesMinimalImagesAPIBody() throws {
         let prompt = ScanService.foodIconImagePrompt(name: "Steamed White Rice", brand: nil)
         let request = ScanService.openAICompatibleFoodIconImageRequest(

@@ -172,6 +172,7 @@ enum SettingsHubCredential: String, CaseIterable, Identifiable, Hashable, Sendab
 
     init(iconImage provider: FoodIconImageProvider) {
         switch provider {
+        case .openAI: self = .openAI
         case .gemini: self = .gemini
         case .openAICompatible: self = .openAICompatible
         }

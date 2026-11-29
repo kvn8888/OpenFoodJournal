@@ -105,12 +105,14 @@ enum AssistantProvider: String, CaseIterable, Identifiable, Codable, Sendable {
 /// a Gemini scan setup can still render icons through e.g. Meta's Muse Image.
 enum FoodIconImageProvider: String, CaseIterable, Identifiable {
     case gemini
+    case openAI
     case openAICompatible
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
+        case .openAI: "OpenAI"
         case .gemini: "Gemini"
         case .openAICompatible: "OpenAI-Compatible"
         }
@@ -118,6 +120,7 @@ enum FoodIconImageProvider: String, CaseIterable, Identifiable {
 
     var keychainAccount: String {
         switch self {
+        case .openAI: KeychainService.openAIAPIKeyAccount
         case .gemini: KeychainService.geminiAPIKeyAccount
         case .openAICompatible: KeychainService.openAICompatibleAPIKeyAccount
         }
@@ -725,6 +728,9 @@ enum AIProviderSettings {
     static let openAICompatibleEmojiModelKey = "ai.openAICompatible.emojiModel"
     static let openAICompatibleFastModelKey = "assistant.openAICompatible.fastModel"
     static let openAICompatibleSmartModelKey = "assistant.openAICompatible.smartModel"
+    static let openAIImageModelKey = "foodBank.openAI.imageModel"
+    static let defaultOpenAIImageModel = "gpt-image-2.6-flare"
+    static let openAIImagesURL = URL(string: "https://api.openai.com/v1/images/generations")!
     static let openAICompatibleImageModelKey = "foodBank.openAICompatible.imageModel"
     static let foodIconImageProviderKey = "foodBank.iconImageProvider"
     nonisolated static let chatContextBudgetKey = "assistant.contextBudget"
@@ -842,6 +848,10 @@ enum AIProviderSettings {
 
     static func openAICompatibleSmartModel(in defaults: UserDefaults = .standard) -> String {
         trimmed(defaults.string(forKey: openAICompatibleSmartModelKey), fallback: defaultOpenAICompatibleModel)
+    }
+
+    static func openAIImageModel(in defaults: UserDefaults = .standard) -> String {
+        trimmed(defaults.string(forKey: openAIImageModelKey), fallback: defaultOpenAIImageModel)
     }
 
     static func openAICompatibleImageModel(in defaults: UserDefaults = .standard) -> String {

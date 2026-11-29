@@ -430,6 +430,7 @@ struct SettingsHubFoodIconsPage: View {
     @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var imageProviderRawValue = FoodIconImageProvider.gemini.rawValue
     @AppStorage(AIProviderSettings.providerKey) private var scanProviderRawValue = AIProviderSettings.defaultProvider.rawValue
     @AppStorage(AIProviderSettings.openAICompatibleBaseURLKey) private var compatibleBaseURL = AIProviderSettings.defaultOpenAICompatibleBaseURL
+    @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) private var compatibleImageModel = AIProviderSettings.defaultOpenAICompatibleImageModel
 
     var body: some View {
@@ -457,6 +458,12 @@ struct SettingsHubFoodIconsPage: View {
                 }
             }
 
+            if useGeneratedImages && imageProvider == .openAI {
+                SettingsHubModule("OpenAI images", iconRows: false) {
+                    SettingsHubKeyStatusRow(credential: .openAI)
+                    SettingsHubFieldRow(title: "Image model", text: $openAIImageModel, placeholder: AIProviderSettings.defaultOpenAIImageModel)
+                }
+            }
             if useGeneratedImages && imageProvider == .openAICompatible {
                 SettingsHubModule("Image endpoint", iconRows: false) {
                     SettingsHubKeyStatusRow(credential: .openAICompatible)
@@ -516,6 +523,8 @@ struct SettingsHubFoodIconsPage: View {
     private var libraryFooter: String {
         guard useGeneratedImages else { return "Emoji mode uses the selected scanning provider." }
         switch imageProvider {
+        case .openAI:
+            return "OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
             return "Gemini generates images with your API key. Icons are saved at 160 px."
         case .openAICompatible:
