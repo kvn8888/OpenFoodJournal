@@ -150,6 +150,12 @@ struct AssistantMotionComposer: View {
             let radius = isExpanded ? M.expandedRadius : M.compactRadius
             Color.clear
                 .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
+                // Tuck the underlying glass rim inside the menu's curved corner.
+                // Only the background moves; the plus anchor and hit areas stay put.
+                .padding(.leading, isMenuOpen ? M.panelRadius : 0)
+                .animation(reduceMotion ? nil : (isMenuOpen
+                    ? AssistantAttachmentMorphGeometry.openSpring
+                    : AssistantAttachmentMorphGeometry.closeSpring), value: isMenuOpen)
         }
         .contentShape(.rect(cornerRadius: isExpanded ? M.expandedRadius : M.compactRadius, style: .continuous))
         .onTapGesture {
