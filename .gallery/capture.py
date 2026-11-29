@@ -1,4 +1,4 @@
-import json, os, plistlib, subprocess as sp, sys, time, hashlib
+import shutil, json, os, plistlib, subprocess as sp, sys, time, hashlib
 from pathlib import Path
 from PIL import Image
 import numpy as np
@@ -61,6 +61,23 @@ if os.environ.get('PAGES')=='conditional':
 elif os.environ.get('PAGES','all')!='all':
     pages=os.environ['PAGES'].split(',')
 save()
+def legacy_menu():
+    local=Path(__file__).parent
+    shutil.copyfile(local/'LegacyMenuTests.swift','OpenFoodJournalUITests/ScreenshotTests.swift')
+    results=Path(os.environ['RUNNER_TEMP'])/'legacy.xcresult'
+    # Build the runner for this simulator. The application retains UIDeviceFamily=1.
+    args=['xcodebuild','-scheme','OpenFoodJournalScreenshots','-configuration','Release',
+          '-destination','platform=iOS Simulator,id='+uid,'-derivedDataPath',os.environ['RUNNER_TEMP']+'/DD',
+          '-parallel-testing-enabled','NO','CODE_SIGNING_ALLOWED=NO','SWIFT_OPTIMIZATION_LEVEL=-Onone',
+          '-only-testing:OpenFoodJournalUITests/ScreenshotTests/testOpenMenu','-resultBundlePath',str(results),'test']
+    with (out/'menu-test.log').open('w') as log:
+        sp.run(args,stdout=log,stderr=sp.STDOUT,check=True)
+    ex=results.parent/'menu-attachments'
+    run('xcrun','xcresulttool','export','attachments','--path',str(results),'--output-path',str(ex))
+    files=json.loads((ex/'manifest.json').read_text())
+    result=next(a for t in files for a in t['attachments'] if 'legacy-menu' in a['suggestedHumanReadableName'])
+    return ex/result['exportedFileName']
+
 for page in pages:
     print(page,flush=True)
     try:
@@ -72,6 +89,13 @@ for page in pages:
         time.sleep(2.7)
         facts=probe('read')
         if page=='attachments' and not current:
+            if os.environ.get('PAGES')=='attachments':
+                raw=legacy_menu()
+                path=out/'attachments.png'
+                shutil.copyfile(raw,path)
+                manifest['images'].append(dict(facts,action=page,file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),pixels=Image.open(path).size))
+                save()
+                continue
             axe('tap','--label','Add attachment')
             time.sleep(.7)
         shot(page,facts)
