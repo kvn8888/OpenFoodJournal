@@ -473,4 +473,4 @@ Before merging any new view:
 
 ### Assistant composer menus and starters
 
-Fast/Smart overlaps its measured chip. Open composer menus consume outside taps, including taps on the composer and tab bar. Attachment actions use monochrome glyphs in gray circles. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, and History uses a custom trend glyph.
+Fast/Smart overlaps its measured chip. Open composer menus consume outside taps, including taps on the composer and tab bar. Both attachment menus use standalone, adaptive monochrome SF Symbols without icon backgrounds, retaining the 33 pt glyph layout and full row hit areas. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, and History uses a custom trend glyph.

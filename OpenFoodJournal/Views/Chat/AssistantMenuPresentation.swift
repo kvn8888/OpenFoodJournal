@@ -70,7 +70,6 @@ struct AssistantMenuDismissRegion: UIViewRepresentable {
 struct AssistantAttachmentBadge: View {
     let symbol: String
     let enabled: Bool
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Image(systemName: symbol)
@@ -78,7 +77,6 @@ struct AssistantAttachmentBadge: View {
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(enabled ? Color.primary : .secondary)
             .frame(width: 33, height: 33)
-            .background(Color(white: scheme == .dark ? 0.255 : 0.90), in: Circle())
             .accessibilityHidden(true)
     }
 }
