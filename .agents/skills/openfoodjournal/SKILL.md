@@ -51,6 +51,8 @@ Journal appearance overrides are stored locally in `appearance.journalPalette.v1
 
 The Settings hub’s Goals & Meals page supports personal daily nutrient targets keyed by canonical nutrient ID, stored locally in UserGoals and included in JSON backups. Use the personal target for progress and recommendations; retain KnownMicronutrients.dailyValue for FDA references and nutrition-label interpretation. A missing target falls back to the catalog value, including zero for nutrients with no DV.
 
+Fresh installations initialize the Assistant to direct OpenAI, first in the provider picker. Explicit Assistant selections and legacy shared provider selections take precedence. Native OpenAI Fast defaults to GPT-6.1 Terra and Smart to GPT-6.2 Sol; each is editable. Scanning has independent defaults. Azure keeps its existing deployment slots.
+
 ## Data Models
 
 See [references/models.md](references/models.md) for full property lists.

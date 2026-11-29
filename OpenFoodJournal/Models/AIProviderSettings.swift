@@ -45,10 +45,10 @@ enum AIProvider: String, CaseIterable, Identifiable {
 /// intentionally absent from `AIProvider` because scans still require the
 /// Gemini/OpenRouter nutrition-specific adapters.
 enum AssistantProvider: String, CaseIterable, Identifiable, Codable, Sendable {
+    case openAI
     case gemini
     case openRouter
     case azureOpenAI
-    case openAI
     case anthropic
     case museSpark
     case openAICompatible
@@ -85,13 +85,18 @@ enum AssistantProvider: String, CaseIterable, Identifiable, Codable, Sendable {
             return provider
         }
 
-        // Existing installs used one provider for everything. Preserve that
-        // choice until the user explicitly selects an Assistant provider.
-        switch AIProvider.stored(in: defaults) {
-        case .gemini: return .gemini
-        case .openRouter: return .openRouter
-        case .openAICompatible: return .openAICompatible
+        // Only migrate a saved legacy choice. The scanner's fallback is independent.
+        if let legacy = defaults.string(forKey: AIProviderSettings.providerKey),
+           let scan = AIProvider(rawValue: legacy), let assistant = AssistantProvider(rawValue: scan.rawValue) {
+            return assistant
         }
+        return .openAI
+    }
+
+    static func initializeSelection(in defaults: UserDefaults = .standard) {
+        if let raw = defaults.string(forKey: AIProviderSettings.assistantProviderKey),
+           AssistantProvider(rawValue: raw) != nil { return }
+        defaults.set(stored(in: defaults).rawValue, forKey: AIProviderSettings.assistantProviderKey)
     }
 }
 
@@ -392,7 +397,7 @@ enum ChatModelCatalog {
                 supportsWebSearch: true,
                 supportsNativeCompaction: true
             ),
-            lastVerifiedAt: "2026-08-27"
+            lastVerifiedAt: model == .sol || model == .terra ? "2026-11-29" : "2026-08-27"
         )
     }
 
@@ -431,16 +436,18 @@ enum ChatModelCatalog {
 }
 
 enum OpenAIAssistantModel: String, CaseIterable, Identifiable, Codable, Sendable {
-    case sol = "gpt-5.6-sol"
-    case terra = "gpt-5.6-terra"
+    // Public OpenAI model IDs. Sol and Terra do not share a release cadence.
+    case sol = "gpt-6.2-sol"
+    case terra = "gpt-6.1-terra"
+    case legacySol = "gpt-5.6-sol"
+    case legacyTerra = "gpt-5.6-terra"
 
     var id: String { rawValue }
 
     var displayName: String {
-        switch self {
-        case .sol: "GPT-5.6 Sol"
-        case .terra: "GPT-5.6 Terra"
-        }
+        rawValue.replacingOccurrences(of: "gpt-", with: "GPT-")
+            .replacingOccurrences(of: "-sol", with: " Sol")
+            .replacingOccurrences(of: "-terra", with: " Terra")
     }
 }
 
@@ -478,11 +485,15 @@ nonisolated enum ChatPricingCatalog {
     static let lastVerifiedAt = "2026-07-24"
 
     static func pricing(for selection: AssistantModelSelection) -> ChatModelPricing? {
-        if (selection.provider == .azureOpenAI || selection.provider == .openAI),
-           let model = AzureAssistantModel(rawValue: selection.descriptor.baseModelID) {
+        let modelID = selection.descriptor.baseModelID
+        if (selection.provider == .openAI || selection.provider == .azureOpenAI),
+           let model = OpenAIAssistantModel(rawValue: modelID),
+           selection.provider == .openAI || AzureAssistantModel(rawValue: modelID) != nil {
             let rates: (input: Double, cached: Double, output: Double) = switch model {
-            case .sol: (5.00, 0.50, 30.00)
-            case .terra: (2.50, 0.25, 15.00)
+            case .sol: (2.00, 0.10, 10.00)
+            case .terra: (1.00, 0.05, 5.00)
+            case .legacySol: (5.00, 0.50, 30.00)
+            case .legacyTerra: (2.50, 0.25, 15.00)
             }
             return ChatModelPricing(
                 inputPerMillionUSD: rates.input,
@@ -495,7 +506,7 @@ nonisolated enum ChatPricingCatalog {
                 outputIncludesThinking: true,
                 source: selection.provider == .azureOpenAI
                     ? "GPT-5.6 public standard token rates checked \(lastVerifiedAt); Azure agreement and deployment type may differ"
-                    : "OpenAI GPT-5.6 public token rates checked \(lastVerifiedAt)"
+                    : "OpenAI \(model.displayName) public standard token rates"
             )
         }
 

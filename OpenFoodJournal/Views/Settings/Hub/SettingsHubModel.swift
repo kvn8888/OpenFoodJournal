@@ -138,7 +138,7 @@ enum SettingsHubCredential: String, CaseIterable, Identifiable, Hashable, Sendab
 
     var id: String { rawValue }
 
-    static let modelCredentials: [Self] = [.gemini, .openRouter, .azureOpenAI, .openAI, .anthropic, .museSpark, .openAICompatible]
+    static let modelCredentials: [Self] = [.openAI, .gemini, .openRouter, .azureOpenAI, .anthropic, .museSpark, .openAICompatible]
     static let researchCredentials: [Self] = [.tavily, .parallel, .exa]
 
     init(scan provider: AIProvider) {
