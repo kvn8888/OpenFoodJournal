@@ -39,7 +39,7 @@ struct ShelfRecommendationSettingsView: View {
             } header: {
                 Text("Shelf Recommendations")
             } footer: {
-                Text("Good Fits appear above the Food Bank after the selected day's calories reach this point. The default is three suggestions at 50%.")
+                Text("Good Fits appear above the Food Bank after the selected day's calories reach this point.")
             }
 
             Section {
@@ -96,7 +96,7 @@ struct ShelfRecommendationSettingsView: View {
                 } header: {
                     Text("Custom Nutrition")
                 } footer: {
-                    Text("Choose plain-language behavior and strength for each nutrient. No raw scoring weights are exposed.")
+                    Text("Choose how strongly each nutrient affects suggestions.")
                 }
             }
 
@@ -109,12 +109,12 @@ struct ShelfRecommendationSettingsView: View {
             }
 
             Section {
-                Toggle("Hard cap calories at goal", isOn: hardCapCaloriesBinding)
-                Toggle("Hard cap sodium at Daily Value", isOn: hardCapSodiumBinding)
+                Toggle("Limit calories to goal", isOn: hardCapCaloriesBinding)
+                Toggle("Limit sodium to Daily Value", isOn: hardCapSodiumBinding)
             } header: {
-                Text("Optional Hard Caps")
+                Text("Limits")
             } footer: {
-                Text("Off by default. When enabled, servings that cross the configured calorie goal or sodium Daily Value are excluded. Leave these off to keep every constraint soft.")
+                Text("Suggestions exclude servings that exceed a limit you turn on.")
             }
 
             Section {

@@ -47,7 +47,7 @@ struct SettingsHubEnvironmentPage: View {
     var body: some View {
         SettingsHubPage(title: "Build Environment") {
             SettingsHubModule(
-                footer: "This build uses an isolated bundle identifier and private iCloud container, separate from the App Store OpenFoodJournal app.",
+                footer: "This app has its own bundle ID and private iCloud container.",
                 iconRows: false
             ) {
                 SettingsHubValueRow(icon: .buildEnvironment, title: "Environment") {
@@ -103,7 +103,7 @@ struct SettingsHubAppearancePage: View {
         SettingsHubPage(title: "Appearance") {
             SettingsHubModule(
                 "Accent color",
-                footer: "The accent updates app controls immediately. Harvest Orange also uses its warm light and dark surfaces in Log Food."
+                footer: "Harvest Orange also gives Log Food a warm background."
             ) {
                 ForEach(OFJAccentTheme.allCases) { theme in
                     let selected = OFJAccentTheme.resolved(from: accentThemeRawValue) == theme
@@ -136,7 +136,7 @@ struct SettingsHubAppearancePage: View {
 
             SettingsHubModule(
                 "Journal",
-                footer: "Show existing Food Bank images beside journal entries, with placeholders when unavailable. This does not generate images or make AI requests."
+                footer: "Shows saved Food Bank images beside journal entries without generating images or making AI requests."
             ) {
                 SettingsHubNavigationRow(
                     icon: .journal,
@@ -214,7 +214,7 @@ struct SettingsHubGoalsMealsPage: View {
                 mealStart("Dinner starts", \.dinnerStartMinutes)
             }
 
-            SettingsHubModule("Resulting windows", iconRows: false) {
+            SettingsHubModule("Meal windows", iconRows: false) {
                 SettingsHubValueRow(title: "Breakfast", value: mealTimeSettings.rangeText(for: .breakfast))
                 SettingsHubValueRow(title: "Lunch", value: mealTimeSettings.rangeText(for: .lunch))
                 SettingsHubValueRow(title: "Dinner", value: mealTimeSettings.rangeText(for: .dinner))
@@ -335,7 +335,7 @@ struct SettingsHubFoodBankPage: View {
                 "Food icons",
                 footer: "New Food Bank items are queued automatically when generation is on. Older items are only generated when you ask."
             ) {
-                SettingsHubToggleRow(icon: .assistant, title: "Enable food icon generation", isOn: $autoGenerateFoodIcons)
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         if autoGenerateFoodIcons && useGeneratedImages {
@@ -394,8 +394,8 @@ struct SettingsHubFoodIconsPage: View {
 
     var body: some View {
         SettingsHubPage(title: "Food Icons") {
-            SettingsHubModule(footer: "When generation and generated images are on, each newly saved Food Bank item is queued automatically. Turning these on never queues your whole existing Food Bank.") {
-                SettingsHubToggleRow(icon: .assistant, title: "Enable food icon generation", isOn: $autoGenerateFoodIcons)
+            SettingsHubModule(footer: "New items get icons automatically. Generate missing icons below to include older items.") {
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         resumeIfNeeded()
@@ -420,8 +420,8 @@ struct SettingsHubFoodIconsPage: View {
             if useGeneratedImages && imageProvider == .openAICompatible {
                 SettingsHubModule("Image endpoint", iconRows: false) {
                     SettingsHubKeyStatusRow(credential: .openAICompatible)
-                    SettingsHubFieldRow(title: "Base URL (shared)", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
-                    SettingsHubFieldRow(title: "Image model slug", text: $compatibleImageModel)
+                    SettingsHubFieldRow(title: "Base URL", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
+                    SettingsHubFieldRow(title: "Image model", text: $compatibleImageModel)
                 }
             }
 
@@ -443,7 +443,7 @@ struct SettingsHubFoodIconsPage: View {
                 }
                 SettingsHubActionRow(
                     icon: useGeneratedImages ? SettingsHubIcon.image : SettingsHubIcon.assistant,
-                    title: useGeneratedImages ? "Generate missing images now" : "Generate missing emojis now"
+                    title: useGeneratedImages ? "Generate missing images" : "Generate missing emojis"
                 ) {
                     Task {
                         if useGeneratedImages {
@@ -454,9 +454,7 @@ struct SettingsHubFoodIconsPage: View {
                     }
                 }
                 .disabled(!autoGenerateFoodIcons || !hasRequiredKey || scanService.isAssigningFoodEmojis || missingCount == 0)
-                if !autoGenerateFoodIcons {
-                    SettingsHubNoteRow(text: "Enable food icon generation to generate icons.")
-                } else if !hasRequiredKey {
+                if autoGenerateFoodIcons && !hasRequiredKey {
                     SettingsHubNoteRow(icon: .key, text: "\(requiredCredential.displayName) API key required.", warning: true)
                 }
             }
@@ -479,9 +477,9 @@ struct SettingsHubFoodIconsPage: View {
         guard useGeneratedImages else { return "Emoji mode uses the selected scanning provider." }
         switch imageProvider {
         case .gemini:
-            return "Image mode uses Gemini 3.1 Flash Lite Image with your Gemini key and stores compact 160 px JPEG thumbnails."
+            return "Gemini generates images with your API key. Icons are saved at 160 px."
         case .openAICompatible:
-            return "Image mode calls the OpenAI-compatible /images/generations endpoint (e.g. Meta's Muse Image) with your key and stores compact 160 px thumbnails."
+            return "Your image provider must support /images/generations. Icons are saved at 160 px."
         }
     }
 
@@ -546,7 +544,7 @@ struct SettingsHubUsagePage: View {
                     SettingsHubValueRow(icon: .mealSchedule, title: "Last estimate", value: lastEstimate)
                 }
             }
-            SettingsHubModule(footer: "Token usage and estimated cost accumulate for Gemini and Azure OpenAI using dated public rates; your agreement may differ. Image generation uses reported image tokens when available. Models without a dated price catalog show usage only, never $0. Resetting does not affect provider billing.") {
+            SettingsHubModule(footer: "Gemini and Azure OpenAI costs are estimates based on published rates. Your price may differ. Images use reported token counts when available. Unpriced models show usage only. Resetting these totals does not affect your bill.") {
                 SettingsHubActionRow(icon: .reset, title: "Reset usage total", tone: .danger) {
                     confirmReset = true
                 }
@@ -639,10 +637,10 @@ struct SettingsHubAppleHealthNotes: View {
 
     var body: some View {
         if OFJBuildEnvironment.current.requiresHealthKitOptInWarning && !healthKitEnabled {
-            SettingsHubNoteRow(icon: .privacy, text: "Off by default in OFJ Preview so UAT entries do not mix with your real Apple Health history.")
+            SettingsHubNoteRow(icon: .privacy, text: "Apple Health is off by default in Preview to keep test meals out of your Health history.")
         }
         if healthKitEnabled && !healthKit.isAuthorized {
-            SettingsHubNoteRow(icon: .info, text: "Authorization required — tap above to grant access.", warning: true)
+            SettingsHubNoteRow(icon: .info, text: "Allow OFJ to write nutrition data in Apple Health.", warning: true)
         }
     }
 }
@@ -667,7 +665,7 @@ struct SettingsHubConnectionsPage: View {
                     identifier: "settings.hub.health-sync"
                 )
             }
-            SettingsHubModule("Open Food Facts", footer: "Successful contributions are recorded on this device; if the count stays at zero, no upload has been confirmed.") {
+            SettingsHubModule("Open Food Facts", footer: "This device counts uploads confirmed by Open Food Facts.") {
                 SettingsHubToggleRow(icon: .integrations, title: "Contribute to Open Food Facts", isOn: $offContributeEnabled)
                 SettingsHubValueRow(icon: .privacy, title: "Contribution status", subtitle: contributionStatus) {
                     EmptyView()
@@ -687,9 +685,7 @@ struct SettingsHubConnectionsPage: View {
 
     private var contributionStatus: String {
         guard offContributionSuccessCount > 0 else {
-            return offContributeEnabled
-                ? "Enabled, but no successful uploads have been recorded."
-                : "Disabled. No successful uploads have been recorded."
+            return "No confirmed uploads yet."
         }
         let countText = offContributionSuccessCount == 1 ? "1 successful upload" : "\(offContributionSuccessCount) successful uploads"
         guard offLastContributionAt > 0 else { return "\(countText) recorded." }
@@ -714,7 +710,7 @@ struct SettingsHubAppleHealthPage: View {
                 SettingsHubAppleHealthNotes()
                 SettingsHubValueRow(icon: .mealSchedule, title: "Pending Health sync", value: nutritionStore.entriesNeedingHealthSync().count.formatted())
             }
-            SettingsHubModule("Maintenance", footer: "Repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only.") {
+            SettingsHubModule("Maintenance", footer: "Repair replaces nutrition data written by OFJ. Added sugars and trans fat stay in your journal.") {
                 SettingsHubActionRow(icon: .reset, title: isSyncing ? "Syncing nutrition to Apple Health" : "Sync missing nutrition") {
                     backfill(force: false)
                 }
@@ -763,8 +759,8 @@ struct SettingsHubSafetyPage: View {
                 SettingsHubNoteRow(icon: .data, text: "Your journal is stored on this device and in your private iCloud account.")
                 SettingsHubNoteRow(icon: .key, text: "API keys stay in the iOS Keychain and are never exported.")
                 SettingsHubNoteRow(icon: .scan, text: "Food photos are sent only to the AI provider you choose for scanning.")
-                SettingsHubNoteRow(icon: .health, text: "Apple Health is written only when you turn it on.")
-                SettingsHubNoteRow(icon: .cloud, text: "Turso mirroring is optional, push-only, and uses your own database.")
+                SettingsHubNoteRow(icon: .health, text: "OFJ writes nutrition to Apple Health only when you turn it on.")
+                SettingsHubNoteRow(icon: .cloud, text: "Turso mirroring is optional, one-way, and uses your own database.")
                 if OFJBuildEnvironment.current == .preview {
                     SettingsHubNoteRow(icon: .buildEnvironment, text: "This Preview build uses a separate app identity and iCloud container. Apple Health is shared across apps, so it stays off unless you confirm.", warning: true)
                 }

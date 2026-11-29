@@ -235,7 +235,7 @@ enum SettingsHubCredential: String, CaseIterable, Identifiable, Hashable, Sendab
     var managementTitle: String {
         switch self {
         case .azureOpenAI: "Get a key in the Azure portal"
-        case .openAICompatible: "Get a Meta Model API key at dev.meta.ai"
+        case .openAICompatible: "Get a key for Meta models"
         default: "Get a key at \(managementURL.host() ?? managementURL.absoluteString)"
         }
     }
@@ -485,12 +485,12 @@ enum SettingsHubSearchIndex {
             .init(icon: .cloud, title: "Turso mirror", crumb: "Health & connections", route: .turso, keywords: "database libsql sync migrations mirror"),
             .init(icon: .export, title: "Export & backup", crumb: "Data & backup", route: .data, keywords: "csv spreadsheet json import restore"),
             .init(icon: .diagnostics, title: "AI diagnostics", crumb: "Data & backup", route: .data, keywords: "logs clear export debug"),
-            .init(icon: .privacy, title: "Privacy & safety", crumb: "Privacy & safety", route: .safety, keywords: "medical disclaimer data handling keychain"),
+            .init(icon: .privacy, title: "Privacy & safety", crumb: "Settings", route: .safety, keywords: "medical disclaimer data handling keychain"),
             .init(icon: .info, title: "Sources & disclaimers", crumb: "Privacy & safety", route: .disclaimers, keywords: "fda usda atwater daily value references"),
             .init(icon: .about, title: "About & onboarding", crumb: "About", route: .about, keywords: "version source code bug github license agpl"),
         ]
         if environment != .release {
-            entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Build", route: .environment, keywords: "bundle icloud preview debug uat container"))
+            entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
         }
         return entries
     }

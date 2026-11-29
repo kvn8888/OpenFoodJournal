@@ -41,13 +41,13 @@ struct SettingsHubAIPage: View {
     var body: some View {
         let usage = choices.usage
         SettingsHubPage(title: "AI & Models") {
-            SettingsHubModule("Capabilities") {
+            SettingsHubModule("Features") {
                 capability(.scan, "Scanning", "\(usage.scan.displayName) · \(useProModel ? "Pro" : "Lite") model", usage.scanCredential, .scanning, "settings.hub.scanning")
                 capability(.assistant, "Assistant", "\(usage.assistant.displayName) · \(context.displayName)", usage.assistantCredential, .assistant, "settings.hub.assistant")
                 capability(
                     .research,
                     "Web research",
-                    usage.research == .modelProvider ? "Uses the Assistant model's search" : usage.research.displayName,
+                    usage.research == .modelProvider ? "Model’s built-in search" : usage.research.displayName,
                     usage.researchCredential,
                     .research,
                     "settings.hub.research"
@@ -65,7 +65,7 @@ struct SettingsHubAIPage: View {
                     identifier: "settings.hub.keys"
                 )
             }
-            SettingsHubModule("Spend") {
+            SettingsHubModule("Costs") {
                 SettingsHubNavigationRow(
                     icon: .usage,
                     title: "Usage & cost",
@@ -155,8 +155,8 @@ struct SettingsHubScanningPage: View {
                     }
                 }
             case .openAICompatible:
-                SettingsHubModule("Endpoint", footer: "Shared by Scanning, the Assistant, and food images when they use OpenAI-Compatible.", iconRows: false) {
-                    SettingsHubFieldRow(title: "Base URL (ends in /v1)", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
+                SettingsHubModule("Endpoint", footer: "Use a URL ending in /v1. Scanning, Assistant, and Food Bank images share this endpoint.", iconRows: false) {
+                    SettingsHubFieldRow(title: "Base URL", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
                 }
                 SettingsHubModule("Models", iconRows: false) {
                     SettingsHubFieldRow(title: "Lite / label model", text: $compatibleLiteModel)
@@ -164,7 +164,7 @@ struct SettingsHubScanningPage: View {
                     SettingsHubFieldRow(title: "Food emoji model", text: $compatibleEmojiModel)
                 }
             }
-            SettingsHubModule("Quality", footer: "Food photo scans and calculator OCR use the provider's Pro model. Lite is faster and uses less quota.") {
+            SettingsHubModule("Quality", footer: "Pro reads food photos and calculator menus. Lite is faster and uses less quota.") {
                 SettingsHubToggleRow(icon: .assistant, title: "Use Pro model", isOn: $useProModel)
             }
         }
@@ -176,9 +176,9 @@ struct SettingsHubScanningPage: View {
     private var providerFooter: String {
         switch provider {
         case .gemini, .openRouter:
-            "Used for food scans, OCR, and generated food emojis. API keys stay in Keychain and are never exported."
+            "Reads food photos and labels and generates food emojis."
         case .openAICompatible:
-            "Works with any OpenAI-compatible /chat/completions endpoint — Meta Model API (Muse Spark), LiteLLM, or a self-hosted vLLM server. Models must accept images for scans. API keys stay in Keychain and are never exported."
+            "Use an OpenAI-compatible /chat/completions endpoint. Scanning requires a model that accepts images."
         }
     }
 }
@@ -221,7 +221,7 @@ struct SettingsHubAssistantPage: View {
                 SettingsHubKeyStatusRow(credential: .init(assistant: provider))
             }
 
-            SettingsHubModule("Model", footer: provider == .azureOpenAI ? nil : Text(modelFooter), iconRows: false) {
+            SettingsHubModule("Model", footer: provider == .azureOpenAI ? nil : modelFooter.map { Text($0) }, iconRows: false) {
                 if provider != .azureOpenAI && provider != .museSpark {
                     SettingsHubStack {
                         Text("Default model")
@@ -255,17 +255,17 @@ struct SettingsHubAssistantPage: View {
                         }
                     }
                 case .openAI:
-                    SettingsHubFieldRow(title: "Fast model slug", text: $openAIFastModel)
-                    SettingsHubFieldRow(title: "Smart model slug", text: $openAISmartModel)
+                    SettingsHubFieldRow(title: "Fast model", text: $openAIFastModel)
+                    SettingsHubFieldRow(title: "Smart model", text: $openAISmartModel)
                 case .anthropic:
-                    SettingsHubFieldRow(title: "Fast model slug", text: $anthropicFastModel)
-                    SettingsHubFieldRow(title: "Smart model slug", text: $anthropicSmartModel)
+                    SettingsHubFieldRow(title: "Fast model", text: $anthropicFastModel)
+                    SettingsHubFieldRow(title: "Smart model", text: $anthropicSmartModel)
                 case .museSpark:
-                    SettingsHubFieldRow(title: "Model slug", text: $museSparkModel)
+                    SettingsHubFieldRow(title: "Model", text: $museSparkModel)
                 case .openAICompatible:
-                    SettingsHubFieldRow(title: "Base URL (shared)", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
-                    SettingsHubFieldRow(title: "Fast model slug", text: $compatibleFastModel)
-                    SettingsHubFieldRow(title: "Smart model slug", text: $compatibleSmartModel)
+                    SettingsHubFieldRow(title: "Base URL", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
+                    SettingsHubFieldRow(title: "Fast model", text: $compatibleFastModel)
+                    SettingsHubFieldRow(title: "Smart model", text: $compatibleSmartModel)
                 }
             }
 
@@ -274,7 +274,7 @@ struct SettingsHubAssistantPage: View {
                 azureDeployment(.terra, slug: $azureFastModel, deployment: $azureTerraDeployment, footer: modelFooter)
             }
 
-            SettingsHubModule("Conversation", footer: "Older turns are summarized before the conversation reaches this limit.") {
+            SettingsHubModule("Conversation", footer: "The Assistant summarizes older messages as the conversation approaches this limit.") {
                 SettingsHubPickerRow(icon: .settings, title: "Context", selection: $contextRawValue, identifier: "settings.context-budget") {
                     ForEach(ChatContextBudget.allCases) { budget in
                         Text(budget.displayName).tag(budget.rawValue)
@@ -291,20 +291,16 @@ struct SettingsHubAssistantPage: View {
         AssistantProvider(rawValue: providerRawValue) ?? AssistantProvider.stored()
     }
 
-    private var modelFooter: String {
+    private var modelFooter: String? {
         switch provider {
-        case .gemini, .openRouter:
-            "Fast uses the lightweight model; Smart uses the deeper model. Context is compacted before reaching the selected limit."
         case .azureOpenAI:
-            "For each tier, enter the base model slug and your Azure deployment name. The slug is used for model limits and pricing; the deployment routes requests through Responses. API keys stay in Keychain."
-        case .openAI:
-            "Uses the Responses API with stateless, portable conversation replay. Model slugs stay editable and capabilities refresh from the runtime catalog."
-        case .anthropic:
-            "Uses the Messages API. Signed thinking blocks and tool IDs are preserved for later turns; model slugs stay editable."
-        case .museSpark:
-            "Uses Meta's OpenAI-compatible Model API. The model slug is editable, so app updates aren't required when models change."
+            "The base model determines limits and pricing. Enter the deployment name from your Azure resource."
         case .openAICompatible:
-            "Uses the Chat Completions API at the base URL above. For an Azure resource, choose Azure OpenAI instead."
+            "Use Azure OpenAI for an Azure resource."
+        case .gemini, .openRouter:
+            "Fast favors speed. Smart uses a more capable model."
+        case .openAI, .anthropic, .museSpark:
+            nil
         }
     }
 
@@ -315,8 +311,8 @@ struct SettingsHubAssistantPage: View {
         footer: String? = nil
     ) -> some View {
         SettingsHubModule("\(model.displayName) deployment", footer: footer.map { Text($0) }, iconRows: false) {
-            SettingsHubFieldRow(title: "\(model.displayName) base model slug", text: slug, identifier: "settings.azure-model.\(model.rawValue)")
-            SettingsHubFieldRow(title: "\(model.displayName) deployment name", text: deployment, placeholder: "deployment-name")
+            SettingsHubFieldRow(title: "Base model", text: slug, identifier: "settings.azure-model.\(model.rawValue)")
+            SettingsHubFieldRow(title: "Deployment name", text: deployment, placeholder: "deployment-name")
             SettingsHubTestRow(
                 title: "Test \(model.displayName)",
                 inProgress: azureInProgress.contains(model),
@@ -396,7 +392,7 @@ struct SettingsHubResearchPage: View {
     var body: some View {
         SettingsHubPage(title: "Web Research") {
             SettingsHubModule("Provider", footer: providerFooter) {
-                SettingsHubPickerRow(icon: .research, title: "Research provider", selection: $providerRawValue, identifier: "settings.research-provider") {
+                SettingsHubPickerRow(icon: .research, title: "Provider", selection: $providerRawValue, identifier: "settings.research-provider") {
                     ForEach(AssistantResearchProvider.allCases) { provider in
                         Text(provider.displayName).tag(provider.rawValue)
                     }
@@ -424,11 +420,11 @@ struct SettingsHubResearchPage: View {
                             Text(mode.displayName).tag(mode.rawValue)
                         }
                     }
-                    SettingsHubTestRow(title: "Test search", inProgress: inProgress, status: status, note: "Test Search uses one low-cost Turbo request.", buttonIdentifier: "settings.parallel-test", action: testParallel)
+                    SettingsHubTestRow(title: "Test search", inProgress: inProgress, status: status, note: "Testing uses one low-cost Turbo request.", buttonIdentifier: "settings.parallel-test", action: testParallel)
                 }
             case .exa:
                 SettingsHubModule("Search", iconRows: false) {
-                    SettingsHubTestRow(title: "Test search", inProgress: inProgress, status: status, note: "Test Search makes one small Exa request.", action: testExa)
+                    SettingsHubTestRow(title: "Test search", inProgress: inProgress, status: status, note: "Testing uses one small Exa request.", action: testExa)
                 }
             }
         }
@@ -442,13 +438,13 @@ struct SettingsHubResearchPage: View {
     private var providerFooter: String {
         switch provider {
         case .modelProvider:
-            "Uses the selected Assistant model's native web-search capability."
+            "Searches with your Assistant model."
         case .tavily:
-            "Tavily searches independently of the Assistant model. Results and source links are saved with the conversation; API keys stay in Keychain and are never exported. Page downloads still use the app's protected URL fetcher."
+            "Tavily searches the web and saves source links with the conversation."
         case .parallel:
-            "Parallel returns objective-focused excerpts from multiple keyword queries. Results and source links are saved with the conversation; API keys stay in Keychain and are never exported. Page downloads still use the app's protected URL fetcher."
+            "Parallel searches several terms and saves excerpts and source links with the conversation."
         case .exa:
-            "Exa returns source text and citations to the same durable research pipeline. The API key stays in Keychain, and page downloads still use the app's protected URL fetcher."
+            "Exa finds source passages and saves citations with the conversation."
         }
     }
 
@@ -574,8 +570,8 @@ struct SettingsHubKeyPage: View {
         SettingsHubPage(title: "\(credential.displayName) Key") {
             SettingsHubModule(
                 footer: features.isEmpty
-                    ? "Not used by any feature with your current provider choices."
-                    : "Currently used by \(features.joined(separator: ", "))."
+                    ? "No features currently use this key."
+                    : "Used by \(features.joined(separator: ", "))."
             ) {
                 SettingsHubValueRow(icon: .key, title: "Status") {
                     HStack(spacing: 6) {

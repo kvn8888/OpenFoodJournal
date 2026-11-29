@@ -64,7 +64,7 @@ struct SettingsHubView: View {
                 SettingsHubNavigationRow(
                     icon: .buildEnvironment,
                     title: environment.displayName,
-                    subtitle: "Isolated bundle and private iCloud container",
+                    subtitle: "Separate from the App Store app",
                     route: .environment,
                     identifier: "settings.hub.environment"
                 ) {
@@ -103,7 +103,7 @@ struct SettingsHubView: View {
             SettingsHubNavigationRow(
                 icon: .usage,
                 title: "Usage & cost",
-                value: SettingsHubFormat.cost(totalCost),
+                value: "\(SettingsHubFormat.cost(totalCost)) est.",
                 route: .usage,
                 identifier: "settings.hub.usage"
             )
@@ -113,7 +113,7 @@ struct SettingsHubView: View {
             SettingsHubNavigationRow(icon: .about, title: "About", route: .about, identifier: "settings.hub.about")
         }
 
-        Text("OpenFoodJournal \(SettingsHubAppInfo.version) · No account needed\nYour journal stays on this device and in your private iCloud.")
+        Text("OpenFoodJournal \(SettingsHubAppInfo.version)")
             .font(.caption)
             .multilineTextAlignment(.center)
             .lineSpacing(3)
@@ -146,7 +146,7 @@ struct SettingsHubView: View {
             ),
             .init(
                 title: "Research",
-                value: research == .modelProvider ? "Built into model" : research.displayName,
+                value: research == .modelProvider ? "Model’s built-in search" : research.displayName,
                 readiness: .init(credential: .init(research: research), saved: saved)
             ),
         ]
@@ -367,7 +367,7 @@ struct SettingsHubAIReadinessModule: View {
             NavigationLink(value: SettingsHubRoute.ai) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
-                        SettingsHubRowLabel(icon: .assistant, title: "AI & models", subtitle: "Scanning, Assistant, research and keys")
+                        SettingsHubRowLabel(icon: .assistant, title: "AI & models")
                         SettingsHubChevron()
                     }
                     .settingsHubRowFrame()

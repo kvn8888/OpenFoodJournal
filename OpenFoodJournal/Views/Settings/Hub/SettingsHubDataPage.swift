@@ -155,14 +155,14 @@ struct SettingsHubDataPage: View {
         SettingsHubPage(title: "Data & Backup") {
             SettingsHubModule("Export") {
                 SettingsHubActionRow(icon: .export, title: "Export spreadsheet (CSV)", subtitle: "For analysis. Not a restorable backup.", tone: .standard, action: exportCSV)
-                SettingsHubActionRow(icon: .data, title: "Export backup", subtitle: "Restore-grade JSON of your journal and Food Bank.", tone: .standard, action: exportBackup)
+                SettingsHubActionRow(icon: .data, title: "Export backup", subtitle: "Restorable JSON backup of your journal and Food Bank.", tone: .standard, action: exportBackup)
             }
             SettingsHubModule("Restore", footer: "Importing the same backup again updates existing data instead of duplicating it. API keys are never part of a backup.") {
                 SettingsHubActionRow(icon: .import, title: "Import backup…", tone: .standard) {
                     showImporter = true
                 }
             }
-            SettingsHubModule("AI diagnostics", footer: "Your journal is stored locally and in your private iCloud account. Detailed AI diagnostics go to your configured Turso database when enabled; only a bounded delivery queue is kept on device.") {
+            SettingsHubModule("AI diagnostics", footer: "When enabled, AI diagnostics go to your Turso database. Unsent events are held briefly on this device.") {
                 SettingsHubNavigationRow(icon: .cloud, title: "Delivery", value: diagnosticsDelivery, route: .turso)
                 SettingsHubActionRow(icon: .export, title: "Export AI logs", tone: .standard, action: exportAILogs)
                 SettingsHubActionRow(icon: .reset, title: "Clear AI diagnostics", tone: .danger) {
@@ -190,7 +190,7 @@ struct SettingsHubDataPage: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes detailed AI logs and Assistant timing spans from Turso, plus any pending delivery events. Conversations, run outcomes, and usage totals remain.")
+            Text("Deletes AI logs and timing data from Turso and clears queued events. Your conversations, run results, and usage totals are kept.")
         }
         .alert("Nothing to export", isPresented: $showNoDataAlert) {
             Button("OK", role: .cancel) {}

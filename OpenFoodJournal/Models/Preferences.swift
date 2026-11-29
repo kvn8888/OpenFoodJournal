@@ -48,8 +48,8 @@ enum ShelfEnergyIntent: String, Codable, CaseIterable, Identifiable, Sendable {
     var detail: String {
         switch self {
         case .cut: "Favor useful nutrition with fewer added calories."
-        case .maintain: "Stay near your daily energy target."
-        case .bulk: "Prioritize reaching your energy target."
+        case .maintain: "Stay near your daily calorie goal."
+        case .bulk: "Prioritize reaching your calorie goal."
         case .custom: "Choose how calories should influence suggestions."
         }
     }

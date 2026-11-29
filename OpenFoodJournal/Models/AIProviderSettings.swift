@@ -162,7 +162,7 @@ enum AssistantResearchProvider: String, CaseIterable, Identifiable, Codable, Sen
 
     var displayName: String {
         switch self {
-        case .modelProvider: "Model Provider"
+        case .modelProvider: "Built-in search"
         case .tavily: "Tavily"
         case .parallel: "Parallel"
         case .exa: "Exa"
@@ -194,9 +194,9 @@ enum ParallelSearchMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var description: String {
         switch self {
-        case .turbo: "Lowest latency and cost for straightforward lookups."
-        case .basic: "Fast retrieval with deeper excerpts for normal Assistant research."
-        case .advanced: "Highest-quality retrieval for complex, multi-hop questions."
+        case .turbo: "Fastest and lowest cost for simple questions."
+        case .basic: "Returns longer source excerpts."
+        case .advanced: "For questions that need several sources."
         }
     }
 
@@ -225,9 +225,9 @@ enum TavilySearchDepth: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var description: String {
         switch self {
-        case .fast: "Lowest-latency search for normal Assistant research."
-        case .basic: "Broader general search with standard latency."
-        case .advanced: "Deeper relevance pass that uses more Tavily credits."
+        case .fast: "Fastest for everyday searches."
+        case .basic: "Searches a broader range of sources."
+        case .advanced: "Searches in more depth and uses more Tavily credits."
         }
     }
 
@@ -669,9 +669,9 @@ enum OpenRouterRoutingMode: String, CaseIterable, Identifiable, Codable, Sendabl
     var description: String {
         switch self {
         case .automatic:
-            return "OpenRouter chooses the provider route."
+            return "Let OpenRouter choose the provider."
         case .preferGoogleVertex:
-            return "OpenRouter tries Google Vertex first, then may fall back."
+            return "Try Google Vertex first, then another provider if needed."
         case .requireGoogleVertex:
             return "OpenRouter uses only Google Vertex routes."
         }
