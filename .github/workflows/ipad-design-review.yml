@@ -39,7 +39,15 @@ jobs:
           restore-keys: |
             ofj-ipad-review-v1-
       - name: Build and record review segments
-        run: python3 .github/scripts/ipad-design-review.py
+        env:
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          # `[only-a1]` re-records the landscape journey alone (e.g. after a
+          # hosted-simulator launch timeout) without repeating other segments.
+          if [[ "${HEAD_MESSAGE}" == *"[only-a1]"* ]]; then
+            export REVIEW_TESTS=IPadDesignReviewTests/testA1LandscapeJourney REVIEW_IPHONE_TESTS=
+          fi
+          python3 .github/scripts/ipad-design-review.py
       - name: Upload recordings and stills
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

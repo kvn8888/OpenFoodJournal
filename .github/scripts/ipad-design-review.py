@@ -49,7 +49,7 @@ def pick_device(runtime, preferences, family):
     names = [t["name"] for t in json.loads(types_json)["devicetypes"]]
     chosen = None
     for prefix in preferences:
-        matches = sorted([n for n in names if n.startswith(prefix)], reverse=True)
+        matches = [prefix] if prefix in names else sorted([n for n in names if n.startswith(prefix)], reverse=True)
         if matches:
             chosen = matches[0]
             break
@@ -140,33 +140,48 @@ def main():
         test_base = list(build)
         env = os.environ.copy()
         env["TEST_RUNNER_OFJ_IPAD_REVIEW"] = "1"
+        def launch_timed_out(bundle):
+            if not bundle.exists():
+                return False
+            failures = summary(bundle, "launch-check").get("failures") or []
+            return any("launching application" in (f or "") or "Failed to launch" in (f or "") for f in failures)
+
         for test in tests:
             tag = test.split("/")[-1]
-            video = OUT / "videos" / f"{tag}.mp4"
-            recorder = subprocess.Popen(["xcrun", "simctl", "io", udid, "recordVideo", "--codec=h264",
-                                         "--force", str(video)],
-                                        stdout=(LOGS / f"record-{tag}.log").open("w"), stderr=subprocess.STDOUT)
-            time.sleep(2)
-            bundle = ROOT / f"review-{LABEL}-{tag}.xcresult"
-            if bundle.exists():
-                shutil.rmtree(bundle)
-            code, _, seconds = run(f"test-{tag}", test_base + ["-resultBundlePath", str(bundle),
-                                   f"-only-testing:OpenFoodJournalUITests/{test}", "test-without-building"],
-                                   env=env, check=False)
-            time.sleep(1.5)
-            recorder.send_signal(signal.SIGINT)
-            try:
-                recorder.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                recorder.kill()
-            images = export_attachments(bundle, OUT / "screens", tag) if bundle.exists() else []
-            manifest["segments"].append({"test": test, "exitCode": code, "seconds": seconds,
-                                         "video": video.name if video.exists() else None,
-                                         "videoBytes": video.stat().st_size if video.exists() else 0,
-                                         "screens": images,
-                                         "result": summary(bundle, tag) if bundle.exists() else None})
-            # Reset between segments so each recording starts from a known orientation.
-            run(f"terminate-{tag}", ["xcrun", "simctl", "terminate", udid, "k3vnc.OpenFoodJournal.dev"], check=False)
+            for attempt in (1, 2):
+                video = OUT / "videos" / f"{tag}.mp4"
+                recorder = subprocess.Popen(["xcrun", "simctl", "io", udid, "recordVideo", "--codec=h264",
+                                             "--force", str(video)],
+                                            stdout=(LOGS / f"record-{tag}-{attempt}.log").open("w"),
+                                            stderr=subprocess.STDOUT)
+                time.sleep(2)
+                bundle = ROOT / f"review-{LABEL}-{tag}.xcresult"
+                if bundle.exists():
+                    shutil.rmtree(bundle)
+                code, _, seconds = run(f"test-{tag}-{attempt}", test_base + ["-resultBundlePath", str(bundle),
+                                       f"-only-testing:OpenFoodJournalUITests/{test}", "test-without-building"],
+                                       env=env, check=False)
+                time.sleep(1.5)
+                recorder.send_signal(signal.SIGINT)
+                try:
+                    recorder.wait(timeout=60)
+                except subprocess.TimeoutExpired:
+                    recorder.kill()
+                run(f"terminate-{tag}-{attempt}", ["xcrun", "simctl", "terminate", udid,
+                                                   "k3vnc.OpenFoodJournal.dev"], check=False)
+                if attempt == 1 and launch_timed_out(bundle):
+                    # Hosted simulators sometimes time out on the first launch
+                    # after boot; record the segment again rather than ship a stub.
+                    manifest["segments"].append({"test": test, "attempt": 1, "exitCode": code,
+                                                 "discarded": "app launch timed out"})
+                    continue
+                images = export_attachments(bundle, OUT / "screens", tag) if bundle.exists() else []
+                manifest["segments"].append({"test": test, "attempt": attempt, "exitCode": code, "seconds": seconds,
+                                             "video": video.name if video.exists() else None,
+                                             "videoBytes": video.stat().st_size if video.exists() else 0,
+                                             "screens": images,
+                                             "result": summary(bundle, tag) if bundle.exists() else None})
+                break
 
         iphone_tests = [t.strip() for t in os.environ.get("REVIEW_IPHONE_TESTS", "").split(",") if t.strip()]
         if iphone_tests:
