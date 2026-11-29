@@ -168,6 +168,10 @@ struct WeeklyCalendarStrip: View {
                     }
                 }
                 .scrollTargetLayout()
+                // The horizontal viewport clips on both axes. Keep the day
+                // shadow's blur and downward offset inside its vertical bounds.
+                .padding(.top, OFJSpace.s12)
+                .padding(.bottom, OFJSpace.s16)
             }
             .scrollTargetBehavior(.viewAligned)
             .onAppear {
@@ -190,7 +194,6 @@ struct WeeklyCalendarStrip: View {
                 }
             }
         }
-        .padding(.vertical, OFJSpace.s4)
     }
 
     // MARK: - Week Row

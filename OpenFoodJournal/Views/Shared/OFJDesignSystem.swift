@@ -416,7 +416,7 @@ enum OFJLayout {
 
     static var calendarListRowInsets: EdgeInsets {
         EdgeInsets(
-            top: listVerticalInset,
+            top: 0,
             leading: listHorizontalInset,
             bottom: 0,
             trailing: listHorizontalInset
