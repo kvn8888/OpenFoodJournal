@@ -444,7 +444,14 @@ final class IPadDesignBReviewTests: XCTestCase {
 
     private func tapEntry(named name: String, file: StaticString = #filePath, line: UInt = #line) {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        guard row.waitForExistence(timeout: 6) else {
+        // Rows below the fold are not in the hierarchy until scrolled to.
+        var swipes = 0
+        while !row.waitForExistence(timeout: swipes == 0 ? 4 : 1.5) && swipes < 4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35)))
+            swipes += 1
+        }
+        guard row.exists else {
             XCTFail("Missing entry \(name)", file: file, line: line)
             return
         }
@@ -479,6 +486,14 @@ final class IPadDesignBReviewTests: XCTestCase {
     }
 
     private func openTab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        // An active iPad toolbar search takes the place of the top tab bar.
+        let search = app.searchFields.firstMatch
+        if search.exists, !app.tabBars.buttons[title].firstMatch.isHittable {
+            let clear = search.buttons.firstMatch
+            if clear.exists { clear.tap() }
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+            hold(0.8)
+        }
         let tabBarButton = app.tabBars.buttons[title].firstMatch
         if tabBarButton.waitForExistence(timeout: 2), tabBarButton.isHittable {
             tabBarButton.tap()
