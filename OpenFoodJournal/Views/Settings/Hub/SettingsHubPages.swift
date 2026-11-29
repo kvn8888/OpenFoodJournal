@@ -714,8 +714,8 @@ struct SettingsHubConnectionsPage: View {
                     identifier: "settings.hub.health-sync"
                 )
             }
-            SettingsHubModule("Open Food Facts", footer: "This device counts uploads confirmed by Open Food Facts.") {
-                SettingsHubToggleRow(icon: .integrations, title: "Contribute to Open Food Facts", isOn: $offContributeEnabled)
+            SettingsHubModule("Open Food Facts", footer: "After a barcode scan, choose a package label photo to share. Only confirmed uploads count.") {
+                SettingsHubToggleRow(icon: .integrations, title: "Offer to share label photos", isOn: $offContributeEnabled)
                 SettingsHubValueRow(icon: .privacy, title: "Contribution status", subtitle: contributionStatus) {
                     EmptyView()
                 }
