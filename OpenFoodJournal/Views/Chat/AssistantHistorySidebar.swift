@@ -358,18 +358,22 @@ nonisolated enum AssistantSidebarSections {
 final class AssistantSidebarAnimator: NSObject {
     private var link: CADisplayLink?
     private var frame: ((TimeInterval) -> Void)?
-    private var start: CFTimeInterval = 0
+    private var firstFrame: CFTimeInterval?
 
     func animate(_ frame: @escaping (TimeInterval) -> Void) {
         stop()
         self.frame = frame
-        start = CACurrentMediaTime()
+        firstFrame = nil
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         self.link = link
         link.add(to: .main, forMode: .common)
     }
 
     @objc private func tick(_ link: CADisplayLink) {
+        // Mounting the thread list can consume a frame. Start the spring
+        // when it can first be drawn so that work does not skip its entrance.
+        let start = firstFrame ?? link.timestamp
+        firstFrame = start
         frame?(max(0, link.targetTimestamp - start))
     }
 
