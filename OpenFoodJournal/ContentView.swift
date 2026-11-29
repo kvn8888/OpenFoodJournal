@@ -163,6 +163,7 @@ struct ContentView: View {
         .environment(health)
         .environment(goals)
         .environment(MealTimeSettings())
+        .environment(AssistantSavedPromptStore())
         .environment(ChatService(
             modelContext: container.mainContext,
             nutritionStore: store,
