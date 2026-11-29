@@ -14,6 +14,9 @@ gh workflow run cloud-ci.yml --ref <branch>
 
 Cloud CI keeps the generic iOS build-for-testing, Preview device build and simulator test in sequence. It restores Xcode’s content-addressed compiler cache across eligible runs, with a fallback for changed sources on the same architecture and toolchain configuration. Signed archives, test results and other DerivedData products stay outside the cache.
 
+During the November 29–December 6, 2026 pilot, PRs into `testflight` also start two advisory Xcode Cloud workflows. **OFJ Pilot · Simulator tests** runs the shared unit-test scheme on the pinned simulator. **OFJ Pilot · Device validation** builds the dedicated aggregate project in `ci/XcodeCloud`; its required build phase executes the same contracts and both unsigned device builds as GitHub. The target fails if the script is missing or any check fails, independent of its App Store Connect workflow name. GitHub’s existing required check and Preview uploader remain authoritative during the trial.
+
+
 Report compilation and test status based on observed results, not an unrun build. The isolated macOS Journal design playground is separate from the shipping iOS target; follow its own README for use.
 
 ## Preserve Debug, Preview, and Release isolation
