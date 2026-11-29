@@ -714,7 +714,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Food Bank")
+                    Text("Saved Foods")
                 } footer: {
                     Text(foodBankFooterText)
                 }
@@ -1456,7 +1456,7 @@ struct SettingsView: View {
     }
 
     private var foodBankFooterText: String {
-        let base = "When icon generation and generated images are enabled, each newly saved Food Bank item is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
+        let base = "When icon generation and generated images are enabled, each newly saved food is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
         switch selectedFoodIconImageProvider {
         case .openAI:
             return base + " OpenAI receives the food name and brand and bills your API account for image generation."

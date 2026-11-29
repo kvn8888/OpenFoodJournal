@@ -247,7 +247,7 @@ struct ManualEntryView: View {
                         Button {
                             save(saveToFoodBank: true)
                         } label: {
-                            Label("Add to Journal & Food Bank", systemImage: "plus.circle.fill")
+                            Label("Log & Save Food", systemImage: "plus.circle.fill")
                         }
                         // Secondary: log only
                         Button {

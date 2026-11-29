@@ -30,7 +30,7 @@ struct WhatsNewSheet: View {
                         FeatureRow(
                             icon: "refrigerator",
                             color: .green,
-                            title: "More Food Bank Tools",
+                            title: "More Saved Foods Tools",
                             description: "Create composite foods, build restaurant-style calculators, organize brands, and keep older foods in the archive."
                         )
 

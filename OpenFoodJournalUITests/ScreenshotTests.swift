@@ -86,9 +86,9 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 10))
         }
         if screens.contains("food-bank") || screens.contains("log-food") {
-            tab("Food Bank")
+            tab("Saved Foods")
             let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
-            XCTAssertTrue(food.waitForExistence(timeout: 10), "Sample Food Bank was not seeded")
+            XCTAssertTrue(food.waitForExistence(timeout: 10), "Saved Foods fixtures were not seeded")
             if screens.contains("food-bank") { capture("food-bank") }
             if screens.contains("log-food") {
                 food.tap()

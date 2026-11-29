@@ -10,8 +10,8 @@ struct ScanResultCard: View {
     @Environment(NutritionStore.self) private var nutritionStore
     @Bindable var entry: NutritionEntry
     let onConfirm: () -> Void            // Log only
-    let onConfirmAndSave: () -> Void     // Log + save to Food Bank
-    let onSaveAndTrack: () -> Void       // Save to Food Bank + start a container
+    let onConfirmAndSave: () -> Void     // Log + save to Saved Foods
+    let onSaveAndTrack: () -> Void       // Save Food + start a container
     let onRetake: () -> Void
     let onRedo: (() -> Void)?
     let onMealTypeEdited: () -> Void
@@ -131,14 +131,14 @@ struct ScanResultCard: View {
                 VStack(spacing: 8) {
                     // Primary action — log and save to Food Bank
                     Button(action: onConfirmAndSave) {
-                        Label("Add to Journal & Food Bank", systemImage: "plus.circle.fill")
+                        Label("Log & Save Food", systemImage: "plus.circle.fill")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.glassProminent)
 
                     Button(action: onSaveAndTrack) {
-                        Label("Save to Food Bank & Track Container", systemImage: "scalemass")
+                        Label("Save Food & Track Container", systemImage: "scalemass")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }

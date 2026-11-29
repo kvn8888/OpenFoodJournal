@@ -11,16 +11,16 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 ### AI-Powered Scanning
 - **Nutrition label scan** — Capture up to 4 angles of a product label. Gemini Flash combines the photos to extract macros and micronutrients.
 - **Food photo recognition** — Capture up to 4 angles of one meal portion. Gemini combines the photos to estimate calories, protein, carbs, fat, and common micros.
-- **AI food search** — Search by text from the Food Bank. Gemini uses Google Search grounding to find nutrition data, then opens the editable review form.
+- **AI food search** — Search by text from Saved Foods. Gemini uses Google Search grounding to find nutrition data, then opens the editable review form.
 - **Review before logging** — Every scan result is editable before committing to your journal.
 
 ### Daily Journal
 - **Weekly calendar strip** — Horizontally scrollable with momentum snapping, progress rings per day, 52 weeks of history.
 - **Macro summary bar** — At-a-glance calorie count + protein/carbs/fat progress rings + two configurable micronutrient ring slots (long-press to edit).
 - **Meal sections** — Breakfast, lunch, dinner, snack. Swipe to edit or delete entries. Tap to view full nutrition detail.
-- **Radial action menu** — Bottom-center FAB fans out into Scan / Manual Entry / Containers / Food Bank shortcuts.
+- **Radial action menu** — Bottom-center FAB fans out into Scan / Manual Entry / Containers / Saved Foods shortcuts.
 
-### Food Bank
+### Saved Foods
 - **Save foods for reuse** — Any scanned or manually entered food can be saved to your personal library.
 - **Composite foods** — Combine saved foods into one reusable portion while keeping ingredient snapshots independent from future source-food edits.
 - **Nutrition calculators** — Build restaurant or brand calculators with runtime groups, user-defined portion labels, Gemini OCR import from screenshots, reusable presets, and journal logs that snapshot the selected nutrition.
@@ -47,7 +47,7 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 - **iCloud sync** — Local-first SwiftData with automatic CloudKit sync across all your Apple devices.
 - **Optional Turso integration** — Push a debuggable copy of local/iCloud app data and append redacted AI diagnostics to your own Turso database for SQL inspection. SwiftData remains the source of truth for app state.
 - **Spreadsheet CSV export** — Export journal entries with stable IDs, ISO dates, macros, serving basics, and micronutrient columns for analysis.
-- **Backup export/import** — Versioned JSON backup restores journal entries, Food Bank foods, containers, preferences, and goals by UUID without duplicating repeated imports.
+- **Backup export/import** — Versioned JSON backup restores journal entries, saved foods, containers, preferences, and goals by UUID without duplicating repeated imports.
 - **Appearance themes** — Blue, Harvest Orange, Leaf Green, and Berry Purple tint the app; the Log Food sheet pairs the selected accent with a compact quantity, nutrition, micronutrient, unit, and meal workflow.
 - **AI diagnostic export** — Export the last 14 days of redacted scan, search, Assistant, tool, latency, token, and cost telemetry from your configured Turso database. Prompts, answers, journal/HealthKit values, sources, attachments, and API keys are excluded.
 - **Gemini usage total** — Settings shows a local running estimate of Gemini token cost and token usage, with reset controls.
@@ -75,7 +75,7 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 │                                             │
 │  ContentView (4-tab TabView)                │
 │    ├─ Journal  → DailyLogView               │
-│    ├─ Food Bank → FoodBankView              │
+│    ├─ Saved Foods → FoodBankView              │
 │    ├─ History  → HistoryView                │
 │    └─ Settings → SettingsView               │
 └──────────────┬──────────────────────────────┘
@@ -105,7 +105,7 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 |-------|---------|
 | `DailyLog` | One per day, keyed by midnight-normalized date. Owns entries via cascade delete. |
 | `NutritionEntry` | Single food log — macros, micros, brand, serving info, optional calculator selection summary, and Apple Health sync metadata. |
-| `SavedFood` | Reusable food template in the Food Bank. Supports single foods, composite foods, and runtime nutrition calculators, plus last-used and archive display state. |
+| `SavedFood` | Reusable food template in Saved Foods. Supports single foods, composite foods, and runtime nutrition calculators, plus last-used and archive display state. |
 | `TrackedContainer` | Weight-based container. Snapshots food nutrition at creation, derives consumption from weight delta. |
 | `AIDiagnosticEvent` | Provider-neutral redacted telemetry envelope written directly to Turso. Legacy `GeminiScanLog`/`ChatDiagnosticSpan` models remain only for one-time CloudKit migration compatibility. |
 | `GeminiCostAccumulator` | Local running estimate of Gemini token cost and token usage, shown in Settings. |

@@ -10,7 +10,7 @@ nonisolated struct OpenFoodJournalShortcuts: AppShortcutsProvider {
                 "Log \(\.$food) in \(.applicationName)",
                 "Add \(\.$food) to \(.applicationName)"
             ],
-            shortTitle: "Log Food Bank Item",
+            shortTitle: "Log Saved Food",
             systemImageName: "refrigerator"
         )
         AppShortcut(

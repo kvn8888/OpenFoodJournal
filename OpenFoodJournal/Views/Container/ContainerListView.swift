@@ -68,7 +68,7 @@ struct ContainerListView: View {
             .alert("Food No Longer Available", isPresented: $showMissingFoodAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text("This container's Food Bank item was removed. Save the food again before starting another container.")
+                Text("This container’s saved food was removed. Save the food again before starting another container.")
             }
         }
     }

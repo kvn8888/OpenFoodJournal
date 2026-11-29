@@ -4058,7 +4058,7 @@ final class ChatService {
 
     private func logSavedFood(_ args: JSONValue) -> ToolOutcome {
         guard let food = savedFood(fromIDArg: args["food_id"]) else {
-            return ToolOutcome(result: .object(["error": .string("Food Bank item not found")]), status: .failed)
+            return ToolOutcome(result: .object(["error": .string("Saved food not found")]), status: .failed)
         }
         guard food.kind != .calculator else {
             return ToolOutcome(
@@ -4122,7 +4122,7 @@ final class ChatService {
 
     private func updateFood(_ args: JSONValue) -> ToolOutcome {
         guard let food = savedFood(fromIDArg: args["food_id"]) else {
-            return ToolOutcome(result: .object(["error": .string("Food Bank item not found")]), status: .failed)
+            return ToolOutcome(result: .object(["error": .string("Saved food not found")]), status: .failed)
         }
         if let name = args["name"]?.stringValue { food.name = name }
         if let brand = args["brand"]?.stringValue { food.brand = brand }
@@ -4305,7 +4305,7 @@ final class ChatService {
             if let brand = args["brand"]?.stringValue { lines[0] += " (\(brand))" }
             lines.append(Self.macroLine(args))
             lines.append(contentsOf: Self.micronutrientPermissionLines(args["micronutrients"]))
-            return ChatPermissionRequest(toolName: call.name, title: "Save to Food Bank", detailLines: lines, calculatorDraft: nil)
+            return ChatPermissionRequest(toolName: call.name, title: "Save Food", detailLines: lines, calculatorDraft: nil)
 
         case "log_saved_food":
             var lines: [String] = []
@@ -4331,7 +4331,7 @@ final class ChatService {
             }
             lines.append(contentsOf: Self.micronutrientPermissionLines(args["micronutrients"]))
             lines.append(contentsOf: Self.removedMicronutrientPermissionLines(args["remove_micronutrients"]))
-            return ChatPermissionRequest(toolName: call.name, title: "Update Food Bank Item", detailLines: lines, calculatorDraft: nil)
+            return ChatPermissionRequest(toolName: call.name, title: "Update Saved Food", detailLines: lines, calculatorDraft: nil)
 
         case "update_goals":
             var lines: [String] = []

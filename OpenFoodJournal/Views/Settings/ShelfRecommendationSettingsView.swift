@@ -39,7 +39,7 @@ struct ShelfRecommendationSettingsView: View {
             } header: {
                 Text("Shelf Recommendations")
             } footer: {
-                Text("Good Fits appear above the Food Bank after the selected day's calories reach this point.")
+                Text("Good Fits appear at the top of Saved Foods after the selected day's calories reach this point.")
             }
 
             Section {

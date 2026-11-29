@@ -178,7 +178,7 @@ private enum PracticeCoach: Equatable {
 
     var title: String {
         switch self {
-        case .start: "Hold +, then slide to Food Bank"
+        case .start: "Hold +, then slide to Saved Foods"
         case .scan: "Scan opens the camera"
         case .manual: "Manual starts a blank entry"
         case .containers: "Containers log what you ate from a container"
@@ -189,13 +189,13 @@ private enum PracticeCoach: Equatable {
     var detail: String {
         switch self {
         case .start:
-            "Or tap + and choose Food Bank."
+            "Or tap + and choose Saved Foods."
         case .scan:
-            "Scan Food, Barcode and Food Label start there. iOS asks for camera access the first time. For practice, choose Food Bank."
+            "Scan Food, Barcode and Food Label start there. iOS asks for camera access the first time. For practice, choose Saved Foods."
         case .manual:
-            "Type a name and nutrition by hand. For practice, choose Food Bank."
+            "Type a name and nutrition by hand. For practice, choose Saved Foods."
         case .containers:
-            "Weigh it before and after to log the difference. For practice, choose Food Bank."
+            "Weigh it before and after to log the difference. For practice, choose Saved Foods."
         case .logged:
             "Your day fills in as you log, toward the targets you set next."
         }
@@ -255,7 +255,7 @@ struct FirstLogPracticeView: View {
             .scrollBounceBehavior(.basedOnSize)
 
             RadialMenuButton(items: [
-                RadialMenuItem(id: "foodbank", label: "Food Bank", icon: "refrigerator",
+                RadialMenuItem(id: "foodbank", label: "Saved Foods", icon: "refrigerator",
                                color: OFJColor.foodBankAction) { showingFoodBank = true },
                 RadialMenuItem(id: "containers", label: "Containers", icon: "scalemass",
                                color: OFJColor.containerAction) { show(.containers) },
@@ -394,7 +394,7 @@ private struct PracticeFoodBankSheet: View {
                     Text("Foods you scan or save appear here.")
                 }
             }
-            .navigationTitle("Food Bank")
+            .navigationTitle("Saved Foods")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
