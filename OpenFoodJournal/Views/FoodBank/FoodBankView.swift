@@ -284,14 +284,6 @@ struct FoodBankView: View {
                 if !searchText.isEmpty && food.isArchivedInFoodBank {
                     archiveStatusLine(for: food)
                 }
-
-                if food.isOnShelf {
-                    Label("On Shelf", systemImage: "cabinet.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.green)
-                        .padding(.leading, 56)
-                        .accessibilityLabel("On Shelf: you have this food at home")
-                }
             }
         }
         .buttonStyle(.plain)
