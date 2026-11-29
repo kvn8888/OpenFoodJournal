@@ -183,7 +183,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Release and barcode keep the legacy prompt overlay; do not restyle them as part of Lightbox work.
 - Dark, photo-first: black stage plus a 30%-opacity, 56 pt-blurred glow of the selected photo *behind* the card. Inside the card there is only the photo — aspect-filled, full-bleed, 34 pt continuous corners. Never add blurred fill, gradient, or letterbox strips inside the card, and never re-crop the stored photo.
 - The only exit is the sheet's interactive swipe-down with a centered 36×5 grip (white 42%). Do not add an X/close button. The grip is a VoiceOver dismiss action; tapping it does nothing.
-- Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. "Quick analyze instead" is the quiet secondary. Retake/Start over is the only top-bar control.
+- Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. Food and nutrition-label photos use the same Assistant handoff. Retake/Start over is the only top-bar control.
 - Strip: 60 pt thumbnails (14 pt radius; selected = full opacity + white 2 pt ring with a dark inner ring; others 62%), then Add angle/Library glass tiles (72×60) until four photos. Remove lives on the card (dark glass trash, only with >1 photo) with a 5 s Undo toast.
 - Motion: shutter → hero uses `ScanLightboxCaptureMotion` (no overshoot); camera opens from its control via `ScanLightboxCameraReveal`; Ask Assistant uses the momentum landing (no ring/pulse). Every shared-element copy conceals its original until it lands; Reduce Motion crossfades instead.
 

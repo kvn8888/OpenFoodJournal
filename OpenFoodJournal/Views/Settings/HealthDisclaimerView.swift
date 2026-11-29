@@ -76,7 +76,7 @@ struct HealthDisclaimerView: View {
                     Label("AI-Estimated Nutrition", systemImage: "wand.and.sparkles")
                         .font(.headline)
 
-                    Text("When you scan a food photo, the app sends the image to the AI provider selected in Settings to estimate nutritional content. These results are approximations and may differ significantly from actual values.")
+                    Text("When you submit a food photo for analysis, the selected AI provider uses the image to estimate nutritional content. These results are approximations and may differ significantly from actual values.")
 
                     Text("Factors that affect accuracy include portion size, food preparation method, lighting, image angle, and source quality. Always verify critical nutrition information against the product's official nutrition label or a certified nutrition database.")
 
@@ -84,7 +84,7 @@ struct HealthDisclaimerView: View {
                 }
                 .font(.subheadline)
             } header: {
-                Text("AI Scanning")
+                Text("Food photos and labels")
             }
 
             // MARK: - Apple Health Integration

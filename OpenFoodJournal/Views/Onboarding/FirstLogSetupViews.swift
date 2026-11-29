@@ -9,37 +9,38 @@ import SwiftUI
 /// Form sections for the optional AI provider key. Keeps the App Store
 /// 5.1.2(i) disclosure visible next to the key field.
 struct OnboardingAIKeySections: View {
-    @AppStorage(AIProviderSettings.providerKey) private var providerRawValue: String =
-        AIProviderSettings.defaultProvider.rawValue
-    @Binding var savedProviders: Set<AIProvider>
+    @AppStorage(AIProviderSettings.assistantProviderKey) private var providerRawValue: String =
+        ""
+    @Binding var savedProviders: Set<AssistantProvider>
     @State private var saveFailed = false
 
     @State private var keyText = ""
     @FocusState private var keyFieldFocused: Bool
 
-    private var provider: AIProvider {
-        let stored = AIProvider(rawValue: providerRawValue) ?? .gemini
-        // The OpenAI-compatible provider also needs a base URL, so it is
-        // configured in Settings; onboarding offers the two turn-key choices.
-        return AIProvider.onboardingChoices.contains(stored) ? stored : .gemini
+    private var provider: AssistantProvider {
+        AssistantProvider(rawValue: providerRawValue) ?? AssistantProvider.stored()
     }
 
-    private var keyURL: URL {
-        URL(string: provider == .openRouter ? "https://openrouter.ai/keys" : "https://aistudio.google.com/apikey")!
+    private var keyURL: URL? {
+        switch provider {
+        case .openAI: URL(string: "https://platform.openai.com/api-keys")
+        case .gemini: URL(string: "https://aistudio.google.com/apikey")
+        case .openRouter: URL(string: "https://openrouter.ai/keys")
+        default: nil
+        }
     }
 
     var body: some View {
         Section {
             Picker("Provider", selection: Binding(get: { provider.rawValue }, set: { providerRawValue = $0 })) {
-                ForEach(AIProvider.onboardingChoices) { choice in
+                ForEach(AssistantProvider.allCases) { choice in
                     Text(choice.displayName).tag(choice.rawValue)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
         } footer: {
-            Text("Photo and label scans use your provider key. You can use the Food Bank, barcode lookup and manual entry without one.")
+            Text("Your conversations, food photos, and nutrition labels use this provider. You can use the Food Bank, barcode lookup and manual entry without one.")
         }
 
         Section {
@@ -63,16 +64,16 @@ struct OnboardingAIKeySections: View {
                             .accessibilityIdentifier("onboarding.key.save")
                     }
                 }
-                Link(destination: keyURL) {
-                    Label(
-                        provider == .openRouter ? "Manage OpenRouter Keys" : "Get a Gemini API Key",
-                        systemImage: "safari"
-                    )
+                if let keyURL {
+                    Link("Get a \(provider.displayName) API key", destination: keyURL)
+                }
+                if provider == .azureOpenAI || provider == .openAICompatible {
+                    Text("Configure the endpoint and models in Settings → AI & Models → Assistant.")
                 }
             }
         } footer: {
             Label {
-                Text("When you scan food, your photo is sent directly to the selected AI provider for analysis. No other personal data is shared.")
+                Text("When you send a message, your text and attached photos are shared with the selected provider.")
                     .foregroundStyle(Color.primary)
             } icon: {
                 Image(systemName: "info.circle")
@@ -84,8 +85,7 @@ struct OnboardingAIKeySections: View {
         .onChange(of: providerRawValue) { keyText = "" }
         .alert("Couldn’t save API key", isPresented: $saveFailed) { Button("OK") {} }
         .onAppear {
-            if KeychainService.hasGeminiAPIKey { savedProviders.insert(.gemini) }
-            if KeychainService.hasOpenRouterAPIKey { savedProviders.insert(.openRouter) }
+            savedProviders = Set(AssistantProvider.allCases.filter { KeychainService.apiKey(for: $0) != nil })
         }
     }
 

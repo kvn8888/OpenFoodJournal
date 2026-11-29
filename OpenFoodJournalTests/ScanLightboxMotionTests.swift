@@ -222,8 +222,6 @@ struct ScanLightboxMotionTests {
         #expect(R.countLabel(count: 4) == "4 of 4 · limit")
         #expect(R.retakeTitle(count: 1) == "Retake")
         #expect(R.retakeTitle(count: 2) == "Start over")
-        #expect(R.quickAnalyzeTitle(count: 1) == "Quick analyze instead")
-        #expect(R.quickAnalyzeTitle(count: 3) == "Quick analyze 3 photos instead")
         #expect(!R.canRemove(count: 1))
         #expect(R.canRemove(count: 2))
         #expect(R.canAddPhoto(count: 3))
