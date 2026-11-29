@@ -55,10 +55,12 @@ struct ChatView: View {
     private let usesMotionComposer = AssistantComposerMotionFeature.isEnabled()
     @State private var sendFlight = AssistantSendFlightCoordinator()
     @State private var composerFrames = AssistantComposerFrameStore()
+    @State private var modeSurfaceVisible = false
+    @State private var modeProgress = 0.0
     @State private var menuProgress: Double = 0
     @State private var menuSurfaceVisible = false
     @State private var menuGeometry: AssistantAttachmentMorphGeometry?
-    @State private var menuContentSize = CGSize(width: AssistantMotionComposerMetrics.panelWidth, height: 182)
+    @State private var menuContentSize = CGSize(width: AssistantMotionComposerMetrics.panelWidth, height: 226)
     @State private var closesMenuInstantly = false
     @State private var cameraRequest: AssistantComposerCameraRequest?
     @State private var cameraShutterSignal = 0
@@ -312,6 +314,22 @@ struct ChatView: View {
             guard usesMotionComposer else { return }
             syncAttachmentMenu(open: isOpen)
         }
+        .onChange(of: composerState.isModelModeOverlayOpen) { _, open in
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            if open {
+                withTransaction(instant) { modeSurfaceVisible = true }
+            }
+            let animation = reduceMotion ? Animation.easeOut(duration: 0.12) :
+                (open ? AssistantAttachmentMorphGeometry.openSpring : AssistantAttachmentMorphGeometry.closeSpring)
+            withAnimation(animation, completionCriteria: .removed) {
+                modeProgress = open ? 1 : 0
+            } completion: {
+                if !composerState.isModelModeOverlayOpen && modeProgress == 0 {
+                    withTransaction(instant) { modeSurfaceVisible = false }
+                }
+            }
+        }
         .alert("Assistant attachments", isPresented: Binding(
             get: { scanHandoffNotice != nil },
             set: { if !$0 { scanHandoffNotice = nil } }
@@ -378,7 +396,8 @@ struct ChatView: View {
                 .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
                 .assistantTracksCurrentDay($transcriptNow)
                 .scrollDismissesKeyboard(.interactively)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
+                .safeAreaBar(edge: .bottom, spacing: 0) {
                     // Reserve only the composer bar's own live height so floating
                     // anchored panels never push or jump the transcript.
                     Color.clear
@@ -413,10 +432,7 @@ struct ChatView: View {
                 }
 
                 if composerState.showsProgressiveSoftness {
-                    OFJProgressiveSoftnessBackdrop(
-                        progress: 1,
-                        onDismiss: dismissComposerOverlay
-                    )
+                    AssistantComposerDismissBackdrop(onDismiss: dismissComposerOverlay)
                     .transition(.opacity)
                     .zIndex(1)
                 }
@@ -471,13 +487,19 @@ struct ChatView: View {
                         let chip = proxy[anchor]
                         let width = min(280, max(1, proxy.size.width - 16))
                         let right = min(proxy.size.width - 8, max(width + 8, chip.maxX))
-                        let origin = UnitPoint(x: (chip.midX - right + width) / width, y: 1)
+                        let offset = chip.minX - (right - width)
                         ZStack(alignment: .bottomTrailing) {
-                            if composerState.isModelModeOverlayOpen {
+                            if modeSurfaceVisible {
                                 modelModePanel
+                                    .padding(OFJSpace.s8)
                                     .frame(width: width)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .transition(reduceMotion ? .opacity : .scale(scale: 0.76, anchor: origin).combined(with: .opacity))
+                                    .background { AssistantMenuDismissRegion(active: composerState.isModelModeOverlayOpen, dismiss: dismissComposerOverlay) }
+                                    .ofjPreservesKeyboardFocus()
+                                    .accessibilityAction(.escape, dismissComposerOverlay)
+                                    .modifier(AssistantModeMorph(progress: modeProgress, chip: chip.size, offset: offset, selection: selectedModelPreference, reduceMotion: reduceMotion))
+                                    .allowsHitTesting(composerState.isModelModeOverlayOpen)
+                                    .transition(.identity)
                             }
                         }
                         .frame(width: right, height: max(0, chip.maxY), alignment: .bottomTrailing)
@@ -513,8 +535,7 @@ struct ChatView: View {
             onSelect: { preference in
                 chatModelPreferenceRawValue = preference.rawValue
                 dismissComposerOverlay()
-            },
-            onDismiss: dismissComposerOverlay
+            }
         )
     }
 
@@ -1086,7 +1107,7 @@ struct ChatView: View {
                 isMenuOpen: composerState.overlay == .attachments,
                 softensAttachments: composerState.softensUnderlyingAttachments,
                 modelPreference: selectedModelPreference,
-                isModelPanelOpen: composerState.isModelModeOverlayOpen,
+                isModelPanelOpen: modeSurfaceVisible,
                 transition: navigation.attachmentTransition,
                 images: sendFlight.images,
                 frames: composerFrames,
@@ -1117,7 +1138,7 @@ struct ChatView: View {
         AssistantAttachmentMenuOption.options(
             remainingImageSlots: remainingImageAttachmentSlots,
             cameraAvailable: composerCameraAvailable,
-            isSample: AssistantComposerDemo.isActive
+            isSample: AssistantComposerDemo.isActive && AssistantComposerDemo.mode != .menuReview
         )
     }
 
@@ -2009,6 +2030,10 @@ extension ChatView {
     fileprivate func startComposerDemoIfNeeded() async {
         guard AssistantComposerDemo.isActive, isSelected, !hasStartedComposerDemo else { return }
         hasStartedComposerDemo = true
+        if AssistantComposerDemo.mode == .menuReview {
+            activeThread = AssistantComposerDemo.menuReviewThread(in: modelContext)
+            return
+        }
         if AssistantComposerDemo.mode == .history {
             activeThread = AssistantComposerDemo.historyThreads(in: modelContext)
             return
