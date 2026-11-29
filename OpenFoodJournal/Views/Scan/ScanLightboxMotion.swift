@@ -172,9 +172,7 @@ nonisolated enum ScanLightboxRules {
         count > 1 ? "Start over, discards \(count) photos" : "Retake photo"
     }
 
-    static func quickAnalyzeTitle(count: Int) -> String {
-        count > 1 ? "Quick analyze \(count) photos instead" : "Quick analyze instead"
-    }
+
 
     static func stripTitle(mode: ScanMode) -> String {
         mode == .label ? "Photos" : "Angles"

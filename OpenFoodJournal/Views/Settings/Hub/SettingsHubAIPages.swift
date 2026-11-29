@@ -10,7 +10,6 @@ import SwiftData
 
 /// Reads the current provider choices that decide which keys are in use.
 private struct SettingsHubAIChoices: DynamicProperty {
-    @AppStorage(AIProviderSettings.providerKey) var scanRawValue = AIProviderSettings.defaultProvider.rawValue
     @AppStorage(AIProviderSettings.assistantProviderKey) var assistantRawValue = ""
     @AppStorage(AIProviderSettings.assistantResearchProviderKey) var researchRawValue = AssistantResearchProvider.modelProvider.rawValue
     @AppStorage(FoodBankEmojiSettings.autoGenerateKey) var autoGenerateFoodIcons = false
@@ -19,7 +18,6 @@ private struct SettingsHubAIChoices: DynamicProperty {
 
     var usage: SettingsHubAIUsage {
         SettingsHubAIUsage(
-            scan: AIProvider(rawValue: scanRawValue) ?? .gemini,
             assistant: AssistantProvider(rawValue: assistantRawValue) ?? AssistantProvider.stored(),
             research: AssistantResearchProvider(rawValue: researchRawValue) ?? .modelProvider,
             iconGenerationEnabled: autoGenerateFoodIcons,
@@ -34,7 +32,6 @@ private struct SettingsHubAIChoices: DynamicProperty {
 struct SettingsHubAIPage: View {
     @Environment(SettingsHubCredentialStatus.self) private var credentials
     @Query private var accumulators: [GeminiCostAccumulator]
-    @AppStorage("scan.useProModel") private var useProModel = false
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var contextRawValue = ChatContextBudget.balanced.rawValue
     private var choices = SettingsHubAIChoices()
 
@@ -42,7 +39,6 @@ struct SettingsHubAIPage: View {
         let usage = choices.usage
         SettingsHubPage(title: "AI & Models") {
             SettingsHubModule("Features") {
-                capability(.scan, "Quick Analyze", "\(usage.scan.displayName) · \(useProModel ? "Pro" : "Lite") model", usage.scanCredential, .scanning, "settings.hub.scanning")
                 capability(.assistant, "Assistant", "\(usage.assistant.displayName) · \(context.displayName)", usage.assistantCredential, .assistant, "settings.hub.assistant")
                 capability(
                     .research,
@@ -116,72 +112,6 @@ struct SettingsHubKeyStatusRow: View {
     }
 }
 
-// MARK: - Scanning
-
-struct SettingsHubScanningPage: View {
-    @AppStorage(AIProviderSettings.providerKey) private var providerRawValue = AIProviderSettings.defaultProvider.rawValue
-    @AppStorage("scan.useProModel") private var useProModel = false
-    @AppStorage(AIProviderSettings.openRouterLiteModelKey) private var openRouterLiteModel = AIProviderSettings.defaultOpenRouterLiteModel
-    @AppStorage(AIProviderSettings.openRouterProModelKey) private var openRouterProModel = AIProviderSettings.defaultOpenRouterProModel
-    @AppStorage(AIProviderSettings.openRouterEmojiModelKey) private var openRouterEmojiModel = AIProviderSettings.defaultOpenRouterEmojiModel
-    @AppStorage(AIProviderSettings.openRouterRoutingModeKey) private var routingRawValue = OpenRouterRoutingMode.automatic.rawValue
-    @AppStorage(AIProviderSettings.openAICompatibleBaseURLKey) private var compatibleBaseURL = AIProviderSettings.defaultOpenAICompatibleBaseURL
-    @AppStorage(AIProviderSettings.openAICompatibleLiteModelKey) private var compatibleLiteModel = AIProviderSettings.defaultOpenAICompatibleModel
-    @AppStorage(AIProviderSettings.openAICompatibleProModelKey) private var compatibleProModel = AIProviderSettings.defaultOpenAICompatibleModel
-    @AppStorage(AIProviderSettings.openAICompatibleEmojiModelKey) private var compatibleEmojiModel = AIProviderSettings.defaultOpenAICompatibleModel
-
-    var body: some View {
-        SettingsHubPage(title: "Quick Analyze") {
-            SettingsHubModule("Provider", footer: providerFooter) {
-                SettingsHubPickerRow(icon: .scan, title: "Provider", selection: $providerRawValue, identifier: "settings.scan-provider") {
-                    ForEach(AIProvider.allCases) { provider in
-                        Text(provider.displayName).tag(provider.rawValue)
-                    }
-                }
-                SettingsHubKeyStatusRow(credential: .init(scan: provider))
-            }
-            switch provider {
-            case .gemini:
-                EmptyView()
-            case .openRouter:
-                SettingsHubModule("OpenRouter models", footer: routing.description, iconRows: false) {
-                    SettingsHubFieldRow(title: "Lite / label model", text: $openRouterLiteModel)
-                    SettingsHubFieldRow(title: "Pro / estimate model", text: $openRouterProModel)
-                    SettingsHubFieldRow(title: "Food emoji model", text: $openRouterEmojiModel)
-                    SettingsHubPickerRow(title: "Route", selection: $routingRawValue) {
-                        ForEach(OpenRouterRoutingMode.allCases) { mode in
-                            Text(mode.displayName).tag(mode.rawValue)
-                        }
-                    }
-                }
-            case .openAICompatible:
-                SettingsHubModule("Endpoint", footer: "Use a URL ending in /v1. Quick Analyze, Assistant, and Food Bank images share this endpoint.", iconRows: false) {
-                    SettingsHubFieldRow(title: "Base URL", text: $compatibleBaseURL, placeholder: "https://api.meta.ai/v1", keyboard: .URL)
-                }
-                SettingsHubModule("Models", iconRows: false) {
-                    SettingsHubFieldRow(title: "Lite / label model", text: $compatibleLiteModel)
-                    SettingsHubFieldRow(title: "Pro / estimate model", text: $compatibleProModel)
-                    SettingsHubFieldRow(title: "Food emoji model", text: $compatibleEmojiModel)
-                }
-            }
-            SettingsHubModule("Quality", footer: "Pro reads food photos and calculator menus. Lite is faster and uses less quota.") {
-                SettingsHubToggleRow(icon: .assistant, title: "Use Pro model", isOn: $useProModel)
-            }
-        }
-    }
-
-    private var provider: AIProvider { AIProvider(rawValue: providerRawValue) ?? .gemini }
-    private var routing: OpenRouterRoutingMode { OpenRouterRoutingMode(rawValue: routingRawValue) ?? .automatic }
-
-    private var providerFooter: String {
-        let description = "Quick Analyze reads food photos and nutrition labels. Food Bank also uses this provider to choose text emojis. Formerly called Scanning (deprecated)."
-        if provider == .openAICompatible {
-            return description + " Choose a model that accepts images for photo analysis."
-        }
-        return description
-    }
-}
-
 // MARK: - Assistant
 
 struct SettingsHubAssistantPage: View {
@@ -211,7 +141,7 @@ struct SettingsHubAssistantPage: View {
 
     var body: some View {
         SettingsHubPage(title: "Assistant") {
-            SettingsHubModule("Provider") {
+            SettingsHubModule("Provider", footer: "Assistant uses this provider for conversations, food photos, and nutrition labels.") {
                 SettingsHubPickerRow(icon: .assistant, title: "Provider", selection: $providerRawValue, identifier: "settings.assistant-provider") {
                     ForEach(AssistantProvider.allCases) { provider in
                         Text(provider.displayName).tag(provider.rawValue)

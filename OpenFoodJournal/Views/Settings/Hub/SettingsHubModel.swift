@@ -275,24 +275,21 @@ final class SettingsHubCredentialStatus {
 
 /// The capabilities and credentials the current provider choices depend on.
 struct SettingsHubAIUsage: Equatable {
-    var scan: AIProvider
     var assistant: AssistantProvider
     var research: AssistantResearchProvider
     var iconGenerationEnabled: Bool
     var usesGeneratedImages: Bool
     var iconImageProvider: FoodIconImageProvider
 
-    var scanCredential: SettingsHubCredential { .init(scan: scan) }
     var assistantCredential: SettingsHubCredential { .init(assistant: assistant) }
     var researchCredential: SettingsHubCredential? { .init(research: research) }
     var iconCredential: SettingsHubCredential {
-        usesGeneratedImages ? .init(iconImage: iconImageProvider) : scanCredential
+        usesGeneratedImages ? .init(iconImage: iconImageProvider) : assistantCredential
     }
 
     /// Features that use a credential, in the prototype's order.
     func features(using credential: SettingsHubCredential) -> [String] {
         var features: [String] = []
-        if scanCredential == credential { features.append("Quick Analyze") }
         if assistantCredential == credential { features.append("Assistant") }
         if researchCredential == credential { features.append("Research") }
         if iconGenerationEnabled && iconCredential == credential { features.append("Food icons") }
@@ -302,7 +299,7 @@ struct SettingsHubAIUsage: Equatable {
     /// Distinct credentials the current choices need, in first-use order.
     var credentialsInUse: [SettingsHubCredential] {
         var result: [SettingsHubCredential] = []
-        for credential in [scanCredential, assistantCredential, researchCredential, iconGenerationEnabled ? iconCredential : nil] {
+        for credential in [assistantCredential, researchCredential, iconGenerationEnabled ? iconCredential : nil] {
             if let credential, !result.contains(credential) { result.append(credential) }
         }
         return result
@@ -435,7 +432,6 @@ enum SettingsHubRoute: Hashable {
     case goalsMeals
     case micronutrientGoals
     case ai
-    case scanning
     case assistant
     case research
     case keys
@@ -476,8 +472,7 @@ enum SettingsHubSearchIndex {
             .init(icon: .goals, title: "Daily goals", crumb: "Goals & meals", route: .goalsMeals, keywords: "calories protein carbs fat macro targets kcal"),
             .init(icon: .goals, title: "Micronutrient goals", crumb: "Goals & meals", route: .micronutrientGoals, keywords: "daily value personal target " + KnownMicronutrients.all.map(\.name).joined(separator: " ")),
             .init(icon: .mealSchedule, title: "Meal schedule", crumb: "Goals & meals", route: .goalsMeals, keywords: "breakfast lunch dinner time snack windows"),
-            .init(icon: .scan, title: "Quick Analyze provider", crumb: "AI & models", route: .scanning, keywords: "scan scanning scan provider gemini openrouter openai compatible pro lite model ocr camera photo label"),
-            .init(icon: .assistant, title: "Assistant model", crumb: "AI & models", route: .assistant, keywords: "chat azure openai anthropic muse spark fast smart context deployment"),
+            .init(icon: .assistant, title: "Assistant model", crumb: "AI & models", route: .assistant, keywords: "scanning quick analyze scan camera photos nutrition label gemini openrouter chat azure openai anthropic muse spark fast smart context deployment"),
             .init(icon: .research, title: "Web research", crumb: "AI & models", route: .research, keywords: "tavily parallel exa search sources citations"),
             .init(icon: .key, title: "API keys", crumb: "AI & models", route: .keys, keywords: "keychain secret token credential gemini openrouter anthropic openai azure"),
             .init(icon: .usage, title: "Usage & cost", crumb: "AI & models", route: .usage, keywords: "tokens requests billing reset spend estimate"),

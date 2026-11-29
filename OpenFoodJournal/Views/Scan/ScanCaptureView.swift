@@ -315,7 +315,7 @@ private struct LiveScanCaptureView: View {
             torchOn: camera.torchOn,
             torchAvailable: camera.isTorchAvailable,
             // Retrying a previous scan would discard photos under review.
-            canRetry: lightboxCamera == nil && scanService.lastSubmittedScan != nil,
+            canRetry: !AssistantScanHandoffFeature.isEnabled() && scanService.lastSubmittedScan != nil,
             isBusy: scanService.isScanning || (usesLightboxReview && isCapturing) || !(usesDemoCamera || camera.isReady),
             onExit: exitCamera,
             onRetry: retryLastScan,
@@ -543,7 +543,6 @@ private struct LiveScanCaptureView: View {
             onAddAngle: { openLightboxCamera(.addAngle) },
             onLibrary: openLibrary,
             onAskAssistant: handOffToAssistant,
-            onQuickAnalyze: startLegacyAnalysis,
             onDismiss: { dismiss() },
             onHeroFrame: { heroFrame = $0 },
             onOriginFrames: { retake, addAngle in
@@ -794,7 +793,7 @@ private struct LiveScanCaptureView: View {
               !capturedPhotos.isEmpty
         else { return }
         guard capturedPhotos.count <= navigation.assistantRemainingImageSlots else {
-            assistantHandoffError = "The Assistant composer does not have room for all these photos. Remove a photo here, or use Quick Analyze Instead."
+            assistantHandoffError = "The Assistant composer does not have room for all these photos. Remove a photo here or free up space in the Assistant draft."
             return
         }
         let token = UUID()

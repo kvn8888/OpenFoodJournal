@@ -14,10 +14,8 @@ struct SettingsHubView: View {
     @Query private var costAccumulators: [GeminiCostAccumulator]
 
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue = OFJAccentTheme.defaultTheme.rawValue
-    @AppStorage(AIProviderSettings.providerKey) private var scanProviderRawValue = AIProviderSettings.defaultProvider.rawValue
     @AppStorage(AIProviderSettings.assistantProviderKey) private var assistantProviderRawValue = ""
     @AppStorage(AIProviderSettings.assistantResearchProviderKey) private var researchProviderRawValue = AssistantResearchProvider.modelProvider.rawValue
-    @AppStorage("scan.useProModel") private var useProModel = false
     // `UserGoals` stores these keys with observation ignored, so the hub
     // reads them directly to stay live after edits.
     @AppStorage(SettingsHubGoalKeys.calories) private var dailyCalories = SettingsHubGoalKeys.defaultCalories
@@ -132,16 +130,10 @@ struct SettingsHubView: View {
     }
 
     private var readinessLines: [SettingsHubAIReadinessModule.Line] {
-        let scan = AIProvider(rawValue: scanProviderRawValue) ?? .gemini
         let assistant = AssistantProvider(rawValue: assistantProviderRawValue) ?? AssistantProvider.stored()
         let research = AssistantResearchProvider(rawValue: researchProviderRawValue) ?? .modelProvider
         let saved = credentials.saved
         return [
-            .init(
-                title: "Quick Analyze",
-                value: "\(scan.displayName) · \(useProModel ? "Pro" : "Lite")",
-                readiness: .init(credential: .init(scan: scan), saved: saved)
-            ),
             .init(
                 title: "Assistant",
                 value: assistant.displayName,

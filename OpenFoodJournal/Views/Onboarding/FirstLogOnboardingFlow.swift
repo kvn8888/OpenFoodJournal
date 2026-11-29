@@ -17,14 +17,14 @@ struct FirstLogOnboardingFlow: View {
     enum Step: Hashable {
         case practice
         case targets
-        case aiScanning
+        case assistantSetup
     }
 
     @State private var path: [Step] = []
     @State private var goals = OnboardingGoalDraft(calories: 2000, protein: 150, carbs: 200, fat: 65)
     @State private var goalsLoaded = false
     @State private var reviewedGoals = false
-    @State private var savedProviders: Set<AIProvider> = []
+    @State private var savedProviders: Set<AssistantProvider> = []
 
 
     var body: some View {
@@ -44,18 +44,18 @@ struct FirstLogOnboardingFlow: View {
                         draft: $goals,
                         onContinue: {
                             reviewedGoals = true
-                            path.append(.aiScanning)
+                            path.append(.assistantSetup)
                         },
                         onSkip: {
                             reviewedGoals = false
-                            path.append(.aiScanning)
+                            path.append(.assistantSetup)
                         }
                     )
-                case .aiScanning:
+                case .assistantSetup:
                     Form {
                         OnboardingAIKeySections(savedProviders: $savedProviders)
                     }
-                    .navigationTitle("Quick Analyze")
+                    .navigationTitle("Assistant")
                     .safeAreaInset(edge: .bottom) {
                         OnboardingPrimaryButton(title: "Start Journaling", identifier: "onboarding.finish", action: finish)
                     }
