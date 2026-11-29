@@ -1,0 +1,91 @@
+name: App Store marketing artwork (experiment)
+
+# Branch-only experiment. It never signs, uploads to App Store Connect, tags or
+# publishes. It needs no secrets.
+#   [marketing-capture]  capture store-size source PNGs, then compose
+#   [marketing-compose]  compose only, from the capture run in source.json
+on:
+  push:
+    branches: [t3/ipad-design-a-marketing-artwork]
+    paths: ['.github/marketing/**', '.github/workflows/marketing-captures.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: marketing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    if: contains(github.event.head_commit.message, '[marketing-capture]')
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [phone, pad]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: tooling
+      - name: Read pinned source revision
+        id: source
+        run: |
+          echo "sha=$(jq -r .sourceCommit tooling/.github/marketing/source.json)" >> "$GITHUB_OUTPUT"
+          echo "tree=$(jq -r .appTree tooling/.github/marketing/source.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source
+      - name: Verify the app tree and add only the capture test
+        run: |
+          test "$(git -C source rev-parse HEAD:OpenFoodJournal)" = "${{ steps.source.outputs.tree }}"
+          cp tooling/.github/marketing/MarketingCaptureTests.swift source/OpenFoodJournalUITests/
+          git -C source status --short
+      - name: Build and capture on ${{ matrix.kind }}
+        run: python3 tooling/.github/marketing/capture.py source "$RUNNER_TEMP/out" ${{ matrix.kind }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: captures-${{ matrix.kind }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+
+  compose:
+    needs: capture
+    if: >-
+      always() && (
+        (contains(github.event.head_commit.message, '[marketing-capture]') && needs.capture.result == 'success') ||
+        contains(github.event.head_commit.message, '[marketing-compose]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Collect captures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_RUN: ${{ contains(github.event.head_commit.message, '[marketing-compose]') && 'pinned' || 'current' }}
+        run: |
+          id="${{ github.run_id }}"
+          if [ "$FROM_RUN" = pinned ]; then id="$(jq -r .captureRun .github/marketing/source.json)"; fi
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh run download "$id" --repo "$GITHUB_REPOSITORY" --dir captures -p 'captures-*'
+          ls -R captures | head -80
+      - name: Fonts (Inter, SIL OFL)
+        run: |
+          curl -fsSL --retry 3 -o inter.zip https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+          echo "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e  inter.zip" | shasum -a 256 -c
+          mkdir -p fonts && unzip -q -j inter.zip 'extras/ttf/Inter*.ttf' -d fonts
+      - name: Compose
+        run: |
+          python3 -m venv venv && venv/bin/pip -q install Pillow==11.3.0
+          venv/bin/python .github/marketing/compose.py captures fonts marketing-final
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: marketing-final
+          path: marketing-final
+          retention-days: 14
