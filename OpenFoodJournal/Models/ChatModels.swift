@@ -212,6 +212,12 @@ final class ChatAttachment {
         self.createdAt = Date()
     }
 
+    var photoReferenceData: Data? = nil
+    var photoOffloaded: Bool = false
+    var photoReference: AssistantPhotoReference? {
+        photoReferenceData.flatMap { try? JSONDecoder().decode(AssistantPhotoReference.self, from: $0) }
+    }
+
     var isImage: Bool { mimeType.hasPrefix("image/") }
     var isPDF: Bool { mimeType == "application/pdf" }
 }

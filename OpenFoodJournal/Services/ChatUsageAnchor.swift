@@ -58,7 +58,8 @@ nonisolated struct ChatUsageAnchor: Codable, Equatable, Sendable {
                 case .text(let value): add("text"); add(value)
                 case .attachment(let value):
                     add("attachment"); add(value.mimeType); add(value.filename)
-                    add(SHA256.hash(data: value.data).map { String(format: "%02x", $0) }.joined())
+                    let digest = value.cloudPhoto?.digest ?? Data(SHA256.hash(data: value.data))
+                    add(digest.map { String(format: "%02x", $0) }.joined())
                 case .functionCall(let value):
                     add("call"); add(value.callID); add(value.name); add(value.args.jsonString)
                     add(value.thoughtSignature ?? ""); add(value.modelTurnID); add(String(value.modelTurnIndex))
