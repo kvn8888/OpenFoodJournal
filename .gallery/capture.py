@@ -81,7 +81,7 @@ def legacy_menu():
 for page in pages:
     print(page,flush=True)
     try:
-        tab={'food-bank':'foodBank','history':'history'}.get(page,'assistant' if page in ('assistant','sidebar','composer','attachments','reasoning') else 'journal')
+        tab={'food-bank':'foodBank','food-bank-long':'foodBank','history':'history'}.get(page,'assistant' if page in ('assistant','sidebar','composer','attachments','reasoning') else 'journal')
         target,launchArgs = variants.get(page,(page,[]))
         env=os.environ.copy()
         env.update({'SIMCTL_CHILD_'+k:v for k,v in {'OFJ_UI_TEST_MODE':'1','OFJ_SCREENSHOT_MODE':'1','OFJ_PAGE':target,'OFJ_STEP':page.split('-')[-1],'OFJ_TAB':tab,'TZ':'UTC'}.items()})

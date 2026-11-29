@@ -92,3 +92,14 @@ if not current:
             default: HealthDisclaimerView()
             }
         }'''))
+first_log = root/'Views/Onboarding/FirstLogOnboardingFlow.swift'
+if first_log.exists():
+    edit('Views/Onboarding/FirstLogOnboardingFlow.swift', ('private var path: [Step] = []', '''private var path: [Step] = {
+        switch GalleryProbe.page {
+        case "onboard-1": return [.practice]
+        case "onboard-2": return [.practice, .targets]
+        case "onboard-3": return [.practice, .targets, .aiScanning]
+        default: return []
+        }
+    }()'''))
+    edit('Models/ScreenshotFixtures.swift',('id: id(index + 1), name: foodNames[index]', '''id: id(index + 1), name: GalleryProbe.page == "food-bank-long" && index == 0 ? "Berry yogurt bowl with toasted almonds, blueberries and rolled oats" : foodNames[index]'''))

@@ -67,6 +67,13 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" -q install Pillow numpy
           APP="$(find "$RUNNER_TEMP/DD/Build/Products/$CONFIG-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
           "$RUNNER_TEMP/venv/bin/python" ../.gallery/capture.py "$APP"
+      - name: Assemble native onboarding and shelf review
+        if: inputs.after == '153be6abe8ccc3a04dfe752460e51cbca2588503'
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" .gallery/firstlog.py
+          mkdir -p "$RUNNER_TEMP/selected"
+          ln -s "$OUT" "$RUNNER_TEMP/selected/study"
+          swift .gallery/ocr.swift "$RUNNER_TEMP/selected"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
