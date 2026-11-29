@@ -46,8 +46,8 @@ nonisolated enum AssistantMotionComposerMetrics {
     static let sentPhotoMaximumWidth: CGFloat = 220
     static let sentPhotoRadius: CGFloat = 14
 
-    static let panelWidth: CGFloat = 248
-    static let panelRadius: CGFloat = 24
+    static let panelWidth: CGFloat = 274
+    static let panelRadius: CGFloat = 42
     static let cameraRadius: CGFloat = 34
 }
 
@@ -238,10 +238,6 @@ nonisolated struct AssistantAttachmentMorphGeometry: Equatable {
         let radius = AssistantMorphCurve.lerp(start, AssistantMotionComposerMetrics.panelRadius, AssistantMorphCurve.clamp(p))
         return min(radius, rect.width / 2, rect.height / 2)
     }
-
-    /// Surface treatment ramps from the control's tint to the panel's.
-    func fill(at p: Double) -> Double { AssistantMorphCurve.smooth(0, 0.55, AssistantMorphCurve.clamp(p)) }
-    func lift(at p: Double) -> Double { AssistantMorphCurve.smooth(0.05, 0.7, AssistantMorphCurve.clamp(p)) }
 
     /// The `+` glyph stays pinned where the button was, turns and dissolves
     /// as the panel grows around it.

@@ -163,75 +163,21 @@ struct AssistantComposerState: Equatable, Sendable {
     }
 }
 
-// MARK: - Bounded Progressive Softness Backdrop
-
-/// Spatially graded backdrop bounded to the lower transcript region behind an
-/// open anchored composer overlay. Strongest at the overlay boundary and
-/// smoothly feathered to completely sharp above it so upper conversation
-/// context stays legible and GPU work stays tightly scoped.
-struct OFJProgressiveSoftnessBackdrop: View {
-    let progress: Double
+/// Intercepts transcript taps while the composer menu is open. The scroll
+/// view supplies its own progressive blur through its bottom safe-area bar.
+struct AssistantComposerDismissBackdrop: View {
     let onDismiss: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    private static let regionHeight: CGFloat = 220
-
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Full-area transparent dismissal catcher so tapping anywhere
-            // outside the anchored panel dismisses it without losing focus.
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onDismiss)
-
-            softnessBand
-                .frame(height: Self.regionHeight)
-                .allowsHitTesting(false)
-        }
-        .ignoresSafeArea(edges: .horizontal)
-        .ofjPreservesKeyboardFocus()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Dismiss composer menu")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onDismiss() }
-        .accessibilityIdentifier("assistant.composer.backdrop")
-    }
-
-    @ViewBuilder
-    private var softnessBand: some View {
-        let tintColor = colorScheme == .dark ? Color.black : Color(.systemBackground)
-        let scrimMaxOpacity = reduceTransparency
-            ? (colorScheme == .dark ? 0.62 : 0.72)
-            : (colorScheme == .dark ? 0.34 : 0.42)
-
-        ZStack {
-            if !reduceTransparency {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .mask {
-                        LinearGradient(
-                            stops: OFJProgressiveSoftnessCurve.maskStops(
-                                progress: progress,
-                                maxOpacity: 0.92
-                            ),
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
-            }
-
-            LinearGradient(
-                stops: OFJProgressiveSoftnessCurve.maskStops(
-                    progress: progress,
-                    color: tintColor,
-                    maxOpacity: scrimMaxOpacity
-                ),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
+        Color.clear
+            .contentShape(.rect)
+            .onTapGesture(perform: onDismiss)
+            .ofjPreservesKeyboardFocus()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Dismiss composer menu")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onDismiss() }
+            .accessibilityIdentifier("assistant.composer.backdrop")
     }
 }
 

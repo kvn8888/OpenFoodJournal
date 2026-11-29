@@ -577,23 +577,16 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         set { progress = newValue }
     }
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         let rect = geometry.rect(at: progress)
         let radius = geometry.cornerRadius(at: progress)
-        let fill = geometry.fill(at: progress)
-        let lift = geometry.lift(at: progress)
         let interactive = AssistantAttachmentMorphGeometry.isInteractive(target: target, progress: progress)
         let glyphCenter = geometry.glyphCenter(at: progress)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         ZStack(alignment: .bottomLeading) {
-            // The control's own tint ramps into the panel's material.
-            shape.fill(Color.primary.opacity(0.06 * (1 - fill)))
-            shape.fill(.regularMaterial).opacity(fill)
-            shape.fill(Color(.systemBackground).opacity((colorScheme == .dark ? 0.18 : 0.55) * fill))
-
             // Laid out at final size, scaled from the anchor corner, and
             // kept from growing the surface's own layout box.
             panelContent
@@ -613,10 +606,13 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         }
         .frame(width: rect.width, height: rect.height, alignment: .bottomLeading)
         .clipShape(shape)
-        .overlay {
-            shape.strokeBorder(Color.primary.opacity(0.07 * lift), lineWidth: 1)
+        .background {
+            if reduceTransparency {
+                shape.fill(Color(.secondarySystemBackground))
+            } else {
+                Color.clear.glassEffect(.regular, in: shape)
+            }
         }
-        .shadow(color: .black.opacity(0.14 * lift), radius: 18 * lift, y: 12 * lift)
         .contentShape(shape)
         .onTapGesture { onSurfaceTap(progress) }
         .ofjPreservesKeyboardFocus()
@@ -632,12 +628,9 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                 row(option)
                     .opacity(geometry.rowOpacity(index: index, count: options.count, at: progress))
-                if index < options.count - 1 {
-                    Divider().opacity(0.4).padding(.leading, 53)
-                }
             }
         }
-        .padding(7)
+        .padding(14)
         .frame(width: geometry.contentSize.width, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGSize.self) { proxy in
@@ -651,14 +644,14 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         Button {
             onSelect(option.action)
         } label: {
-            HStack(spacing: 11) {
+            HStack(spacing: 16) {
                 AssistantAttachmentBadge(symbol: option.systemImage, enabled: option.isEnabled)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.body.weight(.medium))
                         .foregroundStyle(option.isEnabled ? .primary : .secondary)
                     Text(option.subtitle)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -666,7 +659,7 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 9)
-            .frame(minHeight: 52)
+            .frame(minHeight: 66)
             .contentShape(.rect(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
