@@ -353,6 +353,33 @@ nonisolated enum AssistantSidebarSections {
     }
 }
 
+/// Track the displayed fraction so a new pan can take over between spring frames.
+@MainActor
+final class AssistantSidebarAnimator: NSObject {
+    private var link: CADisplayLink?
+    private var frame: ((TimeInterval) -> Void)?
+    private var start: CFTimeInterval = 0
+
+    func animate(_ frame: @escaping (TimeInterval) -> Void) {
+        stop()
+        self.frame = frame
+        start = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        self.link = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        frame?(max(0, link.targetTimestamp - start))
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        frame = nil
+    }
+}
+
 // MARK: - Sidebar view
 
 struct AssistantHistorySidebar: View {
@@ -377,6 +404,7 @@ struct AssistantHistorySidebar: View {
     private var attachments: [ChatAttachment]
 
     @State private var now = Date()
+    @Namespace private var searchGlass
     @State private var isSearching = false
     @State private var query = ""
     @FocusState private var searchFocused: Bool
@@ -478,49 +506,19 @@ struct AssistantHistorySidebar: View {
 
     private var header: some View {
         HStack(spacing: OFJSpace.s12) {
-            if isSearching {
-                HStack(spacing: OFJSpace.s8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    TextField("Search chats", text: $query)
-                        .focused($searchFocused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("assistant.sidebar.searchField")
-                    if !query.isEmpty {
-                        Button {
-                            query = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.tertiary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.horizontal, OFJSpace.s14)
-                .frame(minHeight: OFJLayout.minimumHitTarget)
-                .glassEffect(.regular, in: .capsule)
-
-                Button("Cancel") { endSearch() }
-                    .fontWeight(.medium)
-                    .accessibilityIdentifier("assistant.sidebar.searchCancel")
-            } else {
-                Text("Chats")
-                    .font(.title.weight(.bold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Button(action: onClose) {
-                    Image(systemName: "sidebar.leading")
-                        .font(.body.weight(.medium))
-                        .frame(width: OFJLayout.minimumHitTarget, height: OFJLayout.minimumHitTarget)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close Chats")
-                .accessibilityIdentifier("assistant.sidebar.close")
+            Text("Chats")
+                .font(.title.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button(action: onClose) {
+                Image(systemName: "sidebar.leading")
+                    .font(.body.weight(.medium))
+                    .frame(width: OFJLayout.minimumHitTarget, height: OFJLayout.minimumHitTarget)
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close Chats")
+            .accessibilityIdentifier("assistant.sidebar.close")
         }
         .padding(.horizontal, OFJSpace.s20)
         .padding(.top, OFJSpace.s8)
@@ -720,32 +718,59 @@ struct AssistantHistorySidebar: View {
 
     private var bottomBar: some View {
         let bar = Motion.barProgress(progress)
-        return HStack(spacing: OFJSpace.s12) {
-            Button(action: onNewChat) {
-                Label("New Chat", systemImage: "square.and.pencil")
+        return GlassEffectContainer(spacing: 8) {
+            HStack(spacing: OFJSpace.s12) {
+                Button(action: onNewChat) {
+                    HStack {
+                        Image(systemName: "square.and.pencil")
+                        if !isSearching { Text("New Chat") }
+                    }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, OFJSpace.s20)
-                    .frame(minHeight: 48)
+                    .padding(.horizontal, isSearching ? 0 : OFJSpace.s20)
+                    .frame(minWidth: 48, minHeight: 48)
                     .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canStartNewChat)
-            .opacity(canStartNewChat ? 1 : 0.5)
-            .accessibilityIdentifier("assistant.sidebar.newChat")
-
-            Spacer(minLength: 0)
-
-            if !isSearching {
-                Button(action: beginSearch) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.body.weight(.medium))
-                        .frame(width: 48, height: 48)
-                        .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Search Chats")
-                .accessibilityIdentifier("assistant.sidebar.search")
+                .disabled(!canStartNewChat)
+                .accessibilityLabel("New Chat")
+                .accessibilityIdentifier("assistant.sidebar.newChat")
+
+                if isSearching {
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Search chats", text: $query)
+                            .focused($searchFocused)
+                            .autocorrectionDisabled()
+                            .submitLabel(.search)
+                            .onAppear { searchFocused = true }
+                            .accessibilityIdentifier("assistant.sidebar.searchField")
+                        Button(action: endSearch) {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Cancel search")
+                        .accessibilityIdentifier("assistant.sidebar.searchCancel")
+                    }
+                    .padding(.leading, 14)
+                    .frame(minHeight: 48)
+                    .glassEffect(.regular, in: .capsule)
+                    .glassEffectID("search", in: searchGlass)
+                } else {
+                    Spacer(minLength: 0)
+                    Button(action: beginSearch) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.body.weight(.medium))
+                            .frame(width: 48, height: 48)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffectID("search", in: searchGlass)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Search Chats")
+                    .accessibilityIdentifier("assistant.sidebar.search")
+                }
             }
         }
         .padding(.horizontal, OFJSpace.s20)
@@ -758,14 +783,13 @@ struct AssistantHistorySidebar: View {
     // MARK: Actions
 
     private func beginSearch() {
-        isSearching = true
-        searchFocused = true
+        withAnimation(Motion.toggleAnimation(reduceMotion: reduceMotion)) { isSearching = true }
     }
 
     private func endSearch() {
         query = ""
         searchFocused = false
-        isSearching = false
+        withAnimation(Motion.toggleAnimation(reduceMotion: reduceMotion)) { isSearching = false }
     }
 
     private func commitRename() {

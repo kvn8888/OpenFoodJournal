@@ -342,12 +342,8 @@ struct AssistantModelModePanel: View {
                     HStack(spacing: OFJSpace.s12) {
                         Image(systemName: mode.composerSymbol)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(.primary)
                             .frame(width: 32, height: 32)
-                            .background(
-                                (isSelected ? Color.accentColor : Color.secondary).opacity(0.14),
-                                in: .rect(cornerRadius: OFJRadius.badge, style: .continuous)
-                            )
 
                         VStack(alignment: .leading, spacing: OFJSpace.s1) {
                             Text(mode.displayName)
@@ -364,7 +360,7 @@ struct AssistantModelModePanel: View {
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.primary)
                         }
                     }
                     .padding(.horizontal, OFJSpace.s8)
@@ -413,7 +409,7 @@ private struct ModeRevealShape: Shape {
     }
 
     var radius: CGFloat {
-        AssistantMorphCurve.lerp(chip.height / 2, OFJRadius.card, AssistantMorphCurve.clamp(progress))
+        AssistantMorphCurve.lerp(chip.height / 2, AssistantMotionComposerMetrics.panelRadius, AssistantMorphCurve.clamp(progress))
     }
 
     func path(in rect: CGRect) -> Path {
@@ -432,7 +428,7 @@ struct AssistantModeTriggerLabel: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(selection == .smart ? Color.accentColor : .secondary)
+        .foregroundStyle(.secondary)
     }
 }
 

@@ -122,3 +122,9 @@ enum DailyLogSheet: Identifiable {
 | `ScanLightboxMotion` | `Views/Scan/ScanLightboxMotion.swift` | Pure Lightbox metrics, capture flight, camera reveal, rules, Debug demo gate |
 | `AssistantMomentumLanding` | `Views/Chat/AssistantMomentumLanding.swift` | Analytic springs + measured-launch momentum landing for scan → composer flights |
 | `GoalsEditorView` | `Views/Settings/GoalsEditorView.swift` | 4 goal inputs with derived calorie sanity check |
+
+### First Log onboarding and Food Bank shelf status
+
+Debug and Preview use First Log at first launch and Settings → About → Show onboarding. Practice entries live only in the view. Completing reviewed targets saves them; skipping targets preserves existing goals. These builds omit Apple Health authorization from this flow. The Debug and Preview app targets support both iPhone and iPad. Release retains its existing onboarding and device family.
+
+SavedFoodRowView places the shelf label alongside the title. On narrow rows the macro summary can drop below the title and badge.

@@ -139,6 +139,12 @@ private struct LiveScanCaptureView: View {
             }
 
             if usesLightboxReview && !capturedPhotos.isEmpty {
+                // The camera extends beneath the sheet's safe area, beyond the review mask.
+                Color.black
+                    .ignoresSafeArea(.container)
+                    .opacity(1 - cameraReveal)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 lightboxReview
                     .transition(.opacity)
 

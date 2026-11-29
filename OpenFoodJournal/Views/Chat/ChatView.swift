@@ -76,7 +76,8 @@ struct ChatView: View {
     @State private var sidebarProgress: CGFloat = 0
     @State private var sidebarTarget: CGFloat = 0
     @State private var sidebarMounted = false
-    @State private var sidebarOpensOnAppear = false
+    @State private var sidebarAnimator = AssistantSidebarAnimator()
+    @State private var awayFromLatest = false
     @State private var sidebarDragOrigin: CGFloat?
     @State private var transcriptGesture: AssistantTranscriptGesture?
     @State private var timestampReveal: CGFloat = 0
@@ -115,6 +116,7 @@ struct ChatView: View {
                     .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
                     .accessibilityHidden(sidebarMounted && sidebarTarget > 0)
                     .overlay { historySidebar }
+                    .onDisappear { closeSidebarInstantly() }
                     .onChange(of: isSelected) { _, selected in
                         if !selected { closeSidebarInstantly() }
                     }
@@ -388,6 +390,9 @@ struct ChatView: View {
                             errorBanner(error)
                         }
 
+                        Color.clear.frame(height: 1)
+                            .accessibilityHidden(true)
+                            .id("assistant.transcript.end")
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -395,6 +400,12 @@ struct ChatView: View {
                 }
                 .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
                 .assistantTracksCurrentDay($transcriptNow)
+                .scrollIndicators(.hidden)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentSize.height - geometry.visibleRect.maxY > 64
+                } action: { _, away in
+                    awayFromLatest = away
+                }
                 .scrollDismissesKeyboard(.interactively)
                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .safeAreaBar(edge: .bottom, spacing: 0) {
@@ -414,7 +425,7 @@ struct ChatView: View {
                     scrollToBottom(proxy)
                 }
                 .onChange(of: chatService.streamingText) {
-                    scrollToBottom(proxy)
+                    if !awayFromLatest { scrollToBottom(proxy) }
                 }
                 .onChange(of: chatService.pendingPermission?.id) {
                     scrollToBottom(proxy)
@@ -429,6 +440,24 @@ struct ChatView: View {
                     sendFlight.cancel()
                     cancelEditing()
                     dismissComposerOverlay()
+                }
+
+                if awayFromLatest && !messages.isEmpty && composerState.overlay == .none {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) {
+                            proxy.scrollTo("assistant.transcript.end", anchor: .bottom)
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, measuredComposerHeight + 8)
+                    .accessibilityLabel("Scroll to latest message")
+                    .accessibilityIdentifier("assistant.scroll-latest")
+                    .zIndex(2.5)
                 }
 
                 if composerState.showsProgressiveSoftness {
@@ -1849,11 +1878,8 @@ struct ChatView: View {
                 onClose: closeSidebar,
                 onDelete: deleteThread
             )
-            .onAppear {
-                guard sidebarOpensOnAppear else { return }
-                sidebarOpensOnAppear = false
-                settleSidebar(open: true, animation: AssistantSidebarMotion.toggleAnimation(reduceMotion: reduceMotion))
-            }
+            .allowsHitTesting(sidebarTarget == 1 || sidebarDragOrigin != nil)
+            .accessibilityHidden(sidebarTarget == 0)
         }
     }
 
@@ -1931,17 +1957,13 @@ struct ChatView: View {
 
     private func openSidebar() {
         guard !sidebarMounted || sidebarTarget == 0 else { return }
-        if sidebarMounted {
-            settleSidebar(open: true, animation: AssistantSidebarMotion.toggleAnimation(reduceMotion: reduceMotion))
-        } else {
-            sidebarOpensOnAppear = true
-            prepareSidebarForOpening()
-        }
+        if !sidebarMounted { prepareSidebarForOpening() }
+        settleSidebar(open: true)
     }
 
     private func closeSidebar() {
         guard sidebarMounted else { return }
-        settleSidebar(open: false, animation: AssistantSidebarMotion.toggleAnimation(reduceMotion: reduceMotion))
+        settleSidebar(open: false)
     }
 
     private func closeSidebarInstantly() {
@@ -1952,13 +1974,14 @@ struct ChatView: View {
             sidebarProgress = 0
             sidebarTarget = 0
             sidebarDragOrigin = nil
-            sidebarOpensOnAppear = false
+            sidebarAnimator.stop()
             sidebarMounted = false
         }
     }
 
     private func beginSidebarDrag() {
         if !sidebarMounted { prepareSidebarForOpening() }
+        sidebarAnimator.stop()
         sidebarDragOrigin = sidebarProgress
     }
 
@@ -1983,27 +2006,26 @@ struct ChatView: View {
             velocity: value.velocity,
             travel: sidebarTravel
         )
-        settleSidebar(open: open, animation: AssistantSidebarMotion.settleAnimation(
-            progress: sidebarProgress,
-            target: open ? 1 : 0,
-            velocity: value.velocity,
-            travel: sidebarTravel,
-            reduceMotion: reduceMotion
-        ))
+        settleSidebar(open: open, velocity: value.velocity / max(1, sidebarTravel))
     }
 
-    private func settleSidebar(open: Bool, animation: Animation) {
+    private func settleSidebar(open: Bool, velocity: CGFloat = 0) {
         let target: CGFloat = open ? 1 : 0
         sidebarTarget = target
-        withAnimation(animation, completionCriteria: .logicallyComplete) {
-            sidebarProgress = target
-        } completion: {
-            guard sidebarTarget == 0, sidebarDragOrigin == nil, !sidebarOpensOnAppear else { return }
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { sidebarMounted = false }
+        let origin = sidebarProgress
+        let spring = Spring(duration: reduceMotion ? 0.16 : 0.32, bounce: 0)
+        sidebarAnimator.animate { elapsed in
+            let position = spring.value(fromValue: origin, toValue: target, initialVelocity: velocity, time: elapsed)
+            let speed = spring.velocity(fromValue: origin, toValue: target, initialVelocity: velocity, time: elapsed)
+            if abs(position - target) < 0.002 && abs(speed) < 0.04 {
+                sidebarAnimator.stop()
+                sidebarProgress = target
+                if !open { sidebarMounted = false }
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+            } else {
+                sidebarProgress = AssistantSidebarMotion.clamp(position)
+            }
         }
-        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     private func deleteThread(_ thread: ChatThread) {
