@@ -76,6 +76,10 @@ struct AssistantToolActivity: View {
             }
         }.count
         if issues > 0 { return "\(count) · \(issues) unfinished" }
+        if run?.state == .running || run?.state == .awaitingApproval,
+           let latest = calls.last(where: { $0.record.status == .running || $0.record.status == .queued }) {
+            return description(latest.record)
+        }
         if let run, let end = run.completedAt {
             let seconds = Int(end.timeIntervalSince(run.createdAt).rounded())
             if seconds > 0 { return "Worked for \(seconds)s" }
