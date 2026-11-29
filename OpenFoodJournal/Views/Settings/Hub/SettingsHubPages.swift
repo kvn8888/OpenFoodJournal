@@ -40,6 +40,38 @@ struct SettingsHubDestination: View {
     }
 }
 
+#if PREVIEW
+private struct PreviewSampleJournalModule: View {
+    @Environment(\.modelContext) private var context
+    @State private var available = false
+    @State private var message: String?
+
+    var body: some View {
+        SettingsHubModule("Sample data", footer: message ?? "Adds seven days of sample meals and four saved foods to this Preview app.") {
+            SettingsHubActionRow(icon: .journal, title: "Add sample journal", identifier: "settings.preview.seed") {
+                do {
+                    let added = try PreviewSampleJournal.addIfEmpty(to: context)
+                    available = false
+                    message = added ? "Sample meals are ready in Journal, History, and Food Bank." : "This Preview app already contains data."
+                } catch {
+                    message = "Couldn’t add the sample journal. Try again."
+                }
+            }
+            .disabled(!available)
+        }
+        .onAppear {
+            do {
+                available = try PreviewSampleJournal.isEmpty(context)
+                message = available ? nil : "This Preview app already contains data."
+            } catch {
+                available = false
+                message = "Couldn’t check the journal. Reopen this page to try again."
+            }
+        }
+    }
+}
+#endif
+
 // MARK: - Build Environment
 
 struct SettingsHubEnvironmentPage: View {
@@ -59,6 +91,9 @@ struct SettingsHubEnvironmentPage: View {
                 identifierField("Bundle ID", Bundle.main.bundleIdentifier ?? environment.expectedBundleIdentifier)
                 identifierField("iCloud container", MacrosApp.cloudKitContainerIdentifier)
             }
+            #if PREVIEW
+            PreviewSampleJournalModule()
+            #endif
             if environment == .preview {
                 SettingsHubModule("In this build") {
                     SettingsHubNoteRow(icon: .health, text: "Apple Health is off by default and asks for confirmation before writing.")

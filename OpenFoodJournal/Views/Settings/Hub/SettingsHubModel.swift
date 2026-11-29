@@ -494,6 +494,11 @@ enum SettingsHubSearchIndex {
         if environment != .release {
             entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
         }
+        #if PREVIEW
+        if environment == .preview {
+            entries.append(.init(icon: .journal, title: "Add sample journal", crumb: "Build environment", route: .environment, keywords: "seed demo mock data food bank history"))
+        }
+        #endif
         return entries
     }
 
