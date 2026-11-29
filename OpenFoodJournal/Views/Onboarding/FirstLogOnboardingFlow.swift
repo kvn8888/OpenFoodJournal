@@ -28,6 +28,55 @@ struct FirstLogOnboardingFlow: View {
 
 
     var body: some View {
+        // iPad (Design A): a short progress rail beside the one active step.
+        // The flow keeps one structural identity in every layout, so rotating
+        // or resizing mid-step never resets practice entries or goal drafts.
+        OFJTabletLayoutReader { layout, _ in
+            HStack(spacing: 0) {
+                if layout.isTablet {
+                    FirstLogProgressRail(
+                        titles: Self.stepTitles,
+                        current: currentStepIndex,
+                        onSelect: returnToStep
+                    )
+                    .frame(width: OFJTabletMetrics.onboardingRailWidth)
+                    Divider().ignoresSafeArea()
+                }
+                flow
+            }
+        }
+        .interactiveDismissDisabled()
+        .onAppear {
+            // Replaying from Settings starts from the person's stored goals.
+            guard !goalsLoaded else { return }
+            goals = OnboardingGoalDraft(userGoals)
+            goalsLoaded = true
+        }
+    }
+
+    static let stepTitles = ["Welcome", "Practice log", "Daily targets", "AI scanning"]
+
+    private func index(of step: Step) -> Int {
+        switch step {
+        case .practice: 1
+        case .targets: 2
+        case .aiScanning: 3
+        }
+    }
+
+    private var currentStepIndex: Int {
+        path.last.map(index(of:)) ?? 0
+    }
+
+    /// Rail taps only go back; later steps unlock through each step's own action.
+    private func returnToStep(_ target: Int) {
+        guard target < currentStepIndex else { return }
+        withAnimation(OFJMotion.standardSpring) {
+            path = Array(path.prefix { index(of: $0) <= target })
+        }
+    }
+
+    private var flow: some View {
         NavigationStack(path: $path) {
             FirstLogWelcomeView(
                 onStart: { path.append(.practice) },
@@ -64,13 +113,6 @@ struct FirstLogOnboardingFlow: View {
         }
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
-        .interactiveDismissDisabled()
-        .onAppear {
-            // Replaying from Settings starts from the person's stored goals.
-            guard !goalsLoaded else { return }
-            goals = OnboardingGoalDraft(userGoals)
-            goalsLoaded = true
-        }
     }
 
     private func finish() {
@@ -79,6 +121,95 @@ struct FirstLogOnboardingFlow: View {
             hasCompletedOnboarding = true
         }
         dismiss()
+    }
+}
+
+// MARK: - iPad progress rail (Design A)
+
+private struct FirstLogProgressRail: View {
+    let titles: [String]
+    let current: Int
+    let onSelect: (Int) -> Void
+
+    private var displayName: String {
+        Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String
+            ?? OFJBuildEnvironment.current.displayName
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: OFJSpace.s16) {
+            HStack(spacing: OFJSpace.s12) {
+                Image("AppIconImage")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: OFJSpace.s2) {
+                    Text("Set up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(displayName)
+                        .font(.headline)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.bottom, OFJSpace.s8)
+
+            VStack(alignment: .leading, spacing: OFJSpace.s4) {
+                ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
+                    Button { onSelect(index) } label: {
+                        HStack(spacing: OFJSpace.s12) {
+                            ZStack {
+                                Circle()
+                                    .fill(index == current ? Color.accentColor : Color.primary.opacity(0.08))
+                                if index < current {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Color.accentColor)
+                                } else {
+                                    Text("\(index + 1)")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(index == current ? Color.white : Color.secondary)
+                                }
+                            }
+                            .frame(width: 28, height: 28)
+                            Text(title)
+                                .font(.body.weight(index == current ? .semibold : .regular))
+                                .foregroundStyle(index <= current ? .primary : .secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, OFJSpace.s8)
+                        .frame(minHeight: OFJLayout.minimumHitTarget)
+                        .background {
+                            RoundedRectangle(cornerRadius: OFJRadius.control, style: .continuous)
+                                .fill(index == current ? Color.accentColor.opacity(0.10) : Color.clear)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(index >= current)
+                    .hoverEffect(.highlight)
+                    .accessibilityLabel("Step \(index + 1) of \(titles.count), \(title)")
+                    .accessibilityValue(index < current ? "Completed" : (index == current ? "Current" : "Not started"))
+                    .accessibilityHint(index < current ? "Returns to this step." : "")
+                    .accessibilityAddTraits(index == current ? .isSelected : [])
+                    .accessibilityIdentifier("onboarding.step.\(index)")
+                }
+            }
+
+            Text("Practice entries stay on this screen. Nothing is saved to your journal until you finish.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, OFJSpace.s8)
+            Spacer()
+        }
+        .padding(OFJSpace.s20)
+        .background(Color(.secondarySystemBackground).opacity(0.6).ignoresSafeArea())
+        .animation(OFJMotion.standardSpring, value: current)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("onboarding.rail")
     }
 }
 

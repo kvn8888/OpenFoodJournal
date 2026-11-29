@@ -232,25 +232,51 @@ final class IPadDesignReviewTests: XCTestCase {
         hold(1.2)
     }
 
-    /// First run on iPad: progress rail beside one step, with a live example
-    /// day on the goals step.
+    /// First Log on iPad: progress rail beside the step; log a practice meal
+    /// with the real press-and-drag + button, go back via the rail (the
+    /// practice entry survives), then targets and AI scanning. Never finishes,
+    /// so nothing is written.
     @MainActor
-    func testA5Onboarding() throws {
+    func testA5FirstLogOnboarding() throws {
         launch(.landscapeLeft, arguments: ["-hasCompletedOnboarding", "NO"])
         hold(2.2)
-        capture("a5-01-onboarding-welcome")
-        tap(id: "onboarding.step.2")
+        capture("a5-01-first-log-welcome")
+        tap(id: "onboarding.start")
         hold(1.8)
-        capture("a5-02-onboarding-goals")
-        let slider = app.sliders.element(boundBy: 1)
-        if slider.waitForExistence(timeout: 3) {
-            slider.adjust(toNormalizedSliderPosition: 0.75)
-            hold(1.6)
-            capture("a5-03-onboarding-goal-changed")
+        capture("a5-02-first-log-practice")
+
+        let add = element("journal.add")
+        if add.waitForExistence(timeout: 6) {
+            add.press(forDuration: 0.1)
+            hold(0.8)
+            tap(id: "journal.action.foodbank")
+            hold(1.4)
+            capture("a5-03-first-log-sample-foods")
+            tap(id: "onboarding.sample.yogurt")
+            hold(1.4)
+            capture("a5-04-first-log-log-food")
+            tap(id: "onboarding.sample.add")
+            hold(2.4)
+            capture("a5-05-first-log-logged")
+        } else {
+            XCTFail("Practice + button missing")
         }
-        tap(id: "onboarding.step.4")
+
+        tap(id: "onboarding.practice.continue")
         hold(1.8)
-        capture("a5-04-onboarding-add-menu")
+        capture("a5-06-first-log-targets")
+        // Rail back to the practice step: the practice entry is still there.
+        tap(id: "onboarding.step.1")
+        hold(1.8)
+        capture("a5-07-first-log-back-to-practice")
+        tap(id: "onboarding.practice.continue")
+        hold(1.4)
+        tap(id: "onboarding.targets.continue")
+        hold(1.8)
+        capture("a5-08-first-log-ai-scanning")
+        XCUIDevice.shared.orientation = .portrait
+        hold(2.2)
+        capture("a5-09-first-log-portrait")
     }
 
     // MARK: - Helpers

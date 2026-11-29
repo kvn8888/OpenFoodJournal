@@ -23,7 +23,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       REVIEW_LABEL: design
-      REVIEW_TESTS: IPadDesignReviewTests/testA1LandscapeJourney,IPadDesignReviewTests/testA2PortraitJourney,IPadDesignReviewTests/testA3RotationKeepsDraft,IPadDesignReviewTests/testA4NarrowWindowHarness,IPadDesignReviewTests/testA5Onboarding
+      REVIEW_TESTS: IPadDesignReviewTests/testA1LandscapeJourney,IPadDesignReviewTests/testA2PortraitJourney,IPadDesignReviewTests/testA3RotationKeepsDraft,IPadDesignReviewTests/testA4NarrowWindowHarness,IPadDesignReviewTests/testA5FirstLogOnboarding
       REVIEW_IPHONE_TESTS: ScreenshotTests/testCaptureSelectedScreens
       REVIEW_DEVICES: iPad Pro 11-inch,iPad Air 11-inch,iPad Pro 13-inch
     steps:
