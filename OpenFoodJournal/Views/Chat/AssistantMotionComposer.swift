@@ -160,8 +160,11 @@ struct AssistantMotionComposer: View {
         .contentShape(.rect(cornerRadius: isExpanded ? M.expandedRadius : M.compactRadius, style: .continuous))
         .onTapGesture {
             // Tapping the surface around the controls edits the message.
-            if !isStreaming { inputFocused.wrappedValue = true }
+            if !isStreaming && !inputFocused.wrappedValue { inputFocused.wrappedValue = true }
         }
+        // The attachment strip and its empty space belong to the editor too.
+        // Keep the window's outside-tap recognizer from ending this edit.
+        .ofjPreservesKeyboardFocus()
         .animation(surfaceAnimation, value: isExpanded)
         .animation(surfaceAnimation, value: showsPrimary)
         .animation(surfaceAnimation, value: attachments.map(\.id))
