@@ -24,9 +24,11 @@ Inputs are:
 
 | Input | Values | Default |
 | --- | --- | --- |
-| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai` | `all` |
+| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous` | `all` |
 | Appearance | `both`, `light`, `dark` | `both` |
-| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max` | `iPhone 17 Pro` |
+| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` | `iPhone 17 Pro` |
+
+The iPad device is for Settings-reached captures such as `whats-new`, which shows the iPad-only highlight. The iPhone tab-bar routes are not written for the iPad layout, so do not run `all` on it. If the exact iPad device type is missing on the runner, the script creates the newest type with the same family prefix.
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \

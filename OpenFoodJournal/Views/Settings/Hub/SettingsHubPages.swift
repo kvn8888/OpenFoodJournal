@@ -854,7 +854,7 @@ struct SettingsHubAboutPage: View {
                 SettingsHubActionRow(icon: .about, title: "Show onboarding", tone: .standard) {
                     showOnboarding = true
                 }
-                SettingsHubActionRow(icon: .info, title: "What’s New", tone: .standard) {
+                SettingsHubActionRow(icon: .whatsNew, title: "What’s New", tone: .standard, identifier: "settings.hub.about.whats-new") {
                     showWhatsNew = true
                 }
                 SettingsHubValueRow(icon: .info, title: "Version", value: SettingsHubAppInfo.version)

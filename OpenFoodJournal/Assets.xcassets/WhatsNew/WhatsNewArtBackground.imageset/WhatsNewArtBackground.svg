@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="132" viewBox="0 0 300 132" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Faded transcript drifting behind: the app is in the background -->
+  <g stroke-width="2" stroke-opacity=".28" fill="#000" fill-opacity=".05">
+    <rect x="58" y="78" width="104" height="26" rx="13"/>
+    <rect x="132" y="108" width="110" height="22" rx="11"/>
+  </g>
+  <g stroke-width="2.4" stroke-opacity=".28"><path d="M72 91h56M146 119h60"/></g>
+  <!-- Live Activity capsule -->
+  <rect x="34" y="12" width="232" height="54" rx="27" fill="#000" fill-opacity=".16" stroke="none"/>
+  <rect x="34" y="12" width="232" height="54" rx="27" stroke-width="2.25"/>
+  <circle cx="62" cy="39" r="11" stroke-width="3" stroke-opacity=".25"/>
+  <path d="M62 28a11 11 0 0 1 11 11" stroke-width="3.2"/>
+  <path d="M86 32h96" stroke-width="4"/>
+  <path d="M86 46h62" stroke-width="3" stroke-opacity=".45"/>
+  <!-- Assistant bubble glyph -->
+  <path d="M220 27h20a8 8 0 0 1 8 8v6a8 8 0 0 1-8 8h-11l-8 6v-6h-1a8 8 0 0 1-8-8v-6a8 8 0 0 1 8-8Z" stroke-width="2.25" fill="#000" fill-opacity=".18"/>
+  <path d="M224.5 38h.01M230.5 38h.01M236.5 38h.01" stroke-width="3.6"/>
+  <!-- Leaving the app: an arrow up toward the capsule -->
+  <path d="M196 100V78m-8 8 8-8 8 8" stroke-width="2.4" stroke-opacity=".55"/>
+</svg>

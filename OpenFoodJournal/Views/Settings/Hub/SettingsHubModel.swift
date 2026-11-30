@@ -106,7 +106,7 @@ enum SettingsHubIcon: String, CaseIterable, Sendable {
     case appearance, journal, goals, mealSchedule, scan, assistant, research
     case foodBank, usage, integrations, data, about, buildEnvironment, key
     case health, cloud, export, `import`, privacy, code, diagnostics, info
-    case reset, image, settings, chevron, search, check, external
+    case reset, image, settings, chevron, search, check, external, whatsNew
 
     var assetName: String {
         let name = rawValue.prefix(1).uppercased() + rawValue.dropFirst()

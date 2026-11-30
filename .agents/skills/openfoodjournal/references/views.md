@@ -138,4 +138,4 @@ In Preview and Debug, onboarding and Settings configure the same Assistant provi
 
 The Assistant message context menu renders a separate preview of the bubble. Its root supplies the transcript’s ChatService explicitly so photo thumbnail and viewer dependencies resolve when UIKit measures the detached preview.
 
-The What’s New sheet defaults to the 1.6 tab and keeps a 1.5 recap. Both Settings About screens can reopen it. The App Store’s longer version-specific copy lives in metadata/releases/1.6/en-US/whats-new.txt.
+The What’s New sheet defaults to the 1.6 tab and keeps a 1.5 recap. Both Settings About screens can reopen it (hub row `settings.hub.about.whats-new`). `WhatsNewContent.highlights(for:environment:isPad:)` is the single, unit-tested list: iPad support appears only on iPad, and the scan handoff, composer, saved prompts and nutrient-goals rows follow their feature gates. The App Store’s longer version-specific copy lives in metadata/releases/1.6/en-US/whats-new.txt.
