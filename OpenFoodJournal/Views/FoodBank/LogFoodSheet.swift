@@ -136,12 +136,11 @@ struct LogFoodSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Log food")
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .ofjBottomBar(legacyBackground: canvasColor.opacity(0.96)) {
                 logButton
                     .padding(.horizontal, OFJSpace.s16)
                     .padding(.top, OFJSpace.s12)
                     .padding(.bottom, OFJSpace.s8)
-                    .background(canvasColor.opacity(0.96))
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

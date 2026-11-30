@@ -371,6 +371,35 @@ extension View {
     }
 }
 
+// MARK: - Scroll edges
+
+/// Preview/Debug apply the soft (progressive blur) scroll edge effect app
+/// wide. Release keeps the system's automatic style until Preview signs off.
+enum OFJScrollEdges {
+    static func usesSoftEdges(in environment: OFJBuildEnvironment? = nil) -> Bool {
+        (environment ?? .current) != .release
+    }
+}
+
+extension View {
+    /// Root scroll edge style. Applied once at the tab root; it flows to
+    /// every scroll view, list, form and presented sheet below it.
+    func ofjScrollEdges() -> some View {
+        scrollEdgeEffectStyle(OFJScrollEdges.usesSoftEdges() ? .soft : nil, for: .all)
+    }
+
+    /// Pinned bottom actions. A safe-area bar lets the scroll edge effect
+    /// soften content passing beneath it; Release keeps its opaque inset.
+    @ViewBuilder
+    func ofjBottomBar<Bar: View>(legacyBackground: Color, @ViewBuilder bar: () -> Bar) -> some View {
+        if OFJScrollEdges.usesSoftEdges() {
+            safeAreaBar(edge: .bottom, spacing: 0, content: bar)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) { bar().background(legacyBackground) }
+        }
+    }
+}
+
 /// Shared geometry for list-backed screens and tappable controls.
 enum OFJLayout {
     // Three 40pt circles overlapped by 5pt, now expressed as a smooth pill.

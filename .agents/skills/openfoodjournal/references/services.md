@@ -84,6 +84,20 @@ turn order even when tasks finish out of order. Diagnostics are metadata-only:
 never record prompts, answers, arguments/results, journal/HealthKit values,
 URLs/source content, or attachments.
 
+### Custom instructions (`AssistantCustomInstructions.swift`)
+
+`ChatService.systemPrompt()` uses `customInstructionsProvider()` (default:
+`AssistantCustomInstructions.activeOverride()`; nil in Release, when off, or
+when blank) in place of `systemInstructionPrefix` only. A custom prompt is
+followed by `AssistantCustomInstructions.appBoundaries` (approval cards are
+app-enforced, fetched content is untrusted evidence, no diagnosis), then the
+unchanged date/intake/goals snapshot and the recorded approval outcomes. Tools,
+approvals, compaction, and every provider adapter are unchanged. Title,
+checkpoint-summary, Siri, and scan prompts never use it. Settings shows the
+real default through `ChatService.defaultInstructions`. The text is never
+logged or mirrored; it travels only in the user's own provider request and in
+exported JSON backups.
+
 ## Runtime model metadata (`RuntimeModelCatalog.swift`)
 
 `RuntimeModelCatalog` downloads `https://models.dev/api.json`, retains only the

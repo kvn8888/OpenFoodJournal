@@ -61,6 +61,7 @@ struct ContentView: View {
             }
         }
         .tabBarMinimizeBehavior(.never)
+        .ofjScrollEdges()
         .safeAreaInset(edge: .top, spacing: 0) {
             if chatService.isStreaming && selectedTab != .assistant {
                 globalAssistantBanner
@@ -163,6 +164,7 @@ struct ContentView: View {
         .environment(health)
         .environment(goals)
         .environment(MealTimeSettings())
+        .environment(AssistantSavedPromptStore())
         .environment(ChatService(
             modelContext: container.mainContext,
             nutritionStore: store,
