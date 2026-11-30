@@ -50,8 +50,8 @@ struct WhatsNewSheet: View {
         FeatureRow(icon: "waveform.path", color: .teal, title: "Follow the Assistant in the background",
                    description: "Switch apps while the Assistant works. When iOS grants background time, a Live Activity shows its progress. If it pauses, reopen the chat and tap Continue.")
         if UIDevice.current.userInterfaceIdiom == .pad {
-            FeatureRow(icon: "ipad", color: .indigo, title: "Your day on iPad",
-                       description: "See meals beside your remaining goals. In Saved Foods, select a food to see what a serving would add.")
+            FeatureRow(icon: "ipad", color: .indigo, title: "iPad support!",
+                       description: "Turn your iPad to landscape to see meals and remaining goals side by side. In Saved Foods, tap a food to preview what one serving would add.")
         }
         FeatureRow(icon: "magnifyingglass", color: .green, title: "Food Bank is now Saved Foods",
                    description: "Search by brand and food together. Try the words in either order, even in the archive.")

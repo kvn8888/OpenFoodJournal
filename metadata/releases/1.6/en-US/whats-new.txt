@@ -27,8 +27,8 @@ Interface updates
 • Chat text softens gradually as it passes behind the composer. A circular down arrow takes you to the newest message. Swipe open the chat sidebar and tap Search to bring the search field just above the keyboard.
 • New tab icons distinguish Journal, Saved Foods, History, and Assistant. The selected calendar day’s shadow now fits inside the week strip.
 
-On iPad
-• Keep meals beside your remaining daily goals, or see how much protein came from each meal. Select a saved food to preview what a serving would add before logging it.
+iPad support!
+• OpenFoodJournal now has a native iPad layout. In landscape, see your meals alongside your remaining daily goals and a breakdown of protein by meal. Select a saved food to preview what a serving would add before logging it.
 • In a wide window, browse the History calendar beside its chart or switch chats while the conversation stays in view. The layout adapts when you rotate or narrow the window.
 
 Also in this update
