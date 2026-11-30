@@ -11,6 +11,9 @@ nonisolated struct ChatModelAttachment: Equatable, Sendable {
     let data: Data
     let mimeType: String
     let filename: String
+    var cloudPhoto: AssistantPhotoReference? = nil
+    var photoDate: Date = .distantPast
+    var byteCount: Int { cloudPhoto?.count ?? data.count }
 }
 
 nonisolated struct ChatModelCall: Codable, Equatable, Sendable {
@@ -74,6 +77,7 @@ nonisolated struct ChatModelRequest: Equatable, Sendable {
     let systemPrompt: String
     let messages: [ChatModelMessage]
     let tools: [ChatModelTool]
+    var maximumOutputTokens: Int? = nil
 }
 
 nonisolated struct ChatTokenUsage: Equatable, Sendable {
@@ -176,6 +180,52 @@ extension ChatWebSearchProviding {
             objective: query,
             searchQueries: [query]
         ))
+    }
+}
+
+enum ConfiguredChatWebSearchProviderFactory {
+    static func make(
+        selection: AssistantModelSelection,
+        session: URLSession,
+        modelProxy: () throws -> any ChatModelProxy
+    ) throws -> any ChatWebSearchProviding {
+        switch AssistantResearchProvider.stored() {
+        case .modelProvider:
+            let proxy = try modelProxy()
+            guard let searcher = proxy as? any ChatNativeWebSearching else {
+                throw ChatError.serverError(
+                    400,
+                    "\(selection.provider.displayName) does not expose native web search through this adapter. Select Exa, Tavily, or Parallel in Settings."
+                )
+            }
+            return ModelProviderChatWebSearchProvider(
+                searcher: searcher,
+                descriptor: selection.descriptor
+            )
+        case .tavily:
+            guard let apiKey = KeychainService.tavilyAPIKey, !apiKey.isEmpty else {
+                throw ChatError.noAPIKey(AssistantResearchProvider.tavily.displayName)
+            }
+            return TavilyChatWebSearchProvider(
+                apiKey: apiKey,
+                depth: TavilySearchDepth.stored(),
+                session: session
+            )
+        case .parallel:
+            guard let apiKey = KeychainService.parallelAPIKey, !apiKey.isEmpty else {
+                throw ChatError.noAPIKey(AssistantResearchProvider.parallel.displayName)
+            }
+            return ParallelChatWebSearchProvider(
+                apiKey: apiKey,
+                mode: ParallelSearchMode.stored(),
+                session: session
+            )
+        case .exa:
+            guard let apiKey = KeychainService.exaAPIKey, !apiKey.isEmpty else {
+                throw ChatError.noAPIKey(AssistantResearchProvider.exa.displayName)
+            }
+            return ExaChatWebSearchProvider(apiKey: apiKey, session: session)
+        }
     }
 }
 
@@ -742,6 +792,21 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.completed)
             return ChatModelTurn(text: "not valid checkpoint json")
         }
+        if request.systemPrompt.contains("Create a specific title") {
+            // Deterministic local title from the opening user message.
+            let opening = request.messages.first { $0.role == .user }?.parts.compactMap { part -> String? in
+                if case .text(let text) = part { return text }
+                return nil
+            }.joined(separator: " ") ?? ""
+            let words = opening
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { $0.count > 3 }
+                .prefix(4)
+                .map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }
+            onEvent(.providerEvent(kind: "scripted.title"))
+            onEvent(.completed)
+            return ChatModelTurn(text: words.isEmpty ? "Nutrition Check-in" : words.joined(separator: " "))
+        }
         let shouldBlock = request.messages.contains { message in
             message.parts.contains { part in
                 if case .text(let text) = part { return text.contains("UI_TEST_BLOCK") }
@@ -753,13 +818,24 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.visibleText("Working…"))
             try await Task.sleep(nanoseconds: 30_000_000_000)
         }
+        if AssistantComposerDemo.isActive {
+            // Composer recording: keep the streaming/Stop state on screen
+            // briefly. Still local; no request leaves the device.
+            onEvent(.providerEvent(kind: "scripted.wait"))
+            try await Task.sleep(for: AssistantComposerDemo.responseDelay)
+        }
+        // Lets UI tests observe that Settings' custom instructions reached
+        // the real request without exposing the prompt text.
+        let reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
+            ? "UI test response with a durable source."
+            : "UI test response using custom instructions."
         onEvent(.providerEvent(kind: "scripted.text"))
-        onEvent(.visibleText("UI test response with a durable source."))
+        onEvent(.visibleText(reply))
         let usage = ChatTokenUsage(input: 1_234, output: 24, thinking: 5)
         onEvent(.usage(usage))
         onEvent(.completed)
         return ChatModelTurn(
-            text: "UI test response with a durable source.",
+            text: reply,
             textOrdinal: 0,
             citations: [ChatSourceCitation(
                 url: "https://example.com/ui-test-source",
@@ -867,11 +943,14 @@ extension URLSession: ChatURLFetching {}
 
 @MainActor
 protocol ChatGoalsProviding: AnyObject {
+    var micronutrientOverrides: [String: Double] { get }
     var dailyCalories: Double { get set }
     var dailyProtein: Double { get set }
     var dailyCarbs: Double { get set }
     var dailyFat: Double { get set }
 }
+
+extension ChatGoalsProviding { var micronutrientOverrides: [String: Double] { [:] } }
 
 extension UserGoals: ChatGoalsProviding {}
 
@@ -957,6 +1036,9 @@ final class GeminiChatModelProxy: ChatModelProxy, ChatNativeWebSearching {
                   let chunk = try? decoder.decode(GeminiStreamChunk.self, from: data)
             else { continue }
             onEvent(.providerEvent(kind: "gemini.chunk"))
+            if chunk.candidates?.contains(where: { $0.finishReason == "MAX_TOKENS" }) == true {
+                throw ChatError.serverError(0, "The provider reached its output limit before finishing. Try a shorter request or a larger context budget.")
+            }
             if let modelVersion = chunk.modelVersion, !modelVersion.isEmpty {
                 turn.resolvedModelID = modelVersion
             }
@@ -1062,7 +1144,10 @@ final class GeminiChatModelProxy: ChatModelProxy, ChatNativeWebSearching {
         let body = GeminiChatRequest(
             systemInstruction: .init(parts: [GeminiPart(text: request.systemPrompt)]),
             contents: request.messages.map(Self.content),
-            tools: [GeminiToolDecl(functionDeclarations: declarations)]
+            tools: declarations.isEmpty ? nil : [GeminiToolDecl(functionDeclarations: declarations)],
+            generationConfig: request.maximumOutputTokens.map {
+                .init(maxOutputTokens: max(1, $0))
+            }
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -1188,6 +1273,9 @@ final class OpenRouterChatModelProxy: ChatModelProxy, ChatNativeWebSearching {
                   let chunk = try? decoder.decode(ORStreamChunk.self, from: data)
             else { continue }
             onEvent(.providerEvent(kind: "openrouter.chunk"))
+            if chunk.choices?.contains(where: { $0.finishReason == "length" }) == true {
+                throw ChatError.serverError(0, "The provider reached its output limit before finishing. Try a shorter request or a larger context budget.")
+            }
             if let model = chunk.model, !model.isEmpty {
                 turn.resolvedModelID = model
             }
@@ -1302,7 +1390,8 @@ final class OpenRouterChatModelProxy: ChatModelProxy, ChatNativeWebSearching {
                 ))
             },
             provider: .from(routingMode),
-            streamOptions: .init(includeUsage: true)
+            streamOptions: .init(includeUsage: true),
+            maxCompletionTokens: request.maximumOutputTokens.map { max(1, $0) }
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -1551,6 +1640,9 @@ final class AnthropicChatModelProxy: ChatModelProxy {
                     ))
                 }
             case "message_delta":
+                if event["delta"]?["stop_reason"]?.stringValue == "max_tokens" {
+                    throw ChatError.serverError(0, "The provider reached its output limit before finishing. Try a shorter request or a larger context budget.")
+                }
                 output = Int(event["usage"]?["output_tokens"]?.doubleValue ?? Double(output))
             case "error":
                 throw ChatError.serverError(
@@ -1580,7 +1672,7 @@ final class AnthropicChatModelProxy: ChatModelProxy {
             "model": .string(configuration.descriptor.deploymentIdentifier),
             "max_tokens": .number(Double(min(
                 max(1, configuration.descriptor.capabilities.maximumOutputTokens),
-                16_384
+                max(1, request.maximumOutputTokens ?? 16_384)
             ))),
             "system": .string(request.systemPrompt),
             "messages": .array(messages(for: request)),
@@ -1731,6 +1823,9 @@ final class MuseSparkChatModelProxy: ChatModelProxy {
             guard let data = payload.data(using: .utf8),
                   let chunk = try? decoder.decode(ORStreamChunk.self, from: data) else { continue }
             onEvent(.providerEvent(kind: "muse.chunk"))
+            if chunk.choices?.contains(where: { $0.finishReason == "length" }) == true {
+                throw ChatError.serverError(0, "The provider reached its output limit before finishing. Try a shorter request or a larger context budget.")
+            }
             if let model = chunk.model, !model.isEmpty { turn.resolvedModelID = model }
             if let usage = chunk.usage {
                 let normalized = ChatTokenUsage(
@@ -1887,6 +1982,8 @@ final class OpenAIResponsesChatModelProxy: ChatModelProxy, ChatNativeWebSearchin
                 }
             case "response.completed":
                 completedResponse = event["response"]
+            case "response.incomplete":
+                throw ChatError.serverError(0, "The provider stopped before finishing the response (for example, at its output limit). Try a shorter request or a larger context budget.")
             case "response.failed", "error":
                 let message = event["error"]?["message"]?.stringValue
                     ?? event["message"]?.stringValue
@@ -2024,6 +2121,9 @@ final class OpenAIResponsesChatModelProxy: ChatModelProxy, ChatNativeWebSearchin
         if request.tools.isEmpty {
             object.removeValue(forKey: "tools")
             object.removeValue(forKey: "parallel_tool_calls")
+        }
+        if let maximum = request.maximumOutputTokens {
+            object["max_output_tokens"] = .number(Double(max(1, min(maximum, descriptor.capabilities.maximumOutputTokens))))
         }
         return .object(object)
     }
@@ -2276,6 +2376,7 @@ private struct GeminiToolDecl: Encodable {
 }
 
 private struct GeminiChatRequest: Encodable {
+    struct GenerationConfig: Encodable { let maxOutputTokens: Int }
     struct SystemInstruction: Encodable {
         let parts: [GeminiPart]
     }
@@ -2283,6 +2384,7 @@ private struct GeminiChatRequest: Encodable {
     let systemInstruction: SystemInstruction
     let contents: [GeminiContent]
     var tools: [GeminiToolDecl]? = nil
+    var generationConfig: GenerationConfig? = nil
 }
 
 private struct GeminiStreamChunk: Decodable {
@@ -2299,6 +2401,7 @@ private struct GeminiStreamChunk: Decodable {
         }
 
         let content: Content?
+        let finishReason: String?
     }
 
     struct FunctionCallPayload: Decodable {
@@ -2467,6 +2570,7 @@ private struct ORChatRequest: Encodable {
     var provider: ORProviderPreferences? = nil
     var plugins: [ORPlugin]? = nil
     var streamOptions: StreamOptions? = nil
+    var maxCompletionTokens: Int? = nil
 
     struct StreamOptions: Encodable {
         let includeUsage: Bool
@@ -2479,6 +2583,7 @@ private struct ORChatRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case model, messages, stream, tools, provider, plugins
         case streamOptions = "stream_options"
+        case maxCompletionTokens = "max_completion_tokens"
     }
 }
 
@@ -2495,6 +2600,12 @@ private struct ORStreamChunk: Decodable {
         }
 
         let delta: Delta?
+        let finishReason: String?
+
+        enum CodingKeys: String, CodingKey {
+            case delta
+            case finishReason = "finish_reason"
+        }
     }
 
     struct ToolCallDelta: Decodable {

@@ -24,9 +24,16 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()
 
-        let scanProvider = app.descendants(matching: .any)["settings.scan-provider"]
-        XCTAssertTrue(scrollToElement(scanProvider))
+        // Debug runs the Modular Hub: provider settings live under AI & models.
+        let aiModule = app.descendants(matching: .any)["settings.hub.ai"]
+        XCTAssertTrue(scrollToElement(aiModule))
+        aiModule.tap()
 
+        XCTAssertFalse(app.descendants(matching: .any)["settings.hub.scanning"].exists)
+
+        let assistant = app.descendants(matching: .any)["settings.hub.assistant"]
+        XCTAssertTrue(assistant.waitForExistence(timeout: 5))
+        assistant.tap()
         let assistantProvider = app.descendants(matching: .any)["settings.assistant-provider"]
         XCTAssertTrue(scrollToElement(assistantProvider))
         assistantProvider.tap()
@@ -70,7 +77,7 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(source.waitForExistence(timeout: 5))
         XCTAssertTrue(source.label.contains("Test source"))
 
-        let input = app.textFields["assistant.input"]
+        let input = app.textViews["assistant.input"]
         XCTAssertTrue(input.waitForExistence(timeout: 2))
         input.tap()
         input.typeText("UI_TEST_BLOCK")
@@ -80,6 +87,95 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 3))
         stop.tap()
         XCTAssertTrue(app.staticTexts["The Assistant run was stopped."].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testLongPressOnSentPhotoOffersMessageActions() throws {
+        app.launchArguments = ["-ofj-composer-demo", "interactive"]
+        app.launch()
+        let attach = app.buttons["assistant.attach"]
+        XCTAssertTrue(attach.waitForExistence(timeout: 8))
+        attach.tap()
+        app.buttons["assistant.attach.library"].tap()
+        let input = app.descendants(matching: .any).matching(identifier: "assistant.input").firstMatch
+        input.tap()
+        input.typeText("Review this meal")
+        app.buttons["assistant.send"].tap()
+
+        XCTAssertTrue(app.staticTexts["UI test response with a durable source."].waitForExistence(timeout: 10))
+        let photo = app.buttons["Sent photo"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        photo.press(forDuration: 1.0)
+        let edit = app.buttons["Edit Message"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Copy"].exists)
+        edit.tap()
+        XCTAssertEqual(input.value as? String, "Review this meal")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    func testComposerMenusKeepOutsideTapsOutOfTheDraft() throws {
+        app.launchArguments = ["-ofj-composer-demo", "interactive"]
+        app.launch()
+        let starter = app.buttons["Plan my next meal"]
+        XCTAssertTrue(starter.waitForExistence(timeout: 8))
+        starter.tap()
+
+        let mode = app.buttons["assistant.model-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 3))
+        let originalChip = mode.frame
+        mode.tap()
+        let smart = app.buttons["assistant.model-mode.smart"]
+        XCTAssertTrue(smart.waitForExistence(timeout: 3))
+        XCTAssertTrue(smart.frame.intersects(originalChip), "The menu should cover the mode chip.")
+        smart.tap()
+        XCTAssertTrue(mode.label.contains("Smart"))
+
+        let add = app.buttons["assistant.attach"]
+        add.tap()
+        let library = app.buttons["assistant.attach.library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 3))
+
+        // Tap the visible Send location by coordinate. The overlay should
+        // consume the event before the underlying button submits the draft.
+        let send = app.buttons["assistant.send"]
+        let sendFrame = send.frame
+        XCTAssertFalse(sendFrame.isEmpty)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: sendFrame.midX, dy: sendFrame.midY))
+            .tap()
+        XCTAssertTrue(library.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(send.isHittable)
+
+        // Expose the tab bar on keyboard configurations which cover it.
+        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        add.tap()
+        XCTAssertTrue(library.waitForExistence(timeout: 3))
+        let journal = app.tabBars.buttons["Journal"]
+        let tabFrame = journal.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: tabFrame.midX, dy: tabFrame.midY))
+            .tap()
+        XCTAssertTrue(library.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.tabBars.buttons["Assistant"].isSelected)
+    }
+
+    @MainActor
+    func testMissingCredentialNoticesCanBeDismissed() throws {
+        app.launchEnvironment["OFJ_UI_TEST_MISSING_KEY"] = "1"
+        app.launchArguments = ["-ofj-composer-demo", "interactive"]
+        app.launch()
+        let close = app.buttons["Dismiss notice"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+        app.buttons["Plan my next meal"].tap()
+        app.buttons["assistant.send"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "Dismiss notice").count, 1)
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
     }
 
     private func scrollToElement(_ element: XCUIElement) -> Bool {

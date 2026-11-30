@@ -9,8 +9,8 @@ struct NutritionMetric: Identifiable, Hashable {
     let goal: Double
     var macro: NutrientKind.MacroType? = nil
 
-    static func known(_ nutrient: KnownMicronutrient) -> Self {
-        Self(id: nutrient.id, name: nutrient.name, unit: nutrient.unit, goal: nutrient.dailyValue)
+    static func known(_ nutrient: KnownMicronutrient, target: Double? = nil) -> Self {
+        Self(id: nutrient.id, name: nutrient.name, unit: nutrient.unit, goal: target ?? nutrient.dailyValue)
     }
 
     static func macros(goals: UserGoals) -> [Self] {
@@ -63,7 +63,7 @@ struct NutritionAnalytics {
     let valuesByDate: [Date: [String: Double]]
     let trackedMicros: [NutritionMetric]
 
-    init(logs: [DailyLog], calendar: Calendar = .current, foodName: String? = nil) {
+    init(logs: [DailyLog], calendar: Calendar = .current, foodName: String? = nil, overrides: [String: Double] = [:]) {
         self.calendar = calendar
         let preferred = JournalDayData.preferredLogs(from: logs, calendar: calendar)
         var days: [Date: [NutritionEntry]] = [:]
@@ -83,7 +83,7 @@ struct NutritionAnalytics {
                     values[id, default: 0] += value
                 }
                 for (metric, value) in Self.micros(in: entry) {
-                    metrics[metric.id] = metric
+                    metrics[metric.id] = NutritionMetric(id: metric.id, name: metric.name, unit: metric.unit, goal: overrides[metric.id] ?? metric.goal)
                     values[metric.id, default: 0] += value
                 }
             }

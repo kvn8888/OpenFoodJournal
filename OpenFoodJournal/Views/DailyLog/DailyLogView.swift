@@ -14,6 +14,7 @@ struct DailyLogView: View {
     @Environment(UserGoals.self) private var goals
 
     @Query private var journalLogs: [DailyLog]
+    @Query private var preferences: [Preferences]
 
     @State private var selectedDate: Date = AppPresentationDate.now
     @State private var presentedSheet: DailyLogSheet?
@@ -21,6 +22,10 @@ struct DailyLogView: View {
     // Captures the selected date when the user opens the scan camera,
     // so the result is logged to the correct day even if the calendar changes.
     @State private var scanDate: Date = AppPresentationDate.now
+    // iPad overview: which tracked nutrient the per-meal breakdown explains,
+    // and which meal was just jumped to from that breakdown.
+    @State private var focusedNutrientID = MacroNutrientID.protein.rawValue
+    @State private var highlightedMeal: MealType?
 
     init() {
         _journalLogs = Query(JournalDayData.fetchDescriptor(referenceDate: AppPresentationDate.now))
@@ -38,7 +43,7 @@ struct DailyLogView: View {
         // Query observes collection membership (including a formerly empty
         // day). Reading each selected log's entry values here also observes
         // edits and relationship moves, including changes outside NutritionStore.
-        // Derive once per render, then give both components the same values.
+        // Derive once per render, then give every component the same values.
         let logsByDate = JournalDayData.preferredLogs(from: journalLogs)
         let totalsByDate = JournalDayData.totalsByDate(from: logsByDate)
         let selectedDay = Calendar.current.startOfDay(for: selectedDate)
@@ -50,100 +55,30 @@ struct DailyLogView: View {
         )
 
         NavigationStack {
-            ZStack(alignment: .bottom) {
-                JournalCalorieBackground(state: selectedCalorieState)
+            OFJTabletLayoutReader { layout, _ in
+                ZStack(alignment: .bottom) {
+                    JournalCalorieBackground(state: selectedCalorieState)
 
-                // Replaced ScrollView+LazyVStack with List so that .swipeActions on
-                // EntryRowView and MealSectionView actually fire — swipeActions is a
-                // List-only modifier in SwiftUI and is silently ignored in a LazyVStack.
-                List {
-                    // Calendar strip — clear background, no separator, matches original padding
-                    WeeklyCalendarStrip(
-                        selectedDate: $selectedDate,
-                        calorieProgressByDate: progressByDate
-                    )
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(OFJLayout.calendarListRowInsets)
-
-                    // Macro summary card — tap to view full nutrition details
-                    MacroSummaryBar(totals: totals, goals: goals)
-                        .background {
-                            NavigationLink("", destination: NutritionDetailView(referenceDate: selectedDate))
-                                .opacity(0)
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(OFJLayout.standardListRowInsets)
-
-                    // Meal sections — MealSectionView returns a Section{} so each
-                    // meal type becomes a sticky List section with its header
-                    if let log, !log.safeEntries.isEmpty {
-                        ForEach(MealType.allCases) { mealType in
-                            MealSectionView(
-                                mealType: mealType,
-                                entries: log.entries(for: mealType),
-                                onSelect: { entry in
-                                    selectedEntry = entry
-                                    presentedSheet = .editEntry(entry)
-                                },
-                                onDelete: { entry in
-                                    deleteEntry(entry)
-                                }
-                            )
-                        }
-                    } else {
-                        EmptyLogView()
-                            .padding(.top, OFJLayout.emptyStateTopPadding)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .listRowInsets(EdgeInsets())
+                    switch layout {
+                    case .compact:
+                        phoneJournal(log: log, totals: totals, progressByDate: progressByDate)
+                        radialMenu
+                    case .stacked:
+                        stackedJournal(log: log, totals: totals, progressByDate: progressByDate)
+                        radialMenu
+                    case .split:
+                        splitJournal(log: log, totals: totals, progressByDate: progressByDate)
                     }
-
-                    // Spacer so the last entry is never hidden behind the radial FAB
-                    Color.clear
-                        .frame(height: OFJLayout.journalBottomClearance)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-
-                // Radial floating action menu — plus button with drag-to-action options
-                RadialMenuButton(items: [
-                    RadialMenuItem(
-                        id: "foodbank",
-                        label: "Food Bank",
-                        icon: "refrigerator",
-                        color: OFJColor.foodBankAction,
-                        action: { presentedSheet = .foodBank }
-                    ),
-                    RadialMenuItem(
-                        id: "containers",
-                        label: "Containers",
-                        icon: "scalemass",
-                        color: OFJColor.containerAction,
-                        action: { presentedSheet = .containers }
-                    ),
-                    RadialMenuItem(
-                        id: "manual",
-                        label: "Manual",
-                        icon: "pencil",
-                        color: OFJColor.manualAction,
-                        action: { presentedSheet = .manualEntry }
-                    ),
-                    RadialMenuItem(
-                        id: "scan",
-                        label: "Scan",
-                        icon: "camera.fill",
-                        color: OFJColor.scanAction,
-                        action: {
-                            scanDate = selectedDate
-                            presentedSheet = .scan
+                .toolbar {
+                    if layout.isTablet {
+                        // iPad: a labeled, keyboard-reachable Add menu complements
+                        // the radial button, which stays the touch accelerator.
+                        ToolbarItem(id: "journal.add-menu", placement: .topBarTrailing) {
+                            addMenu
                         }
-                    ),
-                ])
+                    }
+                }
             }
             .navigationTitle(selectedMonthAndYear)
             .navigationBarTitleDisplayMode(.large)
@@ -151,6 +86,7 @@ struct DailyLogView: View {
                 if !isShowingToday {
                     ToolbarItem(id: "journal.today", placement: .topBarTrailing) {
                         Button("Today", action: selectToday)
+                            .keyboardShortcut("t", modifiers: .command)
                             .accessibilityIdentifier("journal.today")
                     }
                 }
@@ -170,10 +106,27 @@ struct DailyLogView: View {
             .navigationDestination(for: JournalRoute.self) { route in
                 switch route {
                 case .settings:
-                    SettingsView()
+                    // Preview and Debug ship the approved Modular Hub
+                    // redesign; Release keeps the established form.
+                    if SettingsHubFeature.isEnabled() {
+                        SettingsHubView()
+                    } else {
+                        SettingsView()
+                    }
                 }
             }
         }
+        #if DEBUG
+        .task {
+            // `-ofj-scan-review-demo` (UI-test mode only) opens the real scan
+            // sheet on a synthetic camera for Lightbox recordings.
+            guard ScanLightboxDemo.isActive, !ScanLightboxDemo.didOpenScan, presentedSheet == nil else { return }
+            ScanLightboxDemo.didOpenScan = true
+            try? await Task.sleep(for: .milliseconds(600))
+            scanDate = selectedDate
+            presentedSheet = .scan
+        }
+        #endif
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
             case .scan:
@@ -186,6 +139,13 @@ struct DailyLogView: View {
                 FoodBankView(logDate: selectedDate)
             case .containers:
                 ContainerListView(logDate: selectedDate)
+            case .logSuggestion(let food, let recommendation):
+                LogFoodSheet(
+                    food: food,
+                    logDate: selectedDate,
+                    initialQuantity: recommendation.quantity,
+                    initialUnit: recommendation.unit
+                )
             }
         }
         // Processing overlay — shown after camera dismisses while Gemini analyzes
@@ -230,6 +190,261 @@ struct DailyLogView: View {
         }
     }
 
+    // MARK: - Layouts
+
+    /// iPhone and narrow iPad windows: the established single-column Journal.
+    private func phoneJournal(
+        log: DailyLog?,
+        totals: JournalDayTotals,
+        progressByDate: [Date: Double]
+    ) -> some View {
+        // Replaced ScrollView+LazyVStack with List so that .swipeActions on
+        // EntryRowView and MealSectionView actually fire — swipeActions is a
+        // List-only modifier in SwiftUI and is silently ignored in a LazyVStack.
+        List {
+            // Calendar strip — clear background, no separator, matches original padding
+            calendarRow(progressByDate: progressByDate)
+
+            // Macro summary card — tap to view full nutrition details
+            MacroSummaryBar(totals: totals, goals: goals)
+                .background {
+                    NavigationLink("", destination: NutritionDetailView(referenceDate: selectedDate))
+                        .opacity(0)
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(OFJLayout.standardListRowInsets)
+
+            mealRows(log: log)
+
+            // Spacer so the last entry is never hidden behind the radial FAB
+            bottomClearance
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    /// iPad portrait / medium windows: one short row of goal tiles, then the
+    /// meals, then the context cards side by side at the end of the day.
+    private func stackedJournal(
+        log: DailyLog?,
+        totals: JournalDayTotals,
+        progressByDate: [Date: Double]
+    ) -> some View {
+        ScrollViewReader { proxy in
+            List {
+                calendarRow(progressByDate: progressByDate)
+
+                JournalGoalBand(totals: totals, focusedNutrientID: $focusedNutrientID)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: OFJSpace.s4, leading: 20, bottom: OFJSpace.s8, trailing: 20))
+
+                mealRows(log: log)
+
+                if log.map({ !$0.safeEntries.isEmpty }) == true {
+                    HStack(alignment: .top, spacing: OFJSpace.s16) {
+                        contributionCard(log: log, totals: totals)
+                            .frame(maxWidth: .infinity)
+                        JournalShelfFitsCard(date: selectedDate) { food, recommendation in
+                            presentedSheet = .logSuggestion(food, recommendation)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .padding(.top, OFJSpace.s12)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                }
+
+                bottomClearance
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .onChange(of: highlightedMeal) { _, meal in
+                scroll(proxy, to: meal, in: log)
+            }
+        }
+    }
+
+    /// iPad landscape / wide windows: the day's meals lead; the overview of
+    /// remaining goals, per-meal sources and Shelf fits sits alongside.
+    private func splitJournal(
+        log: DailyLog?,
+        totals: JournalDayTotals,
+        progressByDate: [Date: Double]
+    ) -> some View {
+        HStack(alignment: .top, spacing: OFJTabletMetrics.columnGutter) {
+            ZStack(alignment: .bottom) {
+                ScrollViewReader { proxy in
+                    List {
+                        calendarRow(progressByDate: progressByDate)
+                        mealRows(log: log)
+                        bottomClearance
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .onChange(of: highlightedMeal) { _, meal in
+                        scroll(proxy, to: meal, in: log)
+                    }
+                }
+                radialMenu
+            }
+            .frame(maxWidth: .infinity)
+
+            JournalDayOverviewColumn(
+                date: selectedDate,
+                log: log,
+                totals: totals,
+                focusedNutrientID: $focusedNutrientID,
+                onSelectMeal: { meal in highlight(meal) },
+                onLogSuggestion: { food, recommendation in
+                    presentedSheet = .logSuggestion(food, recommendation)
+                }
+            )
+            .frame(width: OFJTabletMetrics.overviewColumnWidth)
+        }
+        .padding(.trailing, OFJTabletMetrics.columnGutter)
+    }
+
+    private func calendarRow(progressByDate: [Date: Double]) -> some View {
+        WeeklyCalendarStrip(
+            selectedDate: $selectedDate,
+            calorieProgressByDate: progressByDate
+        )
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(OFJLayout.calendarListRowInsets)
+    }
+
+    // Meal sections — MealSectionView returns a Section{} so each
+    // meal type becomes a sticky List section with its header
+    @ViewBuilder
+    private func mealRows(log: DailyLog?) -> some View {
+        if let log, !log.safeEntries.isEmpty {
+            ForEach(MealType.allCases) { mealType in
+                MealSectionView(
+                    mealType: mealType,
+                    entries: log.entries(for: mealType),
+                    isHighlighted: highlightedMeal == mealType,
+                    onSelect: { entry in
+                        selectedEntry = entry
+                        presentedSheet = .editEntry(entry)
+                    },
+                    onDelete: { entry in
+                        deleteEntry(entry)
+                    }
+                )
+            }
+        } else {
+            EmptyLogView()
+                .padding(.top, OFJLayout.emptyStateTopPadding)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .listRowInsets(EdgeInsets())
+        }
+    }
+
+    private var bottomClearance: some View {
+        Color.clear
+            .frame(height: OFJLayout.journalBottomClearance)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private func contributionCard(log: DailyLog?, totals: JournalDayTotals) -> some View {
+        let nutrient = JournalNutrientCatalog.tracked(
+            slotIDs: JournalNutrientCatalog.slotIDs(preferences.first), totals: totals, goals: goals
+        ).first { $0.id == focusedNutrientID }
+            ?? JournalNutrientCatalog.calories(totals: totals, goals: goals)
+        return JournalMealContributionCard(
+            nutrient: nutrient,
+            contributions: JournalMealContribution.make(log: log, nutrientID: nutrient.id),
+            onSelectMeal: { meal in highlight(meal) }
+        )
+    }
+
+    // Radial floating action menu — plus button with drag-to-action options
+    private var radialMenu: some View {
+        RadialMenuButton(items: [
+            RadialMenuItem(
+                id: "foodbank",
+                label: "Saved Foods",
+                icon: "refrigerator",
+                color: OFJColor.foodBankAction,
+                action: { presentedSheet = .foodBank }
+            ),
+            RadialMenuItem(
+                id: "containers",
+                label: "Containers",
+                icon: "scalemass",
+                color: OFJColor.containerAction,
+                action: { presentedSheet = .containers }
+            ),
+            RadialMenuItem(
+                id: "manual",
+                label: "Manual",
+                icon: "pencil",
+                color: OFJColor.manualAction,
+                action: { presentedSheet = .manualEntry }
+            ),
+            RadialMenuItem(
+                id: "scan",
+                label: "Scan",
+                icon: "camera.fill",
+                color: OFJColor.scanAction,
+                action: {
+                    scanDate = selectedDate
+                    presentedSheet = .scan
+                }
+            ),
+        ])
+    }
+
+    private var addMenu: some View {
+        Menu {
+            Button {
+                scanDate = selectedDate
+                presentedSheet = .scan
+            } label: {
+                Label("Scan", systemImage: "camera.fill")
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button { presentedSheet = .manualEntry } label: {
+                Label("Manual Entry", systemImage: "pencil")
+            }
+            .keyboardShortcut("n", modifiers: .command)
+            Button { presentedSheet = .containers } label: {
+                Label("Containers", systemImage: "scalemass")
+            }
+            Button { presentedSheet = .foodBank } label: {
+                Label("From Saved Foods", systemImage: "refrigerator")
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+        } label: {
+            Label("Add", systemImage: "plus")
+        }
+        .accessibilityIdentifier("journal.add-menu")
+    }
+
+    private func highlight(_ meal: MealType) {
+        withAnimation(OFJMotion.standardSpring) { highlightedMeal = meal }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.6))
+            if highlightedMeal == meal {
+                withAnimation(OFJMotion.standardFade) { highlightedMeal = nil }
+            }
+        }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy, to meal: MealType?, in log: DailyLog?) {
+        guard let meal, let first = log?.entries(for: meal).first else { return }
+        withAnimation(OFJMotion.standardSpring) {
+            proxy.scrollTo(first.id, anchor: .top)
+        }
+    }
+
     private func selectToday() {
         withAnimation(OFJMotion.standardSpring) {
             selectedDate = AppPresentationDate.now
@@ -242,6 +457,8 @@ struct DailyLogView: View {
 }
 
 struct JournalCalorieBackground: View {
+    @Environment(\.journalPalette) private var palette
+    var radiusScale: CGFloat = 1
     let state: OFJColor.JournalCalorieState
     @Environment(\.colorScheme) private var colorScheme
 
@@ -252,11 +469,11 @@ struct JournalCalorieBackground: View {
                 : Color.white
 
             RadialGradient(
-                stops: zip(state.backgroundGradientColors(for: colorScheme), OFJLayout.journalGradientLocations)
+                stops: zip(state.backgroundGradientColors(for: colorScheme, palette: palette), OFJLayout.journalGradientLocations)
                     .map { Gradient.Stop(color: $0.0, location: $0.1) },
                 center: .top,
-                startRadius: 16,
-                endRadius: OFJLayout.journalGradientEndRadius
+                startRadius: 16 * radiusScale,
+                endRadius: OFJLayout.journalGradientEndRadius * radiusScale
             )
         }
         .ignoresSafeArea()
@@ -272,6 +489,7 @@ enum DailyLogSheet: Identifiable {
     case editEntry(NutritionEntry)
     case foodBank
     case containers
+    case logSuggestion(SavedFood, ShelfRecommendation)
 
     var id: String {
         switch self {
@@ -280,6 +498,7 @@ enum DailyLogSheet: Identifiable {
         case .editEntry(let e): "edit-\(e.id)"
         case .foodBank: "foodBank"
         case .containers: "containers"
+        case .logSuggestion(let food, _): "shelf-\(food.id)"
         }
     }
 }

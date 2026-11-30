@@ -212,8 +212,37 @@ struct OpenFoodJournalTests {
     #if DEBUG
     @MainActor
     @Test func developerBuildUsesIsolatedCloudKitAndDisablesHealthKit() {
+        #expect(OFJBuildEnvironment.current == .debug)
         #expect(MacrosApp.cloudKitContainerIdentifier == "iCloud.k3vnc.OpenFoodJournal.dev")
         #expect(!HealthKitService().isAvailable)
+        #expect(KeychainService.service == (Bundle.main.bundleIdentifier ?? "k3vnc.OpenFoodJournal"))
+    }
+
+    @Test func buildEnvironmentsAreMutuallyIsolatedAndPreviewGuardsSharedIntegrations() {
+        let containers = Set(OFJBuildEnvironment.allCases.map(\.cloudKitContainerIdentifier))
+        let bundles = Set(OFJBuildEnvironment.allCases.map(\.expectedBundleIdentifier))
+        #expect(containers.count == OFJBuildEnvironment.allCases.count)
+        #expect(bundles.count == OFJBuildEnvironment.allCases.count)
+
+        #expect(OFJBuildEnvironment.debug.cloudKitContainerIdentifier == "iCloud.k3vnc.OpenFoodJournal.dev")
+        #expect(OFJBuildEnvironment.preview.cloudKitContainerIdentifier == "iCloud.k3vnc.OpenFoodJournal.preview")
+        #expect(OFJBuildEnvironment.release.cloudKitContainerIdentifier == "iCloud.k3vnc.OpenFoodJournal")
+
+        #expect(OFJBuildEnvironment.debug.expectedBundleIdentifier == "k3vnc.OpenFoodJournal.dev")
+        #expect(OFJBuildEnvironment.preview.expectedBundleIdentifier == "k3vnc.OpenFoodJournal.preview")
+        #expect(OFJBuildEnvironment.release.expectedBundleIdentifier == "k3vnc.OpenFoodJournal")
+
+        // Preview UAT keeps Apple Health off by default and warns before opt-in or Turso use.
+        #expect(!OFJBuildEnvironment.preview.showsHealthKitInOnboarding)
+        #expect(OFJBuildEnvironment.preview.requiresHealthKitOptInWarning)
+        #expect(OFJBuildEnvironment.preview.showsTursoPreviewWarning)
+        #expect(OFJBuildEnvironment.preview.showsEnvironmentDiagnosticsInSettings)
+
+        // Production keeps standard onboarding and no preview-only banners.
+        #expect(OFJBuildEnvironment.release.showsHealthKitInOnboarding)
+        #expect(!OFJBuildEnvironment.release.requiresHealthKitOptInWarning)
+        #expect(!OFJBuildEnvironment.release.showsTursoPreviewWarning)
+        #expect(!OFJBuildEnvironment.release.showsEnvironmentDiagnosticsInSettings)
     }
 
     @MainActor
@@ -648,6 +677,45 @@ struct OpenFoodJournalTests {
         #expect(!FoodBankBrandCatalog.matches(lower, filter: .brand("Wegmans")))
         #expect(FoodBankBrandCatalog.matches(unbranded, filter: .unbranded))
         #expect(FoodBankBrandCatalog.matches(lower, filter: .all))
+    }
+
+    @Test func foodBankSearchCandidatesAndBrandCountsPreserveExactFilterAndArchivePolicy() {
+        let active = savedFood(name: "Apple Oat Bar", brand: "Harbor Valley")
+        let archived = savedFood(name: "Oat Cereal", brand: "Harbor Valley")
+        archived.archiveForFoodBank()
+        let caseVariant = savedFood(name: "Oat Crackers", brand: "harbor valley")
+        let other = savedFood(name: "Oat Biscuits", brand: "Summit")
+        let unbranded = savedFood(name: "Harbor Oat Bread", brand: nil)
+        let foods = [active, archived, caseVariant, other, unbranded]
+        let query = FoodBankSearchQuery("oat harbor")
+
+        let candidates = foods.filter {
+            query.includes(isArchived: $0.isArchivedInFoodBank, in: .foodBank)
+                && query.matches(name: $0.name, brand: $0.brand)
+        }
+        #expect(candidates.map(\.id) == [active.id, archived.id, caseVariant.id, unbranded.id])
+
+        let options = FoodBankBrandCatalog.options(in: candidates, includeUnbranded: true)
+        #expect(options.contains { $0.filter == .brand("Harbor Valley") && $0.count == 2 })
+        #expect(options.contains { $0.filter == .brand("harbor valley") && $0.count == 1 })
+        #expect(options.contains { $0.filter == .unbranded && $0.count == 1 })
+        #expect(options.map(\.count).reduce(0, +) == candidates.count)
+
+        let filtered = candidates.filter { FoodBankBrandCatalog.matches($0, filter: .brand("Harbor Valley")) }
+        #expect(filtered.map(\.id) == [active.id, archived.id])
+        #expect(candidates.filter { FoodBankBrandCatalog.matches($0, filter: .brand("Summit")) }.isEmpty)
+
+        let archiveOnly = candidates.filter {
+            query.includes(isArchived: $0.isArchivedInFoodBank, in: .archive)
+        }
+        #expect(archiveOnly.map(\.id) == [archived.id])
+
+        let blank = FoodBankSearchQuery("  ")
+        let browse = foods.filter {
+            blank.includes(isArchived: $0.isArchivedInFoodBank, in: .foodBank)
+                && blank.matches(name: $0.name, brand: $0.brand)
+        }
+        #expect(browse.map(\.id) == [active.id, caseVariant.id, other.id, unbranded.id])
     }
 
     @Test func foodBankBrandSortGroupsNamedBrandsBeforeUnbranded() throws {

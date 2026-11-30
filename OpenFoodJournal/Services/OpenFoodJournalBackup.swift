@@ -59,7 +59,7 @@ struct BackupImportSummary {
         """
         Journal logs: \(insertedDailyLogs) added, \(updatedDailyLogs) updated
         Entries: \(insertedEntries) added, \(updatedEntries) updated
-        Food Bank: \(insertedSavedFoods) added, \(updatedSavedFoods) updated
+        Saved Foods: \(insertedSavedFoods) added, \(updatedSavedFoods) updated
         Containers: \(insertedContainers) added, \(updatedContainers) updated
         """
     }
@@ -642,7 +642,10 @@ struct UserGoalsRecord: Codable {
     var dailyCarbs: Double
     var dailyFat: Double
 
+    var micronutrientOverrides: [String: Double]?
+
     init(goals: UserGoals) {
+        micronutrientOverrides = goals.micronutrientOverrides
         dailyCalories = goals.dailyCalories
         dailyProtein = goals.dailyProtein
         dailyCarbs = goals.dailyCarbs
@@ -654,6 +657,7 @@ struct UserGoalsRecord: Codable {
         goals.dailyProtein = dailyProtein
         goals.dailyCarbs = dailyCarbs
         goals.dailyFat = dailyFat
+        if let micronutrientOverrides { goals.replaceMicronutrientOverrides(micronutrientOverrides) }
     }
 }
 
@@ -673,6 +677,8 @@ struct AppSettingsRecord: Codable {
     var azureSolDeployment: String
     var azureTerraDeployment: String
     var azureDefaultModel: String
+    var azureSmartModel: String
+    var azureFastModel: String
     var openAIFastModel: String
     var openAISmartModel: String
     var anthropicFastModel: String
@@ -684,16 +690,24 @@ struct AppSettingsRecord: Codable {
     var openAICompatibleEmojiModel: String
     var openAICompatibleFastModel: String
     var openAICompatibleSmartModel: String
+    var openAIImageModel: String
     var openAICompatibleImageModel: String
     var foodIconImageProvider: String
     var chatContextBudget: String
     var useGeneratedFoodIconImages: Bool
     var showJournalFoodImages: Bool
+    var journalPalette: JournalPalette?
     var pinnedMicronutrientIDs: [String]
     var offContributeEnabled: Bool
     var breakfastStartMinutes: Int
     var lunchStartMinutes: Int
     var dinnerStartMinutes: Int
+    /// Nil when a backup predates saved prompts, so restoring an older
+    /// backup leaves the current prompts and instructions untouched.
+    var assistantSavedPrompts: [AssistantSavedPrompt]?
+    var assistantStarterPromptsHidden: Bool?
+    var assistantCustomInstructionsEnabled: Bool?
+    var assistantCustomInstructions: String?
 
     init(
         accentTheme: String = OFJAccentTheme.defaultTheme.rawValue,
@@ -711,6 +725,8 @@ struct AppSettingsRecord: Codable {
         azureSolDeployment: String = "",
         azureTerraDeployment: String = "",
         azureDefaultModel: String = AIProviderSettings.defaultAzureModel.rawValue,
+        azureSmartModel: String = AzureAssistantModel.sol.rawValue,
+        azureFastModel: String = AzureAssistantModel.terra.rawValue,
         openAIFastModel: String = AIProviderSettings.defaultOpenAIFastModel,
         openAISmartModel: String = AIProviderSettings.defaultOpenAISmartModel,
         anthropicFastModel: String = AIProviderSettings.defaultAnthropicFastModel,
@@ -722,16 +738,22 @@ struct AppSettingsRecord: Codable {
         openAICompatibleEmojiModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAICompatibleFastModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
+        openAIImageModel: String = AIProviderSettings.defaultOpenAIImageModel,
         openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel,
         foodIconImageProvider: String = FoodIconImageProvider.gemini.rawValue,
         chatContextBudget: String = ChatContextBudget.balanced.rawValue,
         useGeneratedFoodIconImages: Bool = false,
         showJournalFoodImages: Bool = JournalAppearanceSettings.defaultShowFoodImages,
+        journalPalette: JournalPalette? = nil,
         pinnedMicronutrientIDs: [String] = [],
         offContributeEnabled: Bool,
         breakfastStartMinutes: Int = MealScheduleDefaults.breakfastStartMinutes,
         lunchStartMinutes: Int = MealScheduleDefaults.lunchStartMinutes,
-        dinnerStartMinutes: Int = MealScheduleDefaults.dinnerStartMinutes
+        dinnerStartMinutes: Int = MealScheduleDefaults.dinnerStartMinutes,
+        assistantSavedPrompts: [AssistantSavedPrompt]? = nil,
+        assistantStarterPromptsHidden: Bool? = nil,
+        assistantCustomInstructionsEnabled: Bool? = nil,
+        assistantCustomInstructions: String? = nil
     ) {
         self.accentTheme = OFJAccentTheme.resolved(from: accentTheme).rawValue
         self.aiProvider = aiProvider
@@ -748,6 +770,8 @@ struct AppSettingsRecord: Codable {
         self.azureSolDeployment = azureSolDeployment
         self.azureTerraDeployment = azureTerraDeployment
         self.azureDefaultModel = azureDefaultModel
+        self.azureSmartModel = azureSmartModel
+        self.azureFastModel = azureFastModel
         self.openAIFastModel = openAIFastModel
         self.openAISmartModel = openAISmartModel
         self.anthropicFastModel = anthropicFastModel
@@ -759,16 +783,22 @@ struct AppSettingsRecord: Codable {
         self.openAICompatibleEmojiModel = openAICompatibleEmojiModel
         self.openAICompatibleFastModel = openAICompatibleFastModel
         self.openAICompatibleSmartModel = openAICompatibleSmartModel
+        self.openAIImageModel = openAIImageModel
         self.openAICompatibleImageModel = openAICompatibleImageModel
         self.foodIconImageProvider = foodIconImageProvider
         self.chatContextBudget = chatContextBudget
         self.useGeneratedFoodIconImages = useGeneratedFoodIconImages
+        self.journalPalette = journalPalette
         self.showJournalFoodImages = showJournalFoodImages
         self.pinnedMicronutrientIDs = PinnedMicronutrientSettings.normalized(pinnedMicronutrientIDs)
         self.offContributeEnabled = offContributeEnabled
         self.breakfastStartMinutes = breakfastStartMinutes
         self.lunchStartMinutes = lunchStartMinutes
         self.dinnerStartMinutes = dinnerStartMinutes
+        self.assistantSavedPrompts = assistantSavedPrompts
+        self.assistantStarterPromptsHidden = assistantStarterPromptsHidden
+        self.assistantCustomInstructionsEnabled = assistantCustomInstructionsEnabled
+        self.assistantCustomInstructions = assistantCustomInstructions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -787,6 +817,8 @@ struct AppSettingsRecord: Codable {
         case azureSolDeployment
         case azureTerraDeployment
         case azureDefaultModel
+        case azureSmartModel
+        case azureFastModel
         case openAIFastModel
         case openAISmartModel
         case anthropicFastModel
@@ -798,16 +830,22 @@ struct AppSettingsRecord: Codable {
         case openAICompatibleEmojiModel
         case openAICompatibleFastModel
         case openAICompatibleSmartModel
+        case openAIImageModel
         case openAICompatibleImageModel
         case foodIconImageProvider
         case chatContextBudget
         case useGeneratedFoodIconImages
         case showJournalFoodImages
+        case journalPalette
         case pinnedMicronutrientIDs
         case offContributeEnabled
         case breakfastStartMinutes
         case lunchStartMinutes
         case dinnerStartMinutes
+        case assistantSavedPrompts
+        case assistantStarterPromptsHidden
+        case assistantCustomInstructionsEnabled
+        case assistantCustomInstructions
     }
 
     init(from decoder: Decoder) throws {
@@ -830,6 +868,8 @@ struct AppSettingsRecord: Codable {
         azureSolDeployment = try container.decodeIfPresent(String.self, forKey: .azureSolDeployment) ?? ""
         azureTerraDeployment = try container.decodeIfPresent(String.self, forKey: .azureTerraDeployment) ?? ""
         azureDefaultModel = try container.decodeIfPresent(String.self, forKey: .azureDefaultModel) ?? AIProviderSettings.defaultAzureModel.rawValue
+        azureSmartModel = try container.decodeIfPresent(String.self, forKey: .azureSmartModel) ?? AzureAssistantModel.sol.rawValue
+        azureFastModel = try container.decodeIfPresent(String.self, forKey: .azureFastModel) ?? AzureAssistantModel.terra.rawValue
         openAIFastModel = try container.decodeIfPresent(String.self, forKey: .openAIFastModel) ?? AIProviderSettings.defaultOpenAIFastModel
         openAISmartModel = try container.decodeIfPresent(String.self, forKey: .openAISmartModel) ?? AIProviderSettings.defaultOpenAISmartModel
         anthropicFastModel = try container.decodeIfPresent(String.self, forKey: .anthropicFastModel) ?? AIProviderSettings.defaultAnthropicFastModel
@@ -841,10 +881,12 @@ struct AppSettingsRecord: Codable {
         openAICompatibleEmojiModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleEmojiModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAICompatibleFastModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleFastModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAICompatibleSmartModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleSmartModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
+        openAIImageModel = try container.decodeIfPresent(String.self, forKey: .openAIImageModel) ?? AIProviderSettings.defaultOpenAIImageModel
         openAICompatibleImageModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleImageModel) ?? AIProviderSettings.defaultOpenAICompatibleImageModel
         foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.gemini.rawValue
         chatContextBudget = try container.decodeIfPresent(String.self, forKey: .chatContextBudget) ?? ChatContextBudget.balanced.rawValue
         useGeneratedFoodIconImages = try container.decodeIfPresent(Bool.self, forKey: .useGeneratedFoodIconImages) ?? false
+        journalPalette = try container.decodeIfPresent(JournalPalette.self, forKey: .journalPalette)
         showJournalFoodImages = try container.decodeIfPresent(Bool.self, forKey: .showJournalFoodImages) ?? JournalAppearanceSettings.defaultShowFoodImages
         pinnedMicronutrientIDs = PinnedMicronutrientSettings.normalized(
             try container.decodeIfPresent([String].self, forKey: .pinnedMicronutrientIDs) ?? []
@@ -853,5 +895,9 @@ struct AppSettingsRecord: Codable {
         breakfastStartMinutes = try container.decodeIfPresent(Int.self, forKey: .breakfastStartMinutes) ?? MealScheduleDefaults.breakfastStartMinutes
         lunchStartMinutes = try container.decodeIfPresent(Int.self, forKey: .lunchStartMinutes) ?? MealScheduleDefaults.lunchStartMinutes
         dinnerStartMinutes = try container.decodeIfPresent(Int.self, forKey: .dinnerStartMinutes) ?? MealScheduleDefaults.dinnerStartMinutes
+        assistantSavedPrompts = try container.decodeIfPresent([AssistantSavedPrompt].self, forKey: .assistantSavedPrompts)
+        assistantStarterPromptsHidden = try container.decodeIfPresent(Bool.self, forKey: .assistantStarterPromptsHidden)
+        assistantCustomInstructionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .assistantCustomInstructionsEnabled)
+        assistantCustomInstructions = try container.decodeIfPresent(String.self, forKey: .assistantCustomInstructions)
     }
 }

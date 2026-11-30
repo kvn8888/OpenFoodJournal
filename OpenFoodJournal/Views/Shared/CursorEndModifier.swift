@@ -6,20 +6,11 @@ import SwiftUI
 import UIKit
 import ObjectiveC
 
-/// Globally configures text input behavior:
-/// - places the cursor at the end when a UITextField becomes first responder
-/// - dismisses the keyboard when tapping outside text inputs
-///
-/// Apply once at the app root:
-///     ContentView()
-///         .cursorAtEnd()
+/// Installs tap-outside keyboard dismissal at the app root.
 struct CursorEndModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(KeyboardDismissInstaller())
-            .onAppear {
-                CursorEndSwizzle.activate()
-            }
     }
 }
 
@@ -27,40 +18,12 @@ extension View {
     func cursorAtEnd() -> some View {
         modifier(CursorEndModifier())
     }
-}
 
-// MARK: - One-time swizzle
-
-private enum CursorEndSwizzle {
-    static var isActive = false
-
-    static func activate() {
-        guard !isActive else { return }
-        isActive = true
-
-        let original = #selector(UITextField.becomeFirstResponder)
-        let swizzled = #selector(UITextField.swizzled_becomeFirstResponder)
-
-        guard let originalMethod = class_getInstanceMethod(UITextField.self, original),
-              let swizzledMethod = class_getInstanceMethod(UITextField.self, swizzled) else { return }
-
-        method_exchangeImplementations(originalMethod, swizzledMethod)
-    }
-}
-
-extension UITextField {
-    @objc func swizzled_becomeFirstResponder() -> Bool {
-        let result = swizzled_becomeFirstResponder()
-
-        if result {
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                let end = self.endOfDocument
-                self.selectedTextRange = self.textRange(from: end, to: end)
-            }
-        }
-
-        return result
+    /// Marks an interactive control region (such as composer triggers,
+    /// attachment remove badges, or anchored composer panels) so the app-root
+    /// tap-outside keyboard dismisser leaves the active text input focused.
+    func ofjPreservesKeyboardFocus() -> some View {
+        background(KeyboardFocusPreservingProbe())
     }
 }
 
@@ -119,13 +82,32 @@ private final class KeyboardDismissCoordinator: NSObject, UIGestureRecognizerDel
         )
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let window = touch.window else { return true }
+        // Resolve at touch-down. By touch-up the composer may have installed
+        // a menu and the original trigger is no longer the hit-tested view.
+        if window.subviews.contains(where: { $0 is AssistantMenuDismissRegion.Shield }) {
+            return false
+        }
+        let point = touch.location(in: window)
+        return !KeyboardFocusPreservingView.probes.allObjects.contains { probe in
+            guard probe.window === window else { return false }
+            var ancestor: UIView? = probe
+            while let view = ancestor {
+                if view.isHidden || view.alpha < 0.01 { return false }
+                ancestor = view.superview
+            }
+            return probe.bounds.contains(probe.convert(point, from: window))
+        }
+    }
+
     @objc private func dismissKeyboardIfNeeded(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended,
               let window = recognizer.view as? UIWindow else { return }
 
         let location = recognizer.location(in: window)
         if let tappedView = window.hitTest(location, with: nil),
-           tappedView.isInsideTextInput {
+           tappedView.isInsideTextInput || tappedView.preservesKeyboardFocus {
             return
         }
 
@@ -137,11 +119,48 @@ private final class KeyboardDismissCoordinator: NSObject, UIGestureRecognizerDel
     }
 }
 
+private struct KeyboardFocusPreservingProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeyboardFocusPreservingView {
+        KeyboardFocusPreservingView()
+    }
+
+    func updateUIView(_ uiView: KeyboardFocusPreservingView, context: Context) {}
+}
+
+private final class KeyboardFocusPreservingView: UIView {
+    static let probes = NSHashTable<KeyboardFocusPreservingView>.weakObjects()
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { Self.probes.remove(self) } else { Self.probes.add(self) }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
 private extension UIView {
     var isInsideTextInput: Bool {
         if self is UITextField || self is UITextView {
             return true
         }
         return superview?.isInsideTextInput ?? false
+    }
+
+    var preservesKeyboardFocus: Bool {
+        if self is KeyboardFocusPreservingView {
+            return true
+        }
+        if subviews.contains(where: { $0 is KeyboardFocusPreservingView }) {
+            return true
+        }
+        return superview?.preservesKeyboardFocus ?? false
     }
 }

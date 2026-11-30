@@ -21,6 +21,7 @@ private struct MonthID: Hashable, Identifiable {
 // MARK: - CalendarGridView
 
 struct CalendarGridView: View {
+    @Environment(\.journalPalette) private var palette
     // ── Bindings & Environment ────────────────────────────────────
     @Binding var selectedDate: Date
     let calorieProgressByDate: [Date: Double]
@@ -217,7 +218,7 @@ struct CalendarGridView: View {
                                 style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: isFuture ? [2.5, 4] : []))
                 if !isFuture {
                     Circle().trim(from: 0, to: min(max(progress, 0), 1))
-                        .stroke(OFJColor.journalCalorieState(for: progress).ringColor,
+                        .stroke(palette.color(.ring, for: OFJColor.journalCalorieState(for: progress)),
                                 style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }

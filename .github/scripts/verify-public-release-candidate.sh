@@ -34,10 +34,17 @@ if [[ "${release_tag}" != "${expected_tag}" ]]; then
   echo "Draft tag ${release_tag:-<missing>} does not match public App Store version ${public_version}." >&2
   exit 1
 fi
-if [[ "$(jq -r '.schemaVersion // 0' "${manifest_path}")" -ne 2 ]]; then
-  echo "Only schema-2 TestFlight manifests may become public GitHub releases." >&2
-  exit 1
-fi
+case "$(jq -r '.schemaVersion // 0' "${manifest_path}")" in
+  2) ;; # Historical production TestFlight builds.
+  3)
+    if [[ "$(jq -r '.manifestKind' "${manifest_path}")" != "production-rc" ]]; then
+      echo "A public release requires a production RC manifest." >&2
+      exit 1
+    fi
+    testflight_prefix="$(jq -er '.releaseCandidateTagPrefix' "${config_path}")"
+    ;;
+  *) echo "Unsupported public release manifest schema." >&2; exit 1 ;;
+esac
 if [[ "${manifest_version}" != "${public_version}" || -z "${build_number}" ]]; then
   echo "Manifest version/build does not match public App Store version ${public_version}." >&2
   exit 1
