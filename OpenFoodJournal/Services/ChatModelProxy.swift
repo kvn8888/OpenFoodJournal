@@ -824,13 +824,18 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.providerEvent(kind: "scripted.wait"))
             try await Task.sleep(for: AssistantComposerDemo.responseDelay)
         }
+        // Lets UI tests observe that Settings' custom instructions reached
+        // the real request without exposing the prompt text.
+        let reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
+            ? "UI test response with a durable source."
+            : "UI test response using custom instructions."
         onEvent(.providerEvent(kind: "scripted.text"))
-        onEvent(.visibleText("UI test response with a durable source."))
+        onEvent(.visibleText(reply))
         let usage = ChatTokenUsage(input: 1_234, output: 24, thinking: 5)
         onEvent(.usage(usage))
         onEvent(.completed)
         return ChatModelTurn(
-            text: "UI test response with a durable source.",
+            text: reply,
             textOrdinal: 0,
             citations: [ChatSourceCitation(
                 url: "https://example.com/ui-test-source",

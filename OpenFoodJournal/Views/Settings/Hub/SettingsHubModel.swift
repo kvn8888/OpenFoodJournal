@@ -447,6 +447,8 @@ enum SettingsHubRoute: Hashable {
     case safety
     case disclaimers
     case about
+    case assistantInstructions
+    case savedPrompts
 }
 
 // MARK: - Search
@@ -492,6 +494,10 @@ enum SettingsHubSearchIndex {
         #endif
         if environment != .release {
             entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
+        }
+        if AssistantSavedPromptsFeature.isEnabled(in: environment) {
+            entries.append(.init(icon: .code, title: "Assistant instructions", crumb: "Assistant", route: .assistantInstructions, keywords: "system prompt custom default persona rules restore"))
+            entries.append(.init(icon: .journal, title: "Saved prompts", crumb: "Assistant", route: .savedPrompts, keywords: "prompt shortcut reorder rename icon starter suggestions"))
         }
         #if PREVIEW
         if environment == .preview {

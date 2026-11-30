@@ -246,6 +246,7 @@ final class ChatService {
     @ObservationIgnored private let jitterUnitProvider: () -> Double
     @ObservationIgnored private let modelCatalog: RuntimeModelCatalog?
     @ObservationIgnored private let automaticallyGeneratesTitles: Bool
+    @ObservationIgnored private let customInstructionsProvider: () -> String?
 
     @ObservationIgnored
     private var permissionContinuation: CheckedContinuation<ChatPermissionDecision, Never>?
@@ -326,7 +327,8 @@ final class ChatService {
         jitterUnitProvider: (() -> Double)? = nil,
         permissionDecisionProvider: ((ChatPermissionRequest) async -> ChatPermissionDecision)? = nil,
         modelCatalog: RuntimeModelCatalog? = nil,
-        automaticallyGeneratesTitles: Bool = true
+        automaticallyGeneratesTitles: Bool = true,
+        customInstructionsProvider: (() -> String?)? = nil
     ) {
         let liveSession = session ?? Self.makeSession()
         self.modelContext = modelContext
@@ -360,6 +362,7 @@ final class ChatService {
         self.permissionDecisionProvider = permissionDecisionProvider
         self.modelCatalog = modelCatalog
         self.automaticallyGeneratesTitles = automaticallyGeneratesTitles
+        self.customInstructionsProvider = customInstructionsProvider ?? { AssistantCustomInstructions.activeOverride() }
         restoreInterruptedRuns()
     }
 
@@ -4859,10 +4862,15 @@ final class ChatService {
     - Keep answers grounded in tool results and the current-data snapshot below; do not invent logged foods.
     """
 
+    /// The shipped persona, tool guidance and rules, shown read-only in
+    /// Settings so a custom replacement can start from the real text.
+    static var defaultInstructions: String { systemInstructionPrefix }
+
     /// Builds the per-request system prompt: assistant persona, tool guidance,
     /// safety rules required for App Store health-content compliance, and a
     /// snapshot of today's intake vs. goals so common questions answer
-    /// without a tool round-trip.
+    /// without a tool round-trip. Custom instructions replace only the
+    /// persona/tool/rule block; app boundaries and the snapshot still follow.
     private func systemPrompt() -> String {
         let dateFormatter = DateFormatter()
         dateFormatter.dateStyle = .full
@@ -4878,8 +4886,10 @@ final class ChatService {
             .sorted { $0.timestamp < $1.timestamp }
             .map { "- \($0.mealType.rawValue): \($0.name) (\(Int($0.calories)) kcal, \(Int($0.protein))g protein, \(Int($0.carbs))g carbs, \(Int($0.fat))g fat)" }
         let entriesSection = entryLines.isEmpty ? "(nothing logged yet today)" : entryLines.joined(separator: "\n")
+        let instructions = customInstructionsProvider().map { $0 + AssistantCustomInstructions.appBoundaries }
+            ?? Self.systemInstructionPrefix
 
-        return Self.systemInstructionPrefix + """
+        return instructions + """
 
         ## Current data snapshot
         Today is \(today) (dates in tool calls use YYYY-MM-DD).

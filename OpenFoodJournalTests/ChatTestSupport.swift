@@ -348,7 +348,8 @@ final class ChatTestHarness {
         modelCatalog: RuntimeModelCatalog? = nil,
         healthSyncEnabled: Bool = false,
         automaticallyGeneratesTitles: Bool = false,
-        automaticallyDecidesPermissions: Bool = true
+        automaticallyDecidesPermissions: Bool = true,
+        customInstructions: @escaping () -> String? = { nil }
     ) throws {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
         container = try ModelContainer(
@@ -432,7 +433,8 @@ final class ChatTestHarness {
             jitterUnitProvider: { 0 },
             permissionDecisionProvider: decisionProvider,
             modelCatalog: modelCatalog,
-            automaticallyGeneratesTitles: automaticallyGeneratesTitles
+            automaticallyGeneratesTitles: automaticallyGeneratesTitles,
+            customInstructionsProvider: customInstructions
         )
     }
 

@@ -32,6 +32,8 @@ struct FoodBankView: View {
     @State private var foodToEdit: SavedFood?          // For the edit sheet
     @State private var addSheet: FoodBankAddSheet?
     @State private var areShelfSuggestionsExpanded = true
+    /// iPad wide layout only: the food shown in the adjacent preview pane.
+    @State private var previewFoodID: UUID?
     @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = false
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = false
 
@@ -39,12 +41,18 @@ struct FoodBankView: View {
     // Filters by name and brand (case-insensitive) so users can quickly find a food.
     // Safe to compute here because the result is never held in @State — SwiftData
     // @Model objects must stay owned by the ModelContext, not captured in @State.
-    private var filteredFoods: [SavedFood] {
-        let visibleFoods = searchText.isEmpty
-            ? allFoods.filter { !$0.isArchivedInFoodBank }
-            : allFoods.filter(matchesSearch)
+    private var searchQuery: FoodBankSearchQuery { FoodBankSearchQuery(searchText) }
 
-        let filtered = visibleFoods.filter {
+    private var searchCandidates: [SavedFood] {
+        let query = searchQuery
+        return allFoods.filter {
+            query.includes(isArchived: $0.isArchivedInFoodBank, in: .foodBank)
+                && query.matches(name: $0.name, brand: $0.brand)
+        }
+    }
+
+    private var filteredFoods: [SavedFood] {
+        let filtered = searchCandidates.filter {
             FoodBankBrandCatalog.matches($0, filter: selectedBrandFilter)
         }
 
@@ -63,79 +71,54 @@ struct FoodBankView: View {
     }
 
     private var brandOptions: [FoodBankBrandOption] {
-        let candidates = searchText.isEmpty
-            ? allFoods.filter { !$0.isArchivedInFoodBank }
-            : allFoods.filter(matchesSearch)
-        return FoodBankBrandCatalog.options(in: candidates, includeUnbranded: true)
+        FoodBankBrandCatalog.options(in: searchCandidates, includeUnbranded: true)
     }
 
     private var showsResultSummary: Bool {
-        !searchText.isEmpty || selectedBrandFilter != .all
+        !searchQuery.isEmpty || selectedBrandFilter != .all
     }
 
     private var shelfRecommendations: [ShelfRecommendation] {
-        _ = nutritionStore.changeCount
-        guard searchText.isEmpty,
-              selectedBrandFilter == .all,
-              let preferences = preferences.first else { return [] }
-
-        let log = nutritionStore.fetchLog(for: logDate)
-        let entries = log?.safeEntries ?? []
-        let current = ShelfNutrition(
-            calories: log?.totalCalories ?? 0,
-            protein: log?.totalProtein ?? 0,
-            fiber: summedMicronutrient("fiber", entries: entries),
-            carbs: log?.totalCarbs ?? 0,
-            fat: log?.totalFat ?? 0,
-            sodium: summedMicronutrient("sodium", entries: entries)
-        )
-        let configuration = shelfConfiguration(preferences)
-        let candidates = allFoods.map { food in
-            ShelfFoodCandidate(
-                id: food.id,
-                name: food.name,
-                baseQuantity: food.servingQuantity ?? 1,
-                baseUnit: food.servingUnit ?? "serving",
-                nutrition: ShelfNutrition(
-                    calories: food.calories,
-                    protein: food.protein,
-                    fiber: normalizedMicronutrient("fiber", in: food.micronutrients),
-                    carbs: food.carbs,
-                    fat: food.fat,
-                    sodium: normalizedMicronutrient("sodium", in: food.micronutrients)
-                ),
-                isOnShelf: food.isOnShelf,
-                isManuallyArchived: food.archivedAt != nil
-            )
-        }
-        return ShelfRecommendationEngine.recommend(
-            foods: candidates,
-            current: current,
-            goals: ShelfNutritionGoals(
-                calories: goals.dailyCalories,
-                protein: goals.dailyProtein,
-                fiber: goals.target(for: KnownMicronutrients.fiber),
-                carbs: goals.dailyCarbs,
-                fat: goals.dailyFat,
-                sodium: goals.target(for: KnownMicronutrients.sodium)
-            ),
-            configuration: configuration,
-            rollingWeekContext: shelfRollingWeekContext()
+        guard searchQuery.isEmpty, selectedBrandFilter == .all else { return [] }
+        return ShelfSuggestionProvider.recommendations(
+            foods: allFoods,
+            preferences: preferences.first,
+            goals: goals,
+            nutritionStore: nutritionStore,
+            logDate: logDate
         )
     }
 
     var body: some View {
         NavigationStack {
-            Group {
+            OFJTabletLayoutReader { layout, _ in
                 if allFoods.isEmpty {
                     // ── Empty state: no saved foods yet ──
                     emptyState
                 } else if filteredFoods.isEmpty {
                     // ── Empty state: everything is archived, or search has no matches ──
                     filteredEmptyState
+                } else if layout == .split {
+                    // ── iPad wide: list selects, the adjacent pane previews ──
+                    let previewed = filteredFoods.first { $0.id == previewFoodID } ?? filteredFoods[0]
+                    HStack(spacing: 0) {
+                        foodList(previewedFoodID: previewed.id)
+                        Divider().ignoresSafeArea()
+                        FoodBankPreviewPane(
+                            food: previewed,
+                            logDate: logDate,
+                            onLog: { selectedLog = .standard(previewed) },
+                            onEdit: { foodToEdit = previewed },
+                            onToggleShelf: { toggleShelf(previewed) }
+                        )
+                        .frame(width: OFJTabletMetrics.foodBankPreviewWidth)
+                        .id(previewed.id)
+                        .transition(.opacity)
+                    }
+                    .animation(OFJMotion.contentCrossfade, value: previewed.id)
                 } else {
                     // ── Food list with search ──
-                    foodList
+                    foodList(previewedFoodID: nil)
                 }
             }
             .navigationTitle("Saved Foods")
@@ -206,7 +189,9 @@ struct FoodBankView: View {
 
     /// The main scrollable list of saved foods, grouped by search results.
     /// Each row is tappable (to log) and swipeable (to delete).
-    private var foodList: some View {
+    /// `previewedFoodID` is non-nil only in the wide iPad layout, where a row
+    /// tap selects the food for the adjacent preview instead of logging it.
+    private func foodList(previewedFoodID: UUID?) -> some View {
         List {
             if showsResultSummary {
                 resultSummaryRow
@@ -278,7 +263,7 @@ struct FoodBankView: View {
             }
 
             ForEach(filteredFoods) { food in
-                foodRow(food)
+                foodRow(food, previewedFoodID: previewedFoodID)
             }
         }
         .listStyle(.plain)
@@ -286,21 +271,34 @@ struct FoodBankView: View {
     }
 
     @ViewBuilder
-    private func foodRow(_ food: SavedFood) -> some View {
+    private func foodRow(_ food: SavedFood, previewedFoodID: UUID?) -> some View {
         // Wrap in a Button + .buttonStyle(.plain) — the same pattern that
         // makes DailyLogView swipes silky smooth.
         Button {
-            selectedLog = .standard(food)
+            if previewedFoodID != nil {
+                previewFoodID = food.id
+            } else {
+                selectedLog = .standard(food)
+            }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                SavedFoodRowView(food: food)
+                SavedFoodRowView(food: food, isSearchResult: !searchQuery.isEmpty)
 
-                if !searchText.isEmpty && food.isArchivedInFoodBank {
+                if !searchQuery.isEmpty && food.isArchivedInFoodBank {
                     archiveStatusLine(for: food)
                 }
             }
         }
         .buttonStyle(.plain)
+        .listRowBackground(
+            previewedFoodID == food.id
+                ? RoundedRectangle(cornerRadius: OFJRadius.control, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.14))
+                    .padding(.horizontal, OFJSpace.s8)
+                : nil
+        )
+        .accessibilityAddTraits(previewedFoodID == food.id ? .isSelected : [])
+        .accessibilityHint(previewedFoodID != nil ? "Shows this food's nutrition beside the list." : "")
         .accessibilityIdentifier("food-bank.food.\(food.id.uuidString)")
         .contextMenu {
             Button {
@@ -399,8 +397,8 @@ struct FoodBankView: View {
     private var filteredEmptyState: some View {
         ContentUnavailableView {
             Label(
-                searchText.isEmpty ? "All Foods Archived" : "No Results",
-                systemImage: searchText.isEmpty ? "archivebox" : "magnifyingglass"
+                searchQuery.isEmpty ? "All Foods Archived" : "No Results",
+                systemImage: searchQuery.isEmpty ? "archivebox" : "magnifyingglass"
             )
         } description: {
             Text(filteredEmptyDescription)
@@ -408,7 +406,7 @@ struct FoodBankView: View {
     }
 
     private var filteredEmptyDescription: String {
-        if !searchText.isEmpty {
+        if !searchQuery.isEmpty {
             return "Try a different food name, brand, or filter."
         }
         if selectedBrandFilter != .all {
@@ -572,10 +570,7 @@ struct FoodBankView: View {
         return "Auto archived: not logged in over 2 weeks"
     }
 
-    private func matchesSearch(_ food: SavedFood) -> Bool {
-        food.name.localizedCaseInsensitiveContains(searchText) ||
-        (food.brand?.localizedCaseInsensitiveContains(searchText) ?? false)
-    }
+
 
     private func archive(_ food: SavedFood) {
         food.archiveForFoodBank()
@@ -602,60 +597,6 @@ struct FoodBankView: View {
         tursoMirror.scheduleMirror(reason: "food_bank_shelf_removed_from_suggestion")
     }
 
-    private func shelfConfiguration(_ preferences: Preferences) -> ShelfRecommendationConfiguration {
-        var hardCaps: Set<ShelfNutrient> = []
-        if preferences.shelfHardCapCalories { hardCaps.insert(.calories) }
-        if preferences.shelfHardCapSodium { hardCaps.insert(.sodium) }
-
-        return ShelfRecommendationConfiguration(
-            enabled: preferences.shelfRecommendationsEnabled,
-            suggestionCount: preferences.clampedShelfSuggestionCount,
-            energyIntent: preferences.shelfEnergyIntent,
-            nutritionEmphasis: preferences.shelfNutritionEmphasis,
-            triggerFraction: preferences.shelfTriggerFraction,
-            incompleteNutritionPolicy: preferences.shelfIncompleteNutritionPolicy,
-            useRollingWeekContext: preferences.shelfUseRollingWeekContext,
-            hardCaps: hardCaps,
-            customPolicies: Dictionary(uniqueKeysWithValues: ShelfNutrient.allCases.map {
-                ($0, preferences.shelfPolicy(for: $0))
-            }),
-            customStrengths: Dictionary(uniqueKeysWithValues: ShelfNutrient.allCases.map {
-                ($0, preferences.shelfStrength(for: $0))
-            })
-        )
-    }
-
-    private func shelfRollingWeekContext() -> ShelfRollingWeekContext {
-        let calendar = Calendar.current
-        let selectedDay = calendar.startOfDay(for: logDate)
-        let priorDayCalories = (1...6).reversed().map { daysAgo -> Double? in
-            guard let date = calendar.date(byAdding: .day, value: -daysAgo, to: selectedDay),
-                  let log = nutritionStore.fetchLog(for: date),
-                  !log.safeEntries.isEmpty,
-                  log.totalCalories > 0 else {
-                return nil
-            }
-            return log.totalCalories
-        }
-        return ShelfRollingWeekContext(priorDayCalories: priorDayCalories)
-    }
-
-    private func summedMicronutrient(_ id: String, entries: [NutritionEntry]) -> Double {
-        entries.reduce(0) { total, entry in
-            total + (normalizedMicronutrient(id, in: entry.micronutrients) ?? 0)
-        }
-    }
-
-    private func normalizedMicronutrient(
-        _ id: String,
-        in micronutrients: [String: MicronutrientValue]
-    ) -> Double? {
-        guard let value = KnownMicronutrients.value(in: micronutrients, forID: id) else { return nil }
-        let unit = value.unit.lowercased()
-        if id == "sodium", unit == "g" { return value.value * 1_000 }
-        if id == "fiber", unit == "mg" { return value.value / 1_000 }
-        return value.value
-    }
 }
 
 private enum FoodBankLogSelection: Identifiable {

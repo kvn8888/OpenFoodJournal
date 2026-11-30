@@ -5,6 +5,7 @@
 // persist in SwiftData and sync via CloudKit.
 // AGPL-3.0 License
 
+import Combine
 import SwiftUI
 import SwiftData
 import PhotosUI
@@ -32,7 +33,10 @@ struct ChatView: View {
     @State private var draft = ""
     @State private var showThreadList = false
     @State private var editingMessageID: UUID?
-    @FocusState private var inputFocused: Bool
+    /// Composer focus. The motion composer's UITextView binds to it directly;
+    /// the Release composer's TextField mirrors it through `legacyInputFocused`.
+    @State private var inputFocused = false
+    @FocusState private var legacyInputFocused: Bool
     @AppStorage(ChatModelPreference.storageKey) private var chatModelPreferenceRawValue: String = ChatModelPreference.fast.rawValue
     @State private var composerState = AssistantComposerState()
     @State private var measuredComposerHeight: CGFloat = OFJLayout.assistantComposerRestingHeight + 36
@@ -71,6 +75,27 @@ struct ChatView: View {
     @State private var isPlayingComposerDemo = false
     #endif
 
+    // Saved prompts (Preview/Debug): saved from the field's edit menu and
+    // shown directly above the motion composer.
+    private let usesSavedPrompts = AssistantSavedPromptsFeature.isEnabled()
+    @Environment(AssistantSavedPromptStore.self) private var savedPrompts
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var composerText = AssistantComposerTextController()
+    @State private var savedPromptSheet: SavedPromptSheet?
+    @State private var keyboardVisible = false
+
+    private enum SavedPromptSheet: Identifiable {
+        case edit(AssistantSavedPrompt)
+        case manage
+
+        var id: String {
+            switch self {
+            case .edit(let prompt): "edit-\(prompt.id)"
+            case .manage: "manage"
+            }
+        }
+    }
+
     // Previous-chats sidebar, day headers and send-time peek (Preview/Debug).
     private let usesHistorySidebar = AssistantHistoryFeature.isEnabled()
     @State private var sidebarProgress: CGFloat = 0
@@ -95,6 +120,23 @@ struct ChatView: View {
         let draft: CalculatorReviewDraft
     }
 
+    // iPad layout (Design A). Width is the Assistant tab's own measured
+    // width, so the tab sidebar, Split View and Stage Manager all count.
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var assistantWidth: CGFloat = 0
+
+    private var isTabletCanvas: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+    }
+
+    private var showsThreadColumn: Bool {
+        isTabletCanvas && assistantWidth >= OFJTabletMetrics.assistantThreadColumnMinimumWindow
+    }
+
+    private var transcriptMaxWidth: CGFloat {
+        isTabletCanvas ? OFJTabletMetrics.readableWidth : .infinity
+    }
+
     /// The thread on screen: explicitly selected, else the most recent.
     private var currentThread: ChatThread? {
         activeThread ?? threads.first
@@ -110,7 +152,21 @@ struct ChatView: View {
 
     var body: some View {
         Group {
-            if usesHistorySidebar {
+            if showsThreadColumn {
+                // iPad wide: conversations stay listed beside a readable
+                // transcript; the phone's swipe-in history surface is unused.
+                HStack(spacing: 0) {
+                    AssistantThreadColumn(
+                        activeThread: $activeThread,
+                        currentThreadID: currentThread?.id,
+                        onNewThread: startNewThread
+                    )
+                    .frame(width: OFJTabletMetrics.assistantThreadColumnWidth)
+                    Divider().ignoresSafeArea()
+                    chatBody
+                }
+                .onAppear { closeSidebarInstantly() }
+            } else if usesHistorySidebar {
                 chatBody
                     .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
                     .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
@@ -124,11 +180,53 @@ struct ChatView: View {
                 chatBody
             }
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            if abs(width - assistantWidth) > 0.5 { assistantWidth = width }
+        }
         .onChange(of: navigation.attachmentTransition.phase) {
             focusComposerAfterCaptureIfReady()
         }
         .onChange(of: cameraRequest == nil) {
             focusComposerAfterCaptureIfReady()
+        }
+        .onChange(of: inputFocused) { _, focused in
+            if !usesMotionComposer, legacyInputFocused != focused { legacyInputFocused = focused }
+        }
+        .onChange(of: legacyInputFocused) { _, focused in
+            if !usesMotionComposer, inputFocused != focused { inputFocused = focused }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            setKeyboardVisible(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            setKeyboardVisible(false)
+        }
+        .sheet(item: $savedPromptSheet) { sheet in
+            switch sheet {
+            case .edit(let prompt):
+                AssistantSavedPromptEditor(prompt: prompt)
+            case .manage:
+                NavigationStack {
+                    AssistantSavedPromptsManager()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { savedPromptSheet = nil }
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    /// The resting composer sits a little higher above the tab bar; with the
+    /// keyboard up it keeps its tight gap so the field stays near the keys.
+    private func setKeyboardVisible(_ visible: Bool) {
+        guard keyboardVisible != visible else { return }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
+            keyboardVisible = visible
         }
     }
 
@@ -139,7 +237,9 @@ struct ChatView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if usesHistorySidebar {
+                    if showsThreadColumn {
+                        EmptyView()
+                    } else if usesHistorySidebar {
                         Button {
                             openSidebar()
                         } label: {
@@ -396,6 +496,9 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
+                    // iPad: keep line length readable; phones are narrower than this.
+                    .frame(maxWidth: transcriptMaxWidth)
+                    .frame(maxWidth: .infinity)
                     .environment(\.assistantTimestampReveal, timestampReveal)
                 }
                 .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
@@ -489,6 +592,8 @@ struct ChatView: View {
                         }
                     }
                 }
+                .frame(maxWidth: transcriptMaxWidth)
+                .frame(maxWidth: .infinity)
                 .zIndex(2)
 
                 if usesMotionComposer, let menuGeometry {
@@ -608,16 +713,7 @@ struct ChatView: View {
                         Label("Stop", systemImage: "stop.fill")
                     }
                     .font(.caption.weight(.semibold))
-                    .buttonStyle(.glass)
-                }
-
-                if !chatService.visibleReasoningSummary.isEmpty {
-                    DisclosureGroup("Reasoning summary") {
-                        Text(chatService.visibleReasoningSummary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
+                    .buttonStyle(.plain)
                 }
 
                 if !chatService.streamingText.isEmpty {
@@ -626,9 +722,7 @@ struct ChatView: View {
                         .textSelection(.enabled)
                 }
             }
-            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular.tint(.blue.opacity(0.10)), in: .rect(cornerRadius: 20))
             .accessibilityIdentifier("assistant.run-card")
         }
     }
@@ -841,11 +935,12 @@ struct ChatView: View {
             // Keep the contextual scan suggestions when photos are staged.
             let showStarters = (!AssistantScanHandoffFeature.isEnabled() || pendingAttachments.isEmpty)
                 && composerState.showsEmptyStateStarters && draft.isEmpty && editingMessageID == nil
+                && !(usesSavedPrompts && savedPrompts.startersHidden)
             if showStarters {
                 VStack(spacing: 8) {
-                    suggestionChip("Plan my next meal", draft: "Check my remaining calories and macros today, look at my logged micronutrients, and suggest a meal or snack that fits my goals.")
-                    suggestionChip("Review my week", draft: "Review my logged meals from the last 7 days against my goals, and highlight my main macro patterns and any notable micronutrient gaps.")
-                    suggestionChip("Log a meal", draft: "Help me log a meal. Check my saved foods or look up official nutrition facts first, and show me the macros and key micronutrients before saving. I had: ")
+                    ForEach(AssistantStarterPrompt.defaults) { starter in
+                        suggestionChip(starter)
+                    }
                 }
                 .transition(
                     reduceMotion
@@ -857,19 +952,44 @@ struct ChatView: View {
         .padding(.top, 40)
         .animation(composerOpacityAnimation, value: composerState.showsEmptyStateStarters)
         .animation(composerOpacityAnimation, value: pendingAttachments.isEmpty)
+        .animation(composerOpacityAnimation, value: savedPrompts.startersHidden)
     }
 
-    private func suggestionChip(_ title: String, draft prompt: String) -> some View {
-        Button {
-            draft = prompt
-            inputFocused = true
-        } label: {
-            Text(title)
-                .font(.subheadline)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+    @ViewBuilder
+    private func suggestionChip(_ starter: AssistantStarterPrompt) -> some View {
+        let label = Text(starter.title)
+            .font(.subheadline)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        if usesSavedPrompts {
+            // Tap fills the draft; touch and hold offers saving or hiding.
+            Menu {
+                Button { applyStarter(starter) } label: { Label("Use Prompt", systemImage: "text.insert") }
+                Button {
+                    withAnimation(composerSurfaceAnimation) { _ = savedPrompts.add(text: starter.text) }
+                } label: {
+                    Label("Save as Prompt", systemImage: "text.badge.plus")
+                }
+                Button { savedPrompts.startersHidden = true } label: {
+                    Label("Hide Suggestions", systemImage: "eye.slash")
+                }
+            } label: {
+                label
+            } primaryAction: {
+                applyStarter(starter)
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.glass)
+            .accessibilityHint("Fills your message without sending. Touch and hold for more options.")
+        } else {
+            Button { applyStarter(starter) } label: { label }
+                .buttonStyle(.glass)
         }
-        .buttonStyle(.glass)
+    }
+
+    private func applyStarter(_ starter: AssistantStarterPrompt) {
+        draft = starter.text
+        inputFocused = true
     }
 
     private var showsMissingKeyNotice: Bool {
@@ -1022,7 +1142,7 @@ struct ChatView: View {
                         HStack(alignment: .bottom, spacing: OFJSpace.s6) {
                             TextField("Ask about your nutrition…", text: composerDraft, axis: .vertical)
                                 .lineLimit(1...5)
-                                .focused($inputFocused)
+                                .focused($legacyInputFocused)
                                 .padding(.vertical, 12)
                                 .accessibilityIdentifier("assistant.input")
 
@@ -1124,6 +1244,19 @@ struct ChatView: View {
                 )
             }
 
+            if showsSavedPromptsBar {
+                AssistantSavedPromptsBar(
+                    onUse: useSavedPrompt,
+                    onEdit: { savedPromptSheet = .edit($0) },
+                    onManage: { savedPromptSheet = .manage }
+                )
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .opacity.combined(with: .move(edge: .bottom))
+                )
+            }
+
             AssistantMotionComposer(
                 draft: composerDraft,
                 inputFocused: $inputFocused,
@@ -1141,6 +1274,8 @@ struct ChatView: View {
                 transition: navigation.attachmentTransition,
                 images: sendFlight.images,
                 frames: composerFrames,
+                textController: composerText,
+                onSavePrompt: savePromptAction,
                 onAddButtonFrame: { _ in
                     refreshMenuGeometry()
                 },
@@ -1156,8 +1291,46 @@ struct ChatView: View {
         }
         .padding(.horizontal, 13)
         .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.bottom, composerBottomGap)
         .animation(composerOpacityAnimation, value: composerState.showsScanSuggestionTray)
+        .animation(composerSurfaceAnimation, value: showsSavedPromptsBar)
+    }
+
+    private var composerBottomGap: CGFloat {
+        keyboardVisible ? AssistantMotionComposerMetrics.keyboardBottomGap : AssistantMotionComposerMetrics.restingBottomGap
+    }
+
+    private var savePromptAction: ((String) -> Void)? {
+        guard usesSavedPrompts else { return nil }
+        return { text in saveSelectionAsPrompt(text) }
+    }
+
+    /// Hidden on a short landscape screen while typing, where the keyboard
+    /// leaves no room for an extra row above the composer.
+    private var showsSavedPromptsBar: Bool {
+        usesSavedPrompts && !savedPrompts.prompts.isEmpty
+            && !(keyboardVisible && verticalSizeClass == .compact)
+    }
+
+    /// Saves the exact selected text without touching the draft.
+    private func saveSelectionAsPrompt(_ text: String) {
+        guard let result = withAnimation(composerSurfaceAnimation, { savedPrompts.add(text: text) }) else { return }
+        UIAccessibility.post(
+            notification: .announcement,
+            argument: result.isNew ? "Saved as a prompt above the message field." : "This prompt is already saved."
+        )
+    }
+
+    /// Fills the editable draft at the caret. Never sends, never replaces
+    /// text the user already typed.
+    private func useSavedPrompt(_ prompt: AssistantSavedPrompt) {
+        dismissComposerOverlay()
+        if draft.isEmpty {
+            draft = prompt.text
+        } else if !composerText.insert(prompt.text) {
+            draft = AssistantPromptInsertion.inserting(prompt.text, into: draft, selection: nil).text
+        }
+        inputFocused = true
     }
 
     private var composerCameraAvailable: Bool {
@@ -1888,7 +2061,8 @@ struct ChatView: View {
     private var transcriptPan: AssistantHorizontalPan {
         AssistantHorizontalPan(
             shouldBegin: { towardTrailing, inset in
-                guard isSelected, sidebarTarget == 0, sidebarDragOrigin == nil,
+                guard !(showsThreadColumn && towardTrailing),
+                      isSelected, sidebarTarget == 0, sidebarDragOrigin == nil,
                       cameraRequest == nil, composerState.overlay == .none
                 else { return false }
                 return AssistantTranscriptGesture.resolve(
@@ -2061,6 +2235,11 @@ extension ChatView {
             activeThread = AssistantComposerDemo.historyThreads(in: modelContext)
             return
         }
+        if AssistantComposerDemo.mode == .activity {
+            dismissedKeyProvider = chatService.providerDisplayName
+            activeThread = AssistantComposerDemo.activityThread(in: modelContext)
+            return
+        }
         // A fresh conversation in the UI-test in-memory store.
         if !messages.isEmpty || currentThread == nil {
             startNewThread()
@@ -2195,45 +2374,27 @@ private struct ScopedChatTranscript: View {
 
     /// Rows that render (tool calls collapse into their group's first row),
     /// with the day header each one starts, if any.
-    private var dayHeaders: [UUID: Date] {
-        guard showsHistoryChrome else { return [:] }
-        let rows = messages.indices
-            .filter { messages[$0].role != .tool || isFirstToolInGroup(at: $0) }
-            .map { (id: messages[$0].id, date: messages[$0].timestamp) }
-        return AssistantTranscriptDates.headers(
-            for: rows,
+    var body: some View {
+        let rows = AssistantActivityRow.project(messages)
+        let headers = showsHistoryChrome ? AssistantTranscriptDates.headers(
+            for: rows.map { (id: $0.id, date: $0.message.timestamp) },
             now: now,
             calendar: AssistantTranscriptDates.calendar(calendar, timeZone: timeZone)
-        )
-    }
-
-    var body: some View {
-        let headers = dayHeaders
-        ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-            if let day = headers[message.id] {
+        ) : [:]
+        ForEach(rows) { row in
+            if let day = headers[row.id] {
                 AssistantDayHeader(day: day, now: now)
             }
-            if message.role == .tool {
-                if isFirstToolInGroup(at: index) {
-                    let group = toolGroup(startingAt: index)
-                    if group.count > 1 {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("Parallel tools", systemImage: "square.3.layers.3d")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                            ForEach(group) { ToolChipView(message: $0) }
-                        }
-                        .padding(10)
-                        .glassEffect(.regular.tint(.blue.opacity(0.06)), in: .rect(cornerRadius: 14))
-                    } else {
-                        ToolChipView(message: message)
-                    }
+            if row.calls.isEmpty {
+                if showsHistoryChrome {
+                    chatMessageRow(row.message)
+                        .modifier(AssistantTimestampPeekRow(date: row.message.timestamp, isUser: row.message.role == .user))
+                } else {
+                    chatMessageRow(row.message)
                 }
-            } else if showsHistoryChrome {
-                chatMessageRow(message)
-                    .modifier(AssistantTimestampPeekRow(date: message.timestamp, isUser: message.role == .user))
             } else {
-                chatMessageRow(message)
+                let runID = row.calls.first?.record.runID ?? row.message.runID
+                AssistantToolActivity(calls: row.calls, run: runs.first { $0.id == runID })
             }
         }
         .onAppear { chatService.repairTranscriptOrdering(in: thread) }
@@ -2276,26 +2437,6 @@ private struct ScopedChatTranscript: View {
             if message.role == .model { Spacer(minLength: 40) }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func isFirstToolInGroup(at index: Int) -> Bool {
-        guard index > 0,
-              let record = messages[index].toolRecord,
-              let previous = messages[index - 1].toolRecord else { return true }
-        return record.modelTurnID == nil || previous.modelTurnID != record.modelTurnID
-    }
-
-    private func toolGroup(startingAt index: Int) -> [ChatMessage] {
-        guard let turnID = messages[index].toolRecord?.modelTurnID else { return [messages[index]] }
-        var result: [ChatMessage] = []
-        var cursor = index
-        while cursor < messages.count,
-              messages[cursor].role == .tool,
-              messages[cursor].toolRecord?.modelTurnID == turnID {
-            result.append(messages[cursor])
-            cursor += 1
-        }
-        return result
     }
 
     @ViewBuilder
@@ -2625,45 +2766,6 @@ struct ChatBubble: View {
 }
 
 // MARK: - Tool Activity Chip
-
-struct ToolChipView: View {
-    let message: ChatMessage
-
-    var body: some View {
-        if let record = message.toolRecord {
-            HStack(spacing: 6) {
-                Image(systemName: ChatToolRegistry.icon(for: record.name))
-                Text(record.summary)
-                    .lineLimit(1)
-                if let sourceCount = record.sourceArtifactIDs?.count, sourceCount > 0 {
-                    let sourceWord = sourceCount == 1 ? "source" : "sources"
-                    Label("\(sourceCount)", systemImage: "link")
-                        .accessibilityLabel("\(sourceCount) saved \(sourceWord)")
-                }
-                if record.status == .failed {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                } else if record.status == .queued {
-                    Image(systemName: "clock")
-                } else if record.status == .running {
-                    ProgressView().controlSize(.mini)
-                } else if record.status == .interrupted {
-                    Image(systemName: "pause.fill").foregroundStyle(.orange)
-                } else if record.status == .cancelled || record.status == .denied {
-                    Image(systemName: "xmark.circle").foregroundStyle(.secondary)
-                } else if record.status == .completed {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .glassEffect(in: .capsule)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
 
 // MARK: - Thread List
 

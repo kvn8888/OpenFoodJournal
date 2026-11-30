@@ -207,6 +207,13 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Composer add/send/stop controls and the prompt pill use the shared `OFJLayout.assistantComposerRestingHeight` metric. Apply raw interactive `glassEffect` to the already-sized circular controls instead of `.buttonStyle(.glass)`/`.glassProminent`, whose control insets make a 48-point label render taller than the prompt. Editing a user message reloads its text and attachment pills into this same composer; a visible editing state must offer Cancel.
 - Attach context menus to the visible chat bubble rather than its full-width alignment row. Conversation history starts with a horizontal library of persisted chat images/files and exposes a per-thread Regenerate Title action.
 - Camera capture is full-screen, cancels without mutating the draft, and remains disabled on devices without a camera or when the shared four-image staging limit is full.
+- Preview/Debug saved prompts: glass capsule chips (40 pt high, max 240 pt wide, one line, optional leading glyph in secondary color) in a horizontal `GlassEffectContainer` row directly above the motion composer. Use `Menu(primaryAction:)`, not `contextMenu`, for chips in horizontal glass scrollers. The default label is the full prompt on one line; never show a naming dialog when saving.
+- The motion composer's resting bottom gap is 12 pt above the tab bar and 4 pt above the keyboard. Keep the transcript's bottom `safeAreaBar` measuring the whole composer stack.
+
+### Scroll Edges
+
+- Preview/Debug apply the soft scroll edge style once at the tab root (`.ofjScrollEdges()`). Do not add per-screen `scrollEdgeEffectStyle` overrides unless a screen needs a different style, and avoid `scrollEdgeEffectHidden` except over full-bleed media.
+- Pin bottom actions with `.ofjBottomBar` (`safeAreaBar`) without an opaque background, so the soft edge shows beneath them. A `safeAreaInset` with a solid fill creates a hard edge.
 
 ### Appearance and Log Food
 
@@ -481,7 +488,7 @@ Before merging any new view:
 - [ ] Shift calorie count from right edge to where source icons were (left-center area)
 - [ ] Add macro chips (P/C/F) to the right of each food row — same `MacroChip` pattern as `EntryRowView`
 - [ ] Add "Last Used" sort option and make it the **default** — newly added foods count as "last used" even before being logged, so recently saved foods surface to the top for better glanceability
-- [ ] Search should match `brand` field in addition to `name`
+- [x] Food Bank and Archive search all normalized query words across name and brand in either order; search-result rows allow two lines for each field
 
 ### Keyboard UX
 - [x] Tapping outside a text input dismisses the keyboard app-wide — handled once by `CursorEndModifier` with a non-canceling window tap recognizer, so normal button/list taps still work
@@ -496,8 +503,12 @@ Before merging any new view:
 
 ### Assistant composer menus and starters
 
+Assistant tool activity uses an expandable text summary per run. Group lifecycle updates by invocation, keep separate searches and write approvals distinct, and preserve provider history.
+
 The Assistant camera leaves the top of the viewfinder clear and keeps capture controls at the bottom. The motion composer grows its plus button into a continuous-corner regular Liquid Glass panel with 66 pt minimum rows and an opaque Reduce Transparency surface. The composer keeps its glass footprint stable. Its plus and model triggers are background-free. Both menu surfaces stay mounted at their anchors and fade their material continuously into the trigger during the fold. The transcript registers the measured composer height with a bottom safe-area bar and explicitly uses soft scroll edges at the top and bottom. Fast/Smart morphs from the measured chip and returns to its current width after selection. Open composer menus consume outside taps, including taps on the composer and tab bar. Both attachment menus use standalone, adaptive monochrome SF Symbols without icon backgrounds, retaining the 33 pt glyph layout and full row hit areas. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, History uses a custom trend glyph, and Food Bank uses a matching two-door fridge template. Edited sends reuse the persisted photo thumbnail when available and mount fresh destination probes so stationary transcript rows participate in the same curved flight as new messages.
 
 The Assistant transcript hides its vertical scroll indicator and offers a circular jump-to-latest control while scrolled away. Sidebar settling tracks the displayed fraction and relinquishes hit testing to the chat as soon as closing starts. Sidebar search expands in the bottom action bar above the keyboard and compacts New Chat to its glyph. The mode picker uses the attachment panel radius and marks selection with a checkmark. Scan review paints an edge-to-edge black layer behind its masked content to cover the live viewfinder beneath the home indicator.
 
 Use “Saved Foods” for the collection and navigation destination, “saved food” for an entry, and “Save Food” for an action.
+
+On iPad, use the approved day-overview layout: meals and daily targets share wide windows, with stacked goal tiles in medium windows. Keep selection and unsaved edits across rotation. Wide Assistant retains the send-time peek alongside its persistent conversation column. Saved Foods detail uses the same secondary “(on shelf)” suffix as the list.

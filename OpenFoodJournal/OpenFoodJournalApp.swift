@@ -22,6 +22,7 @@ struct MacrosApp: App {
     @State private var mealTimeSettings: MealTimeSettings
     @State private var navigation: AppNavigationRouter
     @State private var offService = OpenFoodFactsService()
+    @State private var savedPrompts: AssistantSavedPromptStore
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue =
@@ -61,6 +62,14 @@ struct MacrosApp: App {
             defaults.set("https://uitest.openai.azure.com", forKey: AIProviderSettings.azureEndpointKey)
             defaults.set("ui-sol-deployment", forKey: AIProviderSettings.azureSolDeploymentKey)
             defaults.set("ui-terra-deployment", forKey: AIProviderSettings.azureTerraDeploymentKey)
+            // Saved prompts and instructions live in UserDefaults, which
+            // outlives each launch. Start clean unless a test checks persistence.
+            if !ProcessInfo.processInfo.arguments.contains("-ofj-keep-assistant-prompts") {
+                for key in [AssistantSavedPromptStore.promptsKey, AssistantSavedPromptStore.startersHiddenKey,
+                            AssistantCustomInstructions.enabledKey, AssistantCustomInstructions.textKey] {
+                    defaults.removeObject(forKey: key)
+                }
+            }
         }
         #endif
         let config: ModelConfiguration
@@ -142,6 +151,7 @@ struct MacrosApp: App {
         _scanService = State(initialValue: scanService)
         let goals = UserGoals()
         _userGoals = State(initialValue: goals)
+        _savedPrompts = State(initialValue: AssistantSavedPromptStore())
         #if DEBUG
         if isUITest {
             if !ScreenshotConfiguration.isEnabled, !AssistantPhotoStorageFixture.isRequested,
@@ -279,6 +289,7 @@ struct MacrosApp: App {
                     .environment(userGoals)
                     .environment(mealTimeSettings)
                     .environment(offService)
+                    .environment(savedPrompts)
                     .task {
                         chatService.photoStore?.schedule()
                         // Keep entry/day relationships healthy after CloudKit sync or app updates.
@@ -333,6 +344,7 @@ struct MacrosApp: App {
                     .environment(userGoals)
                     .environment(mealTimeSettings)
                     .environment(offService)
+                    .environment(savedPrompts)
             }
         }
         .onChange(of: scenePhase) { _, phase in

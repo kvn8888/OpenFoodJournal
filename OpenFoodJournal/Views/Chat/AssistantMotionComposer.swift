@@ -82,7 +82,7 @@ nonisolated struct AssistantComposerControlsLayout: Layout {
 
 struct AssistantMotionComposer: View {
     @Binding var draft: String
-    var inputFocused: FocusState<Bool>.Binding
+    var inputFocused: Binding<Bool>
     let attachments: [ChatDraftAttachment]
     let scanContext: AssistantComposerScanContext?
     let isExpanded: Bool
@@ -97,6 +97,9 @@ struct AssistantMotionComposer: View {
     let transition: AssistantAttachmentTransitionCoordinator
     let images: AssistantComposerImageCache
     let frames: AssistantComposerFrameStore
+    let textController: AssistantComposerTextController
+    /// Nil hides Save as Prompt from the field's edit menu.
+    let onSavePrompt: ((String) -> Void)?
     let onAddButtonFrame: (CGRect) -> Void
     let onToggleMenu: () -> Void
     let onToggleModelMode: () -> Void
@@ -106,6 +109,7 @@ struct AssistantMotionComposer: View {
     let onCancelEdit: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ofjAccentTheme) private var accentTheme
 
     private typealias M = AssistantMotionComposerMetrics
 
@@ -212,9 +216,23 @@ struct AssistantMotionComposer: View {
     }
 
     private var textField: some View {
-        TextField("Ask about your nutrition…", text: $draft, axis: .vertical)
-            .lineLimit(1...5)
-            .focused(inputFocused)
+        AssistantComposerTextView(
+            text: $draft,
+            isFocused: inputFocused,
+            placeholder: "Ask about your nutrition…",
+            tint: UIColor(accentTheme.accentColor),
+            controller: textController,
+            onSavePrompt: onSavePrompt
+        )
+            .overlay(alignment: .topLeading) {
+                if draft.isEmpty {
+                    Text("Ask about your nutrition…")
+                        .foregroundStyle(Color(uiColor: .placeholderText))
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .named(AssistantComposerStage.coordinateSpace))
             } action: { frame in

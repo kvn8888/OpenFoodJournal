@@ -289,6 +289,26 @@ Singleton-style local accumulator for Assistant and scan token cost. Provider-re
 }
 ```
 
+## Assistant saved prompts and custom instructions (`AssistantSavedPrompts.swift`, `AssistantCustomInstructions.swift`)
+
+Not SwiftData. A new CloudKit record type would need a manual production
+schema promotion for the Preview container, so these stay device-local:
+
+- `AssistantSavedPrompt` (`nonisolated`, Codable): `id: UUID`, exact `text`
+  (line breaks/emoji kept), optional `title` (whitespace-flattened), optional
+  `glyph` (first grapheme only), `createdAt`, `updatedAt`. `displayLabel` is
+  the title or the text flattened to one line.
+- `AssistantSavedPromptStore` (`@Observable @MainActor`, created once in
+  `MacrosApp` and injected): ordered JSON array at
+  `assistant.savedPrompts.v1`, plus `assistant.starterPromptsHidden`. New
+  prompts insert first; identical text is not duplicated.
+- `assistant.customInstructions.enabled` / `.text`: Settings AppStorage read by
+  `AssistantCustomInstructions.activeOverride()`.
+- All four values round-trip as optional `AppSettingsRecord` fields. They are
+  not in the Turso settings mirror or diagnostics. UI-test launches clear them
+  unless `-ofj-keep-assistant-prompts` is passed.
+- Limitation: prompts do not sync between iPhone and iPad; use backup/restore.
+
 ## Enums (`OpenFoodJournal/Models/Enums.swift`)
 
 | Enum | Cases | Protocols |

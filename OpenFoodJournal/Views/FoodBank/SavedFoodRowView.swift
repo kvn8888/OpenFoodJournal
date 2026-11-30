@@ -9,6 +9,7 @@ import UIKit
 struct SavedFoodRowView: View {
     // The saved food item to display in this row
     let food: SavedFood
+    var isSearchResult = false
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = false
     @State private var generatedIconAnimationTrigger = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -97,7 +98,7 @@ struct SavedFoodRowView: View {
                 Text(brand)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(isSearchResult ? 2 : 1)
             }
 
             let suffix = Text("(on shelf)").font(.caption).foregroundStyle(.secondary)
