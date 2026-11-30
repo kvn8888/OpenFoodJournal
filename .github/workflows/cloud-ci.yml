@@ -71,6 +71,10 @@ jobs:
             -parallel-testing-enabled NO \
             test
 
+      - name: Validated PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
+        if: github.event_name == 'pull_request' && github.base_ref == 'testflight'
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
       - name: Retain failed test diagnostics briefly
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
