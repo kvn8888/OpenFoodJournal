@@ -24,11 +24,9 @@ Inputs are:
 
 | Input | Values | Default |
 | --- | --- | --- |
-| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous` | `all` |
+| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai` | `all` |
 | Appearance | `both`, `light`, `dark` | `both` |
-| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` | `iPhone 17 Pro` |
-
-The iPad device is for Settings-reached captures such as `whats-new`, which shows the iPad-only highlight. The iPhone tab-bar routes are not written for the iPad layout, so do not run `all` on it. If the exact iPad device type is missing on the runner, the script creates the newest type with the same family prefix.
+| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max` | `iPhone 17 Pro` |
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
@@ -107,3 +105,5 @@ To add a screen, extend the UI-test navigation and capture name, the script's
 `SCREENS` allowlist, and the workflow's input description. Add deterministic test
 data if needed, without enabling production services. Keep waits tied to visible
 UI elements and preserve normal app behavior outside screenshot mode.
+
+For the 1.6 What’s New design review, the `experiment/whats-new-design-captures` branch adds the `whats-new` and `whats-new-previous` routes and the 13-inch iPad to this workflow.
