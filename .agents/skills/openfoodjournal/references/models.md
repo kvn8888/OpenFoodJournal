@@ -242,6 +242,7 @@ upserts remove acknowledged rows immediately.
 
 ## Assistant Runtime Models (`OpenFoodJournal/Models/ChatModels.swift`)
 
+- Assistant image attachments retain their SwiftData bytes until a private `OFJAssistantPhoto` asset has been read back and verified (byte count + SHA-256). The optional encoded reference identifies the immutable attachment and iCloud owner. Other attachments keep their previous representation. Deleting an image queues an `AssistantPhotoDeletion` with the transcript mutation so an offline delete can retry.
 - `ChatMessage` persists a deterministic `transcriptOrdinal` and optional `runID` so direct message queries remain stable across legacy and CloudKit merges.
 - `ChatAgentRun` is the durable run coordinator record. It stores the trigger/boundary, provider/model provenance, phase and timestamps, partial visible answer, pending calls/continuations, retryable failure, terminal outcome, and per-round usage/cost records.
 - `ChatToolRecord` stores queued/running/interrupted/cancelled/completed/denied/failed state, provider call/model-turn order, run ID, timings, arguments/results, and continuation metadata.
@@ -287,6 +288,26 @@ Singleton-style local accumulator for Assistant and scan token cost. Provider-re
     @ObservationIgnored @AppStorage("goals.fat") var dailyFat: Double = 65
 }
 ```
+
+## Assistant saved prompts and custom instructions (`AssistantSavedPrompts.swift`, `AssistantCustomInstructions.swift`)
+
+Not SwiftData. A new CloudKit record type would need a manual production
+schema promotion for the Preview container, so these stay device-local:
+
+- `AssistantSavedPrompt` (`nonisolated`, Codable): `id: UUID`, exact `text`
+  (line breaks/emoji kept), optional `title` (whitespace-flattened), optional
+  `glyph` (first grapheme only), `createdAt`, `updatedAt`. `displayLabel` is
+  the title or the text flattened to one line.
+- `AssistantSavedPromptStore` (`@Observable @MainActor`, created once in
+  `MacrosApp` and injected): ordered JSON array at
+  `assistant.savedPrompts.v1`, plus `assistant.starterPromptsHidden`. New
+  prompts insert first; identical text is not duplicated.
+- `assistant.customInstructions.enabled` / `.text`: Settings AppStorage read by
+  `AssistantCustomInstructions.activeOverride()`.
+- All four values round-trip as optional `AppSettingsRecord` fields. They are
+  not in the Turso settings mirror or diagnostics. UI-test launches clear them
+  unless `-ofj-keep-assistant-prompts` is passed.
+- Limitation: prompts do not sync between iPhone and iPad; use backup/restore.
 
 ## Enums (`OpenFoodJournal/Models/Enums.swift`)
 

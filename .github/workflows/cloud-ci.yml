@@ -30,36 +30,50 @@ jobs:
       - name: Verify pinned Xcode toolchain
         run: bash .github/scripts/verify-xcode.sh
 
+      - name: Restore Xcode compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
+          key: ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
+          restore-keys: |
+            ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
+
       - name: Verify release workflow contracts
         run: bash .github/scripts/test-release-workflow.sh
 
-      - name: Verify Debug and Release isolation contracts
+      - name: Verify Debug, Preview, and Release isolation contracts
         run: bash .github/scripts/test-debug-isolation.sh
 
       - name: Compile app and all test targets
         run: |
-          xcodebuild \
-            -project OpenFoodJournal.xcodeproj \
+          bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournal \
             -destination generic/platform=iOS \
-            -derivedDataPath "${RUNNER_TEMP}/DerivedData-generic" \
-            CODE_SIGNING_ALLOWED=NO \
             build-for-testing
+
+      - name: Compile Preview configuration
+        run: |
+          bash .github/scripts/ci-xcodebuild.sh \
+            -scheme OpenFoodJournal \
+            -configuration Preview \
+            -destination generic/platform=iOS \
+            build
 
       - name: Select unit-test simulator
         run: bash .github/scripts/select-unit-test-simulator.sh
 
       - name: Execute non-UI unit and provider-contract tests
         run: |
-          xcodebuild \
-            -project OpenFoodJournal.xcodeproj \
+          bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournalUnitTests \
             -destination "platform=iOS Simulator,id=${UNIT_TEST_SIMULATOR_ID}" \
-            -derivedDataPath "${RUNNER_TEMP}/DerivedData-unit-tests" \
             -resultBundlePath "${RUNNER_TEMP}/OpenFoodJournalUnitTests.xcresult" \
             -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=NO \
             test
+
+      - name: Validated PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
+        if: github.event_name == 'pull_request' && github.base_ref == 'testflight'
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Retain failed test diagnostics briefly
         if: failure()

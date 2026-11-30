@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="132" viewBox="0 0 300 132" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Landscape iPad -->
+  <rect x="44" y="8" width="212" height="118" rx="14" stroke-width="2.25"/>
+  <circle cx="150" cy="13.5" r="1.6" fill="#000" stroke="none" fill-opacity=".5"/>
+  <!-- Meals column -->
+  <rect x="56" y="22" width="104" height="92" rx="9" fill="#000" fill-opacity=".12" stroke="none"/>
+  <g stroke-width="2.4">
+    <path d="M66 34h40"/><path d="M66 58h52" stroke-opacity=".45"/><path d="M66 82h46" stroke-opacity=".45"/><path d="M66 104h34" stroke-opacity=".45"/>
+  </g>
+  <g fill="#000" fill-opacity=".22" stroke="none">
+    <rect x="66" y="42" width="84" height="8" rx="4"/><rect x="66" y="66" width="84" height="8" rx="4"/><rect x="66" y="90" width="84" height="6" rx="3"/>
+  </g>
+  <!-- Remaining goals -->
+  <circle cx="208" cy="50" r="22" stroke-width="5" stroke-opacity=".2"/>
+  <path d="M208 28a22 22 0 1 1-20.9 28.8" stroke-width="5"/>
+  <circle cx="208" cy="50" r="12" stroke-width="4" stroke-opacity=".2"/>
+  <path d="M208 38a12 12 0 0 1 11.4 15.7" stroke-width="4" stroke-opacity=".65"/>
+  <!-- Protein by meal -->
+  <g stroke-width="7">
+    <path d="M188 112v-14"/><path d="M201 112v-24" stroke-opacity=".65"/><path d="M214 112v-18" stroke-opacity=".45"/><path d="M227 112v-8" stroke-opacity=".3"/>
+  </g>
+</svg>

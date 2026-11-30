@@ -21,41 +21,38 @@ struct HistoryView: View {
                 let metric = (macros + analytics.trackedMicros).first { $0.id == selectedMetricID } ?? macros[0]
                 let selectedCalories = analytics.valuesByDate[Calendar.current.startOfDay(for: selectedDate)]?["macro:calories"]
                 let progress = goals.dailyCalories > 0 ? (selectedCalories ?? 0) / goals.dailyCalories : 0
-                ScrollView {
-                    VStack(spacing: 20) {
-                        CalendarGridView(selectedDate: $selectedDate, calorieProgressByDate: analytics.valuesByDate.mapValues {
-                            goals.dailyCalories > 0 ? ($0["macro:calories"] ?? 0) / goals.dailyCalories : 0
-                        })
-                        Button { showDetail = true } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    let dayLabel = selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-                                    Text(dayLabel)
-                                        .font(.headline)
-                                        .ofjNumericTextTransition(value: selectedDate.timeIntervalSinceReferenceDate, trigger: dayLabel)
-                                    let caption = selectedCalories.map {
-                                        "\(NutritionFormat.number($0)) kcal · \(Int((progress * 100).rounded()))% of goal · \(analytics.entries(on: selectedDate).count) entries"
-                                    } ?? "No entries recorded"
-                                    Text(caption)
-                                        .font(.caption).foregroundStyle(.secondary)
-                                        .ofjNumericTextTransition(value: selectedCalories ?? 0, trigger: caption)
+                OFJTabletLayoutReader { layout, _ in
+                    ScrollView {
+                        if layout == .split {
+                            // iPad wide: the calendar and selected day stay beside
+                            // the trend, so picking a date and reading its value
+                            // against the period never requires scrolling.
+                            HStack(alignment: .top, spacing: 20) {
+                                VStack(spacing: 20) {
+                                    calendar(analytics)
+                                    daySummary(analytics, calories: selectedCalories, progress: progress, horizontalPadding: 0)
                                 }
-                                Spacer(minLength: 8)
-                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                            }.padding(16).contentShape(.rect)
-                        }.buttonStyle(.plain).modifier(NutritionSurface()).padding(.horizontal, 16)
-
-                        Picker("Date range", selection: $monthly) {
-                            Text("Week").tag(false)
-                            Text("Month").tag(true)
-                        }.pickerStyle(.segmented).padding(.horizontal, 16)
-
-                        VStack(alignment: .leading, spacing: 16) {
-                            NutritionRangeControl(date: $comparisonDate, days: days)
-                            NutritionMetricPicker(macros: macros, micros: analytics.trackedMicros, selectedID: $selectedMetricID)
-                            NutritionTrendCard(analytics: analytics, metric: metric, date: comparisonDate, days: days, comparePrevious: true)
-                        }.padding(16).modifier(NutritionSurface()).padding(.horizontal, 16)
-                    }.padding(.vertical, 16)
+                                .frame(width: OFJTabletMetrics.historySideWidth)
+                                VStack(spacing: 20) {
+                                    rangePicker(horizontalPadding: 0)
+                                    trendCard(analytics, macros: macros, metric: metric, horizontalPadding: 0)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 16)
+                        } else {
+                            VStack(spacing: 20) {
+                                calendar(analytics)
+                                daySummary(analytics, calories: selectedCalories, progress: progress, horizontalPadding: 16)
+                                rangePicker(horizontalPadding: 16)
+                                trendCard(analytics, macros: macros, metric: metric, horizontalPadding: 16)
+                            }
+                            .frame(maxWidth: layout == .stacked ? OFJTabletMetrics.readableWidth : .infinity)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                        }
+                    }
                 }
                 .background { JournalCalorieBackground(state: OFJColor.journalCalorieState(for: progress)) }
             }
@@ -66,6 +63,67 @@ struct HistoryView: View {
             }
             .onChange(of: selectedDate) { _, date in comparisonDate = date }
         }
+    }
+
+    private func calendar(_ analytics: NutritionAnalytics) -> some View {
+        CalendarGridView(selectedDate: $selectedDate, calorieProgressByDate: analytics.valuesByDate.mapValues {
+            goals.dailyCalories > 0 ? ($0["macro:calories"] ?? 0) / goals.dailyCalories : 0
+        })
+    }
+
+    private func daySummary(
+        _ analytics: NutritionAnalytics,
+        calories selectedCalories: Double?,
+        progress: Double,
+        horizontalPadding: CGFloat
+    ) -> some View {
+        Button { showDetail = true } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 5) {
+                    let dayLabel = selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+                    Text(dayLabel)
+                        .font(.headline)
+                        .ofjNumericTextTransition(value: selectedDate.timeIntervalSinceReferenceDate, trigger: dayLabel)
+                    let caption = selectedCalories.map {
+                        "\(NutritionFormat.number($0)) kcal · \(Int((progress * 100).rounded()))% of goal · \(analytics.entries(on: selectedDate).count) entries"
+                    } ?? "No entries recorded"
+                    Text(caption)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .ofjNumericTextTransition(value: selectedCalories ?? 0, trigger: caption)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }.padding(16).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .modifier(NutritionSurface())
+        .padding(.horizontal, horizontalPadding)
+        .accessibilityIdentifier("history.day-summary")
+    }
+
+    private func rangePicker(horizontalPadding: CGFloat) -> some View {
+        Picker("Date range", selection: $monthly) {
+            Text("Week").tag(false)
+            Text("Month").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, horizontalPadding)
+    }
+
+    private func trendCard(
+        _ analytics: NutritionAnalytics,
+        macros: [NutritionMetric],
+        metric: NutritionMetric,
+        horizontalPadding: CGFloat
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            NutritionRangeControl(date: $comparisonDate, days: days)
+            NutritionMetricPicker(macros: macros, micros: analytics.trackedMicros, selectedID: $selectedMetricID)
+            NutritionTrendCard(analytics: analytics, metric: metric, date: comparisonDate, days: days, comparePrevious: true)
+        }
+        .padding(16)
+        .modifier(NutritionSurface())
+        .padding(.horizontal, horizontalPadding)
     }
 }
 

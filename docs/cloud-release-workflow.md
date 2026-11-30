@@ -14,7 +14,7 @@ The release flow uses two protected branches:
 feature branch
     ↓ pull request + cloud CI
 testflight
-    ↓ compile, test, archive once, upload, distribute internally
+    ↓ reuse verified PR validation or revalidate, sign, upload, distribute internally
 immutable TestFlight build + release manifest
     ↓ promote the exact processed build
 app-store
@@ -53,6 +53,12 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 
 ## Implemented workflows
 
+### Preview validation reuse pilot
+
+For pushes through December 6, 2026 UTC, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must have run the pinned Xcode check, release and isolation checks, both device builds, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
+
+The release summary links the reused run. A change to CI machinery, manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. The advisory Xcode Cloud checks continue during the pilot. Compare push-to-installable elapsed time and runner queue time separately.
+
 ### `.github/workflows/cloud-ci.yml`
 
 Triggers on:
@@ -88,9 +94,7 @@ metadata, stage a version, or submit for review.
 
 Triggers on pushes to `testflight` or manual dispatch. The deployment job runs only when the repository variable `ENABLE_TESTFLIGHT_AUTOMATION` equals `true`.
 
-After cloud CI succeeds, a protected `gemini-image-contract` job uses the `testflight-internal` environment to execute the exact production `ScanService.foodIconImageRequest(prompt:)` payload against `gemini-3.1-flash-lite-image`. It requires a real returned image and fails closed on missing credentials, HTTP errors, or response-contract drift. This is a small billable canary and runs before any archive or upload.
-
-The deployment then:
+After cloud CI succeeds, the deployment:
 
 1. Enters the protected `testflight-internal` environment.
 2. Installs the pinned `asc` 3.1.1 binary after SHA-256 verification.
@@ -226,11 +230,8 @@ Secrets:
 - `APPLE_DISTRIBUTION_CERTIFICATE_B64`
 - `APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD`
 - `APPLE_PROVISIONING_PROFILE_B64`
-- `OFJ_GEMINI_API_KEY`
 
 The App Store Connect key must be able to inspect apps/builds, allocate build numbers, upload builds, and manage internal TestFlight distribution. The provisioning profile must match `k3vnc.OpenFoodJournal`, team `83B48K23H4`, and the capabilities used by the Release archive.
-
-`OFJ_GEMINI_API_KEY` is a dedicated, restricted Gemini credential for the billable Nano Banana 2 Lite release canary. Do not reuse a personal unrestricted key. Restrict it to the Gemini API where supported, monitor its usage, and rotate it independently of keys stored on user devices. A missing or rejected key blocks TestFlight before archive/upload.
 
 The repository currently expects the certificate identity `iPhone Distribution`,
 matching the installed project credential. If the certificate is rotated to a
@@ -333,7 +334,7 @@ AI must not own:
 2. Keep the centralized HealthKit, Assistant, container, and cloud-release work together; it is reconciled and pushed.
 3. Keep the remote `testflight` branch aligned with reviewed release candidates.
 4. Keep the existing `testflight-internal` and `app-store-production` GitHub environments.
-5. Keep the verified environment secrets in place, including the dedicated `OFJ_GEMINI_API_KEY` release-canary credential, and rerun **Release Credential Check** after any Apple key, certificate, password, or profile rotation.
+5. Keep the verified environment secrets in place and rerun **Release Credential Check** after any Apple key, certificate, password, or profile rotation.
 6. Keep `testflight-internal` restricted to `testflight`; keep `app-store-production` restricted to `app-store` with Kevin as a required reviewer.
 7. Enable immutable releases in the repository's GitHub settings.
 8. Add the branch protection rules and required `Cloud CI` check.
@@ -351,17 +352,11 @@ AI must not own:
 ## Current blockers
 
 - `testflight-internal` App Store Connect authentication, app/build reads, distribution-certificate decode/password/identity, and provisioning-profile decode/bundle/team/expiration checks all passed on 2026-07-26.
-- `OFJ_GEMINI_API_KEY` is present in `testflight-internal` as of 2026-07-31. Its actual request validity is intentionally checked by every trusted TestFlight candidate before archive/upload.
 - `app-store-production` App Store Connect credentials passed app and build-list reads on 2026-07-26. These checks prove authentication/read access and signing-asset integrity, not upload or App Store mutation permissions.
 - `testflight-internal` accepts deployments only from `testflight`; `app-store-production` accepts only `app-store` and requires approval from `kvn8888`.
 - Both release branches require pull requests, resolved review conversations, and the GitHub Actions-owned `Compile and unit tests` check; force pushes and deletion are disabled. `testflight` is linear, while `app-store` deliberately permits auditable merge commits so a tested TestFlight commit remains in production ancestry.
 - Repository release immutability is enabled for future releases.
-- Public GitHub releases 1.2 (build 1) and 1.3 (build 3) were backfilled from
-  live App Store Connect records on 2026-07-30; v1.3 remains Latest until Apple
-  publishes 1.5. TestFlight 1.5 candidates remain prereleases and must not
-  become the public `v1.5` GitHub release before Apple's storefront reports 1.5.
-- Public-release automation requires a schema-2 TestFlight manifest; legacy
-  schema-1 manifests fail closed.
+- The first production promotion requires a new schema-2 TestFlight build; legacy schema-1 manifests fail closed.
 - Release archives use stable Xcode 27.2 rather than an Xcode beta. Beta toolchains can become invalid for App Store Connect uploads as soon as Apple advances the supported beta.
 
 ## Storage behavior

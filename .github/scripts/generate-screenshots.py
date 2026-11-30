@@ -12,8 +12,10 @@ import shutil
 import subprocess
 import sys
 
-SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings")
-DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max")
+SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
+           "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
+           "whats-new", "whats-new-previous")
+DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
 
 
 def selections(value, allowed):
@@ -21,6 +23,16 @@ def selections(value, allowed):
     if not result or any(part not in allowed for part in result) or len(result) != len(set(result)):
         raise ValueError(f"Choose all or unique values from: {', '.join(allowed)}")
     return result
+
+
+def pr_screens(paths):
+    app_paths = [path for path in paths if not path.startswith(("docs/", ".agents/", "metadata/"))
+                 and path != "README.md"]
+    sheet = "OpenFoodJournal/Views/Onboarding/WhatsNewSheet.swift"
+    art = "OpenFoodJournal/Assets.xcassets/WhatsNew/"
+    if app_paths and all(path == sheet or path.startswith(art) for path in app_paths):
+        return "whats-new,whats-new-previous"
+    return "all"
 
 
 def export_images(export_root, output, selected, appearance):
@@ -89,6 +101,8 @@ def main():
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
+    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new")) for s in selected):
+        raise ValueError("Select Settings or What’s New routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"
     diagnostics = temporary / "screenshot-diagnostics"
@@ -122,7 +136,16 @@ def main():
         devices = json.loads(devices_json)["devices"].get(runtime, [])
         device = next((device for device in devices if device["name"] == device_name), None)
         if device is None:
-            _, created_id = run("create-device", ["xcrun", "simctl", "create", device_name, device_name, runtime])
+            # Device-type names gain a chip suffix over time; fall back to the
+            # newest type sharing the requested family prefix.
+            _, types_json = run("device-types", ["xcrun", "simctl", "list", "devicetypes", "--json"])
+            type_names = [entry["name"] for entry in json.loads(types_json)["devicetypes"]]
+            family = device_name.split(" (")[0]
+            candidates = [device_name] if device_name in type_names else sorted(
+                (name for name in type_names if name.startswith(family)), reverse=True)
+            if not candidates:
+                raise RuntimeError(f"No simulator device type matches {device_name}")
+            _, created_id = run("create-device", ["xcrun", "simctl", "create", device_name, candidates[0], runtime])
             identifier = created_id.strip()
         else:
             identifier = device["udid"]
@@ -132,11 +155,13 @@ def main():
         boot_stream = (diagnostics / "boot-status.log").open("w")
         boot = subprocess.Popen(["xcrun", "simctl", "bootstatus", identifier, "-b"],
                                 stdout=boot_stream, stderr=subprocess.STDOUT)
-        build = ["xcodebuild", "-project", "OpenFoodJournal.xcodeproj", "-scheme", "OpenFoodJournalScreenshots",
-                 "-destination", f"platform=iOS Simulator,id={identifier},arch=arm64",
-                 "-derivedDataPath", str(temporary / "ScreenshotDerivedData"),
-                 "-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=NO"]
-        run("build", build + ["build-for-testing"])
+        products = temporary / "ScreenshotDerivedData" / "Build" / "Products"
+        plan, = products.glob("OpenFoodJournalScreenshots*.xctestrun")
+        test = ["xcodebuild", "-xctestrun", str(plan),
+                "-destination", f"platform=iOS Simulator,id={identifier},arch=arm64",
+                "-parallel-testing-enabled", "NO"]
+        manifest["productSource"] = os.environ["SCREENSHOT_PRODUCT_SOURCE"]
+        manifest["productKey"] = os.environ["SCREENSHOT_PRODUCT_KEY"]
         if boot.wait(timeout=300):
             raise RuntimeError("Simulator boot failed")
         run("status-bar", ["xcrun", "simctl", "status_bar", identifier, "override", "--time", "9:41",
@@ -149,7 +174,7 @@ def main():
                                 "TEST_RUNNER_OFJ_SCREENSHOT_SCREENS": ",".join(selected),
                                 "TEST_RUNNER_OFJ_SCREENSHOT_APPEARANCE": theme})
             bundle = diagnostics / f"screenshots-{theme}.xcresult"
-            code, _ = run(f"test-{theme}", build + ["-resultBundlePath", str(bundle),
+            code, _ = run(f"test-{theme}", test + ["-resultBundlePath", str(bundle),
                          "-only-testing:OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens",
                          "test-without-building"], environment, check=False)
             if bundle.exists():
@@ -179,4 +204,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--pr-screens"]:
+        print(pr_screens(os.fsdecode(name) for name in sys.stdin.buffer.read().split(b"\0") if name))
+    else:
+        main()

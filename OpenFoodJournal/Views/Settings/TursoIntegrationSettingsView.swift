@@ -42,6 +42,14 @@ struct TursoIntegrationSettingsView: View {
                     )
                     .foregroundStyle(.secondary)
                 }
+            } else if OFJBuildEnvironment.current.showsTursoPreviewWarning {
+                Section {
+                    Label(
+                        "OFJ Preview can mirror to Turso for testing, but only point it at a dedicated preview database — never your production Turso URL.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .foregroundStyle(.orange)
+                }
             }
 
             Section {
@@ -83,7 +91,7 @@ struct TursoIntegrationSettingsView: View {
             } header: {
                 Text("Connection")
             } footer: {
-                Text("Use a database URL from Turso and a database auth token. libsql:// URLs are normalized to HTTPS internally for SQL-over-HTTP.")
+                Text("Connections use HTTPS, including when you enter a libsql:// URL.")
             }
 
             Section {
@@ -117,7 +125,7 @@ struct TursoIntegrationSettingsView: View {
             } header: {
                 Text("Mirror")
             } footer: {
-                Text("Journal data uses a push-only snapshot mirror. AI diagnostics use append-only writes with 14-day retention and a bounded local delivery queue, making remote debugging possible without storing detailed logs in SwiftData or CloudKit.")
+                Text("Journal changes are copied to Turso in one direction. Turso never writes back to your journal. AI diagnostics are queued locally when offline and kept in Turso for 14 days.")
             }
 
             Section {

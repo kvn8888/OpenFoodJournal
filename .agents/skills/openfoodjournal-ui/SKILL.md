@@ -42,6 +42,10 @@ Living reference for every visual and interaction pattern in the app. Consult be
 
 ### Journal Calendar Calorie Colors
 
+Settings → Appearance → Background gradient edits the two gradient colors and calendar ring for each of the four states. Light/Dark and state selection in the editor are previews. Near goal initially follows Below goal for its gradient; its ring is always independently editable. Strength (0–200%) affects the gradient only. The weekly and monthly calendar rings read the same local palette. The shared Journal, History and nutrition-detail backgrounds use it. The following are the adaptive defaults.
+
+The editor follows the owner-approved 2026-11-28 design (`journal-background-mobile.png`): one card with a fixed-size miniature Journal (402×874 pt layout scaled 0.34, using the production `JournalCalorieBackground`) beside a Light/Dark segmented picker and four always-visible calorie-state choices with ring indicators and thresholds. Below it, `<State> colors` lists Inner, Outer, and Ring color rows: a Default pill, six wrapping 32 pt swatches, and a rainbow "+" that wraps the native `ColorPicker`. Then come Strength (Off/Default/Bold) and an accent-tinted Restore row. The preview card stays pinned while the controls scroll, except on short screens and at accessibility sizes. At accessibility sizes the card stacks vertically, and the title and value pairs stack too. Do not port the playground's DEMO pill.
+
 These roles apply only to `WeeklyCalendarStrip` and the selected-day Journal background. They do not recolor History or other progress components.
 
 | Status | Ring | Threshold | Journal background |
@@ -127,11 +131,32 @@ See the `swiftui-liquid-glass` skill for the complete Liquid Glass API reference
 
 Each tab wraps its content in `NavigationStack`.
 
-Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `NavigationLink` and pushes `SettingsView` on the Journal's existing stack. `SettingsView` must not create a nested `NavigationStack`; previews or other standalone hosts wrap it when needed.
+Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `NavigationLink` and pushes Settings on the Journal's existing stack. `SettingsView` must not create a nested `NavigationStack`; previews or other standalone hosts wrap it when needed.
+
+### Modular Hub Settings (Preview and Debug)
+
+`SettingsHubFeature.isEnabled()` routes all builds to `SettingsHubView` (`Views/Settings/Hub/`). The owner-approved source is the 2026-11-28 "Modular Hub" prototype (`redesign-2.html`), chosen over "Quiet Index". Provider pages explain the settings users need to enter. Key management and Privacy & Safety carry the Keychain disclosures. The Assistant starters (Plan my next meal, Review my week, Log a meal) focus an editable draft.
+
+- **Root order:** native collapsing large title, an in-content search field (about 20 indexed settings; every typed word must match title, breadcrumb, or keywords), the Environment module (non-Release only, PREVIEW/DEV badge), Daily targets, the AI & models readiness module, one category module (Appearance, Goals & meals, Food Bank, Usage & cost, Health & connections, Data & backup, Privacy & safety, About), and a quiet footer.
+- **Visual language:** `SettingsHubColor` tokens (canvas `#F2F2F4`/black, modules white/`#151517`, hairline border), 28 pt continuous module radius, 56 pt rows with 18 pt padding, 22 pt icons, separators inset 56 pt (18 pt in icon-less modules), uppercase 13 pt module headers, 18 pt gaps. Do not mix `Form`/`List` rows into hub pages; reuse `SettingsHubModule` and the row components. Controls stay native (`Toggle`, menu `Picker`, `DatePicker`, `Link`, segmented `Picker`).
+- **Daily targets:** gram labels above a 5 pt segmented bar. Segment widths are each macro's share of Atwater calories (4/4/9); when any share is under 20% the labels switch to equal columns with color dots while the bar stays proportional. Colors are the approved solid `#0A84FF` / `#32D74B` / `#FFD60A` in both appearances. Hub views read the `goals.*` keys through `@AppStorage` (`SettingsHubGoalKeys`) because `UserGoals` ignores observation.
+- **Icons:** template SVGs in `Assets.xcassets/SettingsHub` generated from the prototype's icon map — integrations and food-bank from the Sol set; about, key, assistant and reset from Astra; the prototype's mappings for the rest; `whatsNew` (About → What’s New) was drawn to match. Add new keys to `SettingsHubIcon` and the asset catalog together.
+- **Keys:** one key page per credential (`SettingsHubKeyPage`), reached from provider pages, AI & models, and API Keys. Removing a key asks for confirmation. Values stay in Keychain; `SettingsHubCredentialStatus` tracks only presence.
+- **Reused shipped editors:** Journal Background, Shelf Recommendations, Turso Integration, and Sources & Disclaimers keep their own native layouts.
+- **Copy:** keep Kevin's approved Atwater sentence with the "Atwater system" link and the meal-grouping sentence verbatim. Show food images lives under Appearance → Journal.
+
+### What’s New sheet
+
+- Native `NavigationStack` sheet: inline “What’s New” title, Done as the confirmation action, and a segmented 1.6/1.5 picker in a top `safeAreaBar` so it stays reachable while the cards scroll. Switching versions crossfades (no animation under Reduce Motion) and starts at the top.
+- Header: “Latest update”/“Previous update” eyebrow, a heavy rounded version numeral in the release gradient (1.6 teal→indigo, 1.5 orange→pink), and a decorative fan of the first three icon tiles. The header is one VoiceOver heading; the fan hides at accessibility sizes.
+- Cards are solid `secondarySystemGroupedBackground` (24 pt continuous radius), not glass: they are content, not controls. Background Assistant and, on iPad, iPad support are featured cards with a wide illustration; the rest are compact rows with a 44 pt tinted icon tile. Each card is one combined accessibility element with `whats-new.highlight.<id>`.
+- Icons are purpose-drawn template SVGs in `Assets.xcassets/WhatsNew` (28 pt grid, 1.75 stroke, round caps, duotone via 20% fill opacity; illustrations on a 300×132 grid). They take the feature tint, so one asset works in light and dark. Add new highlights with a matching asset; `WhatsNewContentTests` checks every asset exists.
+- Two columns when the measured page width is at least 640 pt and text is not at an accessibility size (iPad form sheets can report compact width); otherwise a single column. The sheet requests `.presentationSizing(.page)` so iPad has room for two columns; iPhone is unchanged. Accessibility sizes also stack each card's icon above its text. Increased Contrast uses primary detail text and a separator outline.
+- Copy is owner-approved; change it only with the release notes in `metadata/releases/<version>/`.
 
 ### Screenshot evidence
 
-The optional `Generate Screenshots` workflow captures real simulator views using Debug-only sample data. Preserve `journal.settings` and `food-bank.food.<UUID>` accessibility identifiers when refactoring navigation. Calendar/date controls use `AppPresentationDate.now`, which remains real time outside explicitly enabled screenshot mode; do not move persistence or network-service clocks onto it. The seven captures are Journal, Scan, Food Bank, Log Food, History, Assistant, and Settings, at Large text size in light/dark appearance. Extend the capture routes and deterministic fixtures together; never replace a production view with a mock screenshot-only layout. See `docs/screenshots.md`.
+The optional `Generate Screenshots` workflow captures real simulator views using Debug-only sample data. Preserve `journal.settings` and `food-bank.food.<UUID>` accessibility identifiers when refactoring navigation. Calendar/date controls use `AppPresentationDate.now`, which remains real time outside explicitly enabled screenshot mode; do not move persistence or network-service clocks onto it. The standard captures are Journal, Scan, Food Bank, Log Food, History, Assistant, and Settings; Modular Hub captures (`settings-bottom`, `settings-search`, `settings-goals`, `settings-appearance`, `settings-ai`) are also selectable. The gallery supports `whats-new` and `whats-new-previous` from Settings → About on iPhone and iPad. Compatible retakes reuse simulator test products; each run still drives the real interface. All use Large text size in light/dark appearance. Extend the capture routes and deterministic fixtures together; never replace a production view with a mock screenshot-only layout. See `docs/screenshots.md`.
 
 ### Journal Calendar/Header
 
@@ -142,7 +167,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The Today action moves into the navigation toolbar whenever the selected date is not today.
 - Today and Settings are separate native trailing `ToolbarItem`s with stable string IDs. Only Today is conditionally inserted; Settings remains alive while iOS animates the surrounding Liquid Glass regrouping. Do not wrap them in one hand-built `HStack` or disable the Settings transaction animation.
 - `WeeklyCalendarStrip` remains a horizontally paged Sun–Sat week scroller, but does not draw an outer glass box or a duplicate month header.
-- Every selectable day is a real `Button` with a 44+ pt target. The selected/pressed/hovered day uses a rounded rectangular material highlight.
+- Every selectable day is a real `Button` with a 44+ pt target. The selected/pressed/hovered day uses a rounded rectangular material highlight. Its shadow has 12 pt above and 16 pt below **inside** the horizontal scroll viewport; keep the calendar list row’s vertical insets at zero.
 - Future days are disabled, dimmed, and retain an empty dashed progress-ring track.
 - Ring and background states come from `OFJColor.JournalCalorieState`; do not duplicate threshold or hex logic in the view.
 - Calendar progress is required value input from `DailyLogView`'s shared query-backed `JournalDayTotals`, also used by the macro bar. Do not add per-cell store fetches, `@State` total caches, or `.id` refresh hacks. Animate only the ring's progress/color on data changes, respect Reduce Motion, and preserve the nonanimated date-number weight transition.
@@ -162,10 +187,26 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The full-screen preview uses `.resizeAspectFill`, so it must publish its normalized visible camera rectangle through `metadataOutputRectConverted(fromLayerRect:)`. Snapshot that rectangle at shutter time and crop the still before review, barcode detection, or AI submission; never show or analyze uncropped sensor content that was outside the viewfinder.
 - `ScanCameraModeDescriptor.supported` is the executable order/label contract; `OFJLayout` owns camera control geometry.
 
+### Scan Lightbox Review (Preview/Debug)
+
+- Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Barcode has its own overlay.
+- Dark, photo-first: black stage plus a 30%-opacity, 56 pt-blurred glow of the selected photo *behind* the card. Inside the card there is only the photo — aspect-filled, full-bleed, 34 pt continuous corners. Never add blurred fill, gradient, or letterbox strips inside the card, and never re-crop the stored photo.
+- The only exit is the sheet's interactive swipe-down with a centered 36×5 grip (white 42%). Do not add an X/close button. The grip is a VoiceOver dismiss action; tapping it does nothing.
+- Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. Food and nutrition-label photos use the same Assistant handoff. Retake/Start over is the only top-bar control.
+- Strip: 60 pt thumbnails (14 pt radius; selected = full opacity + white 2 pt ring with a dark inner ring; others 62%), then Add angle/Library glass tiles (72×60) until four photos. Remove lives on the card (dark glass trash, only with >1 photo) with a 5 s Undo toast.
+- Motion: shutter → hero uses `ScanLightboxCaptureMotion` (no overshoot); camera opens from its control via `ScanLightboxCameraReveal`; Ask Assistant uses the momentum landing (no ring/pulse). Every shared-element copy conceals its original until it lands; Reduce Motion crossfades instead.
+
 ### Assistant Attachments
 
 - The Assistant composer attachment menu keeps distinct actions for Take Photo, Photo Library, and Attach PDF.
 - Take Photo uses `AssistantCameraPicker` only as a one-image UIKit camera bridge; the result must pass through the same downscaled JPEG and `ChatDraftAttachment` pipeline as library images.
+
+### Assistant History Sidebar
+
+- Opens over the whole Assistant (not a sheet, not a push). The chat stays in place and blurs/fades to a ghost; sidebar content comes out of a blur from a short leading offset; the bottom New Chat capsule (accent-tinted interactive glass, white label) and the circular Search button land last. One progress value drives all of it so it can be scrubbed by a finger.
+- Destinations must be real and working: previous threads, New Chat, Search, Photos & Files, and per-thread Rename / Regenerate Title / Delete (with confirmation). Do not add decorative or unsupported navigation items.
+- Swipe direction, not start position, separates the transcript gestures: toward trailing opens the sidebar (edge strip or transcript); toward leading peeks at send times. Keep new horizontal transcript gestures compatible with `AssistantHorizontalPan`'s rules (horizontal bias, vertical scroll waits for failure, horizontal scrollers keep touches).
+- Day headers are centered `caption.semibold` secondary text, at most one per day and none for a today-only thread. Send times are trailing `caption2` monospaced digits.
 
 ### Assistant Response Metadata
 
@@ -175,6 +216,13 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Composer add/send/stop controls and the prompt pill use the shared `OFJLayout.assistantComposerRestingHeight` metric. Apply raw interactive `glassEffect` to the already-sized circular controls instead of `.buttonStyle(.glass)`/`.glassProminent`, whose control insets make a 48-point label render taller than the prompt. Editing a user message reloads its text and attachment pills into this same composer; a visible editing state must offer Cancel.
 - Attach context menus to the visible chat bubble rather than its full-width alignment row. Conversation history starts with a horizontal library of persisted chat images/files and exposes a per-thread Regenerate Title action.
 - Camera capture is full-screen, cancels without mutating the draft, and remains disabled on devices without a camera or when the shared four-image staging limit is full.
+- Saved prompts: glass capsule chips (40 pt high, max 240 pt wide, one line, optional leading glyph in secondary color) in a horizontal `GlassEffectContainer` row directly above the motion composer. Use `Menu(primaryAction:)`, not `contextMenu`, for chips in horizontal glass scrollers. The default label is the full prompt on one line; never show a naming dialog when saving.
+- The motion composer's resting bottom gap is 12 pt above the tab bar and 4 pt above the keyboard. Keep the transcript's bottom `safeAreaBar` measuring the whole composer stack.
+
+### Scroll Edges
+
+- Preview/Debug apply the soft scroll edge style once at the tab root (`.ofjScrollEdges()`). Do not add per-screen `scrollEdgeEffectStyle` overrides unless a screen needs a different style, and avoid `scrollEdgeEffectHidden` except over full-bleed media.
+- Pin bottom actions with `.ofjBottomBar` (`safeAreaBar`) without an opaque background, so the soft edge shows beneath them. A `safeAreaInset` with a solid fill creates a hard edge.
 
 ### Appearance and Log Food
 
@@ -449,7 +497,7 @@ Before merging any new view:
 - [ ] Shift calorie count from right edge to where source icons were (left-center area)
 - [ ] Add macro chips (P/C/F) to the right of each food row — same `MacroChip` pattern as `EntryRowView`
 - [ ] Add "Last Used" sort option and make it the **default** — newly added foods count as "last used" even before being logged, so recently saved foods surface to the top for better glanceability
-- [ ] Search should match `brand` field in addition to `name`
+- [x] Food Bank and Archive search all normalized query words across name and brand in either order; search-result rows allow two lines for each field
 
 ### Keyboard UX
 - [x] Tapping outside a text input dismisses the keyboard app-wide — handled once by `CursorEndModifier` with a non-canceling window tap recognizer, so normal button/list taps still work
@@ -461,3 +509,17 @@ Before merging any new view:
 - [ ] Sticky month/year header that transitions smoothly as user scrolls between months
 - [ ] Days show the same progress ring colors as current day cells
 - [ ] Tapping a day selects it and scrolls the journal to that date
+
+### Assistant composer menus and starters
+
+Assistant tool activity uses an expandable text summary per run. Group lifecycle updates by invocation, keep separate searches and write approvals distinct, and preserve provider history.
+
+The Assistant camera leaves the top of the viewfinder clear and keeps capture controls at the bottom. The motion composer grows its plus button into a continuous-corner regular Liquid Glass panel with 66 pt minimum rows and an opaque Reduce Transparency surface. The composer keeps its glass footprint stable. Its plus and model triggers are background-free. Both menu surfaces stay mounted at their anchors and fade their material continuously into the trigger during the fold. The transcript registers the measured composer height with a bottom safe-area bar and explicitly uses soft scroll edges at the top and bottom. Fast/Smart morphs from the measured chip and returns to its current width after selection. Open composer menus consume outside taps, including taps on the composer and tab bar. Both attachment menus use standalone, adaptive monochrome SF Symbols without icon backgrounds, retaining the 33 pt glyph layout and full row hit areas. Empty-state starters fill editable drafts. The health disclaimer and source link are in the Assistant introduction. Journal and Assistant use the selected custom SVG families, History uses a custom trend glyph, and Food Bank uses a matching two-door fridge template. Edited sends reuse the persisted photo thumbnail when available and mount fresh destination probes so stationary transcript rows participate in the same curved flight as new messages.
+
+The Assistant transcript hides its vertical scroll indicator and offers a circular jump-to-latest control while scrolled away. Sidebar settling tracks the displayed fraction and relinquishes hit testing to the chat as soon as closing starts. Sidebar search expands in the bottom action bar above the keyboard and compacts New Chat to its glyph. The mode picker uses the attachment panel radius and marks selection with a checkmark. Scan review paints an edge-to-edge black layer behind its masked content to cover the live viewfinder beneath the home indicator.
+
+Use “Saved Foods” for the collection and navigation destination, “saved food” for an entry, and “Save Food” for an action.
+
+On iPad, use the approved day-overview layout: meals and daily targets share wide windows, with stacked goal tiles in medium windows. Keep selection and unsaved edits across rotation. Wide Assistant retains the send-time peek alongside its persistent conversation column. Saved Foods detail uses the same secondary “(on shelf)” suffix as the list.
+
+The native Assistant text view applies focus when the request changes. Begin/end editing callbacks acknowledge UIKit focus changes, including transcript taps after saving selected text as a prompt.

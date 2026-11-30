@@ -81,7 +81,7 @@ struct NutrientBreakdownView: View {
     /// The daily value target, using UserGoals for macros
     private var effectiveDailyValue: Double {
         switch kind {
-        case .micro(let n): n.dailyValue
+        case .micro(let n): goals.target(for: n)
         case .macro(let m):
             switch m {
             case .calories: goals.dailyCalories
@@ -114,14 +114,14 @@ struct NutrientBreakdownView: View {
                             Spacer()
                             if effectiveDailyValue > 0 {
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text("\(Int((total / effectiveDailyValue) * 100))%")
+                                    Text("\((total / effectiveDailyValue * 100).formatted(.number.precision(.fractionLength(0))))%")
                                         .font(.title2)
                                         .fontWeight(.bold)
                                         .foregroundStyle(fractionColor(total / effectiveDailyValue))
                                         .ofjNumericTextTransition(
                                             value: total / effectiveDailyValue
                                         )
-                                    Text("of daily value")
+                                    Text("of daily goal")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

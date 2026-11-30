@@ -17,6 +17,7 @@ struct ContentView: View {
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(UserGoals.self) private var userGoals
     @Environment(ChatService.self) private var chatService
+    @Environment(AppNavigationRouter.self) private var navigation
 
     // Tracks the last version the user saw What's New for.
     // When the app version changes, the sheet is shown again.
@@ -31,21 +32,39 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Journal", systemImage: "book.pages", value: .journal) {
+            Tab("Journal", image: "JournalTab", value: .journal) {
                 DailyLogView()
             }
-            Tab("Food Bank", systemImage: "refrigerator", value: .foodBank) {
+            Tab("Saved Foods", image: "FoodBankTab", value: .foodBank) {
                 FoodBankView()
             }
-            Tab("History", systemImage: "chart.xyaxis.line", value: .history) {
+            Tab("History", image: "HistoryTab", value: .history) {
                 HistoryView()
             }
-            Tab("Assistant", systemImage: chatService.isStreaming ? "sparkles.square.filled.on.square" : "sparkles", value: .assistant) {
-                ChatView()
+            Tab("Assistant", image: "AssistantTab", value: .assistant) {
+                ChatView(isSelected: selectedTab == .assistant)
             }
             .badge(chatService.isStreaming ? Text("Active") : nil)
         }
+        // iPad: the four roots read as a top tab bar that can expand into a
+        // sidebar. iPhone keeps its bottom tab bar; nothing moves into a fifth root.
+        .tabViewStyle(.sidebarAdaptable)
+        .onChange(of: navigation.pendingAssistantHandoff, initial: true) { _, handoff in
+            if handoff != nil {
+                showWhatsNew = false
+                selectedTab = .assistant
+            }
+        }
+        // Scan photos switch tabs the same way, but only stage into the
+        // composer — ChatView never auto-sends them.
+        .onChange(of: navigation.pendingAssistantPhotoHandoff?.id, initial: true) { _, handoffID in
+            if handoffID != nil {
+                showWhatsNew = false
+                selectedTab = .assistant
+            }
+        }
         .tabBarMinimizeBehavior(.never)
+        .ofjScrollEdges()
         .safeAreaInset(edge: .top, spacing: 0) {
             if chatService.isStreaming && selectedTab != .assistant {
                 globalAssistantBanner
@@ -55,10 +74,30 @@ struct ContentView: View {
         }
         .onAppear {
             // Show What's New sheet if the user hasn't seen this version yet
-            if lastSeenVersion != currentVersion {
+            if lastSeenVersion != currentVersion && selectedTab != .assistant && navigation.pendingAssistantHandoff == nil
+                && navigation.pendingAssistantPhotoHandoff == nil {
                 showWhatsNew = true
             }
         }
+        #if DEBUG
+        .task {
+            // OFJ Dev only: `-ofj-fixture-scan-handoff food|label` stages a
+            // generated two-photo handoff so the composer flow can be
+            // exercised without a camera or real meals.
+            if let source = AssistantScanHandoffFixture.requestedSource() {
+                navigation.openAssistant(withPhotos: AssistantScanHandoffFixture.handoff(source: source))
+            }
+            // `-ofj-composer-demo` (UI-test mode only) opens the Assistant
+            // for composer recordings.
+            if AssistantComposerDemo.isActive || AssistantPhotoStorageFixture.isRequested {
+                showWhatsNew = false
+                selectedTab = .assistant
+            }
+        }
+        #endif
+        #if DEBUG
+        .modifier(OFJNarrowWindowHarnessModifier())
+        #endif
         .sheet(isPresented: $showWhatsNew, onDismiss: {
             // Mark this version as seen so the sheet isn't shown again
             lastSeenVersion = currentVersion
@@ -124,12 +163,14 @@ struct ContentView: View {
     let goals = UserGoals()
     let health = HealthKitService()
     ContentView()
+        .environment(AppNavigationRouter())
         .modelContainer(container)
         .environment(store)
         .environment(ScanService())
         .environment(health)
         .environment(goals)
         .environment(MealTimeSettings())
+        .environment(AssistantSavedPromptStore())
         .environment(ChatService(
             modelContext: container.mainContext,
             nutritionStore: store,

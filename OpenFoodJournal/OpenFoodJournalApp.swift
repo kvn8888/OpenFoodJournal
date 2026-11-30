@@ -1,44 +1,50 @@
 // Macros — Food Journaling App
 // AGPL-3.0 License
 
-import SwiftUI
+import AppIntents
+import Combine
+import Foundation
 import SwiftData
+import SwiftUI
+import UIKit
 
 @main
 struct MacrosApp: App {
     private let modelContainer: ModelContainer
     private let runtimeModelCatalog: RuntimeModelCatalog
-    private let shouldRefreshRuntimeModelCatalog: Bool
+    private let isTestMode: Bool
     @State private var nutritionStore: NutritionStore
     @State private var scanService: ScanService
     @State private var tursoMirrorService: TursoMirrorService
     @State private var healthKitService: HealthKitService
     @State private var chatService: ChatService
     @State private var userGoals: UserGoals
-    @State private var mealTimeSettings = MealTimeSettings()
+    @State private var mealTimeSettings: MealTimeSettings
+    @State private var navigation: AppNavigationRouter
     @State private var offService = OpenFoodFactsService()
+    @State private var savedPrompts: AssistantSavedPromptStore
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue =
         OFJAccentTheme.defaultTheme.rawValue
 
     /// CloudKit container for this build configuration.
     ///
-    /// Debug and Release name *different containers*, not the same container in
-    /// different CloudKit environments. Environment routing is decided by code
-    /// signing and is invisible in source; this is explicit and cannot drift.
-    /// Must stay in sync with the `com.apple.developer.icloud-container-identifiers`
-    /// entry in the matching entitlements file.
+    /// Debug, Preview, and Release name *different containers*, not the same
+    /// container in different CloudKit environments. Environment routing is
+    /// decided by code signing and is invisible in source; this is explicit and
+    /// cannot drift. Must stay in sync with the
+    /// `com.apple.developer.icloud-container-identifiers` entry in the matching
+    /// entitlements file.
     // Internal so the Debug unit suite can enforce the runtime half of the
     // source-entitlements contract without launching CloudKit.
     static var cloudKitContainerIdentifier: String {
-        #if DEBUG
-        return "iCloud.k3vnc.OpenFoodJournal.dev"
-        #else
-        return "iCloud.k3vnc.OpenFoodJournal"
-        #endif
+        OFJBuildEnvironment.current.cloudKitContainerIdentifier
     }
 
     init() {
+        // Resolve once before onboarding can write a new, scan-only preference.
+        AssistantProvider.initializeSelection()
         let environment = ProcessInfo.processInfo.environment
         let isUITest = environment["OFJ_UI_TEST_MODE"] == "1"
         let isTest = environment["XCTestConfigurationFilePath"] != nil || isUITest
@@ -56,6 +62,14 @@ struct MacrosApp: App {
             defaults.set("https://uitest.openai.azure.com", forKey: AIProviderSettings.azureEndpointKey)
             defaults.set("ui-sol-deployment", forKey: AIProviderSettings.azureSolDeploymentKey)
             defaults.set("ui-terra-deployment", forKey: AIProviderSettings.azureTerraDeploymentKey)
+            // Saved prompts and instructions live in UserDefaults, which
+            // outlives each launch. Start clean unless a test checks persistence.
+            if !ProcessInfo.processInfo.arguments.contains("-ofj-keep-assistant-prompts") {
+                for key in [AssistantSavedPromptStore.promptsKey, AssistantSavedPromptStore.startersHiddenKey,
+                            AssistantCustomInstructions.enabledKey, AssistantCustomInstructions.textKey] {
+                    defaults.removeObject(forKey: key)
+                }
+            }
         }
         #endif
         let config: ModelConfiguration
@@ -74,7 +88,7 @@ struct MacrosApp: App {
         let container: ModelContainer
         do {
             container = try ModelContainer(
-                for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
+                for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, AssistantPhotoDeletion.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
                 configurations: config
             )
         } catch {
@@ -85,7 +99,7 @@ struct MacrosApp: App {
             print("[OFJ Dev] CloudKit ModelContainer unavailable, using in-memory store: \(error)")
             do {
                 container = try ModelContainer(
-                    for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
+                    for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, AssistantPhotoDeletion.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
                     configurations: ModelConfiguration(isStoredInMemoryOnly: true)
                 )
             } catch {
@@ -98,7 +112,7 @@ struct MacrosApp: App {
         modelContainer = container
         let modelCatalog = RuntimeModelCatalog()
         runtimeModelCatalog = modelCatalog
-        shouldRefreshRuntimeModelCatalog = !isTest
+        isTestMode = isTest
         let tursoMirror = TursoMirrorService(modelContext: container.mainContext)
         _tursoMirrorService = State(initialValue: tursoMirror)
         let health = HealthKitService(tursoMirror: tursoMirror)
@@ -112,6 +126,22 @@ struct MacrosApp: App {
             }
         )
         _nutritionStore = State(initialValue: store)
+        let mealTimeSettings = MealTimeSettings()
+        _mealTimeSettings = State(initialValue: mealTimeSettings)
+        let navigation = AppNavigationRouter()
+        _navigation = State(initialValue: navigation)
+        let foodLogging = SiriFoodLoggingService(
+            modelContext: container.mainContext,
+            nutritionStore: store,
+            mealTimeSettings: mealTimeSettings,
+            isProtectedDataAvailable: { !isTest && UIApplication.shared.isProtectedDataAvailable },
+            assistantLookup: { request, quantity, unit in
+                try await SiriAssistantNutritionLookup().lookup(request: request, quantity: quantity, unit: unit)
+            }
+        )
+        let siriRuntime = SiriAppRuntime(foodLogging: foodLogging, navigation: navigation)
+        AppDependencyManager.shared.add(dependency: siriRuntime)
+        if !isTest { SiriAppRuntime.refreshShortcutParameters() }
         let scanService = ScanService(
             modelContext: container.mainContext,
             tursoMirror: tursoMirror,
@@ -121,9 +151,11 @@ struct MacrosApp: App {
         _scanService = State(initialValue: scanService)
         let goals = UserGoals()
         _userGoals = State(initialValue: goals)
+        _savedPrompts = State(initialValue: AssistantSavedPromptStore())
         #if DEBUG
         if isUITest {
-            if !ScreenshotConfiguration.isEnabled {
+            if !ScreenshotConfiguration.isEnabled, !AssistantPhotoStorageFixture.isRequested,
+               AssistantComposerDemo.mode != .history {
                 let thread = ChatThread(title: "Interrupted research")
                 container.mainContext.insert(thread)
                 let base = Date(timeIntervalSince1970: 1_700_200_000)
@@ -161,7 +193,7 @@ struct MacrosApp: App {
                 modelProxyFactory: { selection in
                     AssistantUITestModelProxy(descriptor: selection.descriptor)
                 },
-                apiKeyProvider: { _ in "ui-test-key" },
+                apiKeyProvider: { _ in environment["OFJ_UI_TEST_MISSING_KEY"] == "1" ? nil : "ui-test-key" },
                 modelCatalog: nil
             ))
         } else {
@@ -185,8 +217,33 @@ struct MacrosApp: App {
         ))
         #endif
 
+        if !isTest && !container.configurations.contains(where: { $0.isStoredInMemoryOnly }) {
+            let root = URL.cachesDirectory.appendingPathComponent("AssistantPhotos", isDirectory: true)
+            _chatService.wrappedValue.photoStore = AssistantPhotoStore(
+                context: container.mainContext, cache: AssistantPhotoCache(root: root),
+                remote: AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier)
+            )
+        }
+
+        #if DEBUG
+        if AssistantPhotoStorageFixture.isRequested {
+            let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let fixtureStore = AssistantPhotoStore(
+                context: container.mainContext, cache: AssistantPhotoCache(root: root),
+                remote: AssistantFixturePhotoRemote()
+            )
+            _chatService.wrappedValue.photoStore = fixtureStore
+            if let thread = try? AssistantPhotoStorageFixture.seed(in: container.mainContext) {
+                Task { await AssistantPhotoStorageFixture.verify(thread: thread, context: container.mainContext, store: fixtureStore) }
+            }
+        }
+        #endif
+
         // Ensure the Preferences singleton exists in SwiftData
         _ = Preferences.current(in: container.mainContext)
+        if !isTest {
+            _chatService.wrappedValue.backgroundExecution = ChatBackgroundExecution()
+        }
         _ = GeminiCostAccumulator.current(in: container.mainContext)
         let expiredAILogCount = GeminiScanLog.pruneExpired(in: container.mainContext)
         let expiredAssistantSpanCount = ChatDiagnosticSpan.pruneExpired(in: container.mainContext)
@@ -221,16 +278,20 @@ struct MacrosApp: App {
                     .cursorAtEnd()
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
+                    .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
                     .environment(chatService)
+                    .environment(navigation)
                     .environment(tursoMirrorService)
                     .environment(healthKitService)
                     .environment(userGoals)
                     .environment(mealTimeSettings)
                     .environment(offService)
+                    .environment(savedPrompts)
                     .task {
+                        chatService.photoStore?.schedule()
                         // Keep entry/day relationships healthy after CloudKit sync or app updates.
                         nutritionStore.repairDailyLogEntryRelationships()
                         await reconcilePendingHealthKitEntries()
@@ -243,29 +304,37 @@ struct MacrosApp: App {
                         }
                         tursoMirrorService.scheduleMirror(reason: "app_launch")
                         await tursoMirrorService.migrateLegacyDiagnostics()
-                        if shouldRefreshRuntimeModelCatalog {
+                        if !isTestMode {
                             _ = await runtimeModelCatalog.refreshIfNeeded()
+                        }
+                    }
+                    .onReceive(foodBankSaveNotifications) { notification in
+                        if !isTestMode && SiriAppRuntime.foodBankWasSaved(notification) {
+                            SiriAppRuntime.refreshShortcutParameters()
                         }
                     }
                     .onChange(of: scenePhase) { _, phase in
                         if phase == .active {
+                            chatService.photoStore?.schedule()
+                            chatService.applicationDidBecomeActive()
                             tursoMirrorService.scheduleMirror(reason: "app_foreground")
                             Task {
                                 await reconcilePendingHealthKitEntries()
                                 await tursoMirrorService.migrateLegacyDiagnostics()
                                 _ = await tursoMirrorService.flushDiagnosticOutbox()
-                                if shouldRefreshRuntimeModelCatalog {
+                                if !isTestMode {
                                     _ = await runtimeModelCatalog.refreshIfNeeded()
                                 }
                             }
                         } else if phase == .background {
-                            chatService.suspendForBackgrounding()
+                            chatService.applicationDidEnterBackground()
                         }
                     }
             } else {
                 OnboardingView()
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
+                    .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -275,8 +344,18 @@ struct MacrosApp: App {
                     .environment(userGoals)
                     .environment(mealTimeSettings)
                     .environment(offService)
+                    .environment(savedPrompts)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if !isTestMode && phase == .active {
+                SiriAppRuntime.refreshShortcutParameters()
+            }
+        }
+    }
+
+    private var foodBankSaveNotifications: NotificationCenter.Publisher {
+        NotificationCenter.default.publisher(for: ModelContext.didSave, object: modelContainer.mainContext)
     }
 
     /// HealthKit is a derived export target, so any mutation interrupted by
