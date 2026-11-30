@@ -110,9 +110,15 @@ final class ScreenshotTests: XCTestCase {
             capture("assistant")
         }
         if screens.contains("settings") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
-            tab("Journal")
-            app.buttons["journal.settings"].tap()
-            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+            // iPad has no tab bar; the Journal is already showing after launch.
+            let settingsButton = app.buttons["journal.settings"]
+            if !(settingsButton.exists && settingsButton.isHittable) { tab("Journal") }
+            settingsButton.tap()
+            let hubSearch = app.descendants(matching: .any)["settings.hub.search"]
+            func settingsVisible() -> Bool {
+                app.navigationBars["Settings"].waitForExistence(timeout: 10) || hubSearch.waitForExistence(timeout: 5)
+            }
+            XCTAssertTrue(settingsVisible(), "Settings did not open")
             if screens.contains("settings") { capture("settings") }
 
             // Modular Hub pages (Debug and Preview builds).
@@ -159,7 +165,7 @@ final class ScreenshotTests: XCTestCase {
                 app.buttons["Done"].firstMatch.tap()
                 XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
                 app.navigationBars["About"].buttons.element(boundBy: 0).tap()
-                XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+                XCTAssertTrue(settingsVisible(), "Settings did not return after What's New")
                 for _ in 0..<6 { app.swipeDown() }
             }
             if screens.contains("settings-bottom") {
