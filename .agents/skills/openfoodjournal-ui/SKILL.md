@@ -512,3 +512,5 @@ The Assistant transcript hides its vertical scroll indicator and offers a circul
 Use “Saved Foods” for the collection and navigation destination, “saved food” for an entry, and “Save Food” for an action.
 
 On iPad, use the approved day-overview layout: meals and daily targets share wide windows, with stacked goal tiles in medium windows. Keep selection and unsaved edits across rotation. Wide Assistant retains the send-time peek alongside its persistent conversation column. Saved Foods detail uses the same secondary “(on shelf)” suffix as the list.
+
+The native Assistant text view applies focus when the request changes. Begin/end editing callbacks acknowledge UIKit focus changes, including transcript taps after saving selected text as a prompt.

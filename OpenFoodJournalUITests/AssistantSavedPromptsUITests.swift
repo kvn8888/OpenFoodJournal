@@ -20,6 +20,32 @@ final class AssistantSavedPromptsUITests: XCTestCase {
     }
 
     @MainActor
+    func testTapOutsideAfterSavingSelectionDismissesKeyboard() throws {
+        app.launch()
+        let input = app.textViews["assistant.input"]
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap()
+        input.typeText("Lunch ideas")
+        selectAll(in: input)
+        try XCTUnwrap(editMenuItem("Save as Prompt", timeout: 4)).tap()
+        let saved = app.buttons["assistant.saved-prompt.0"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 4))
+        XCTAssertTrue(keyboard.exists)
+        let editingFrame = input.frame
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.2)).tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4))
+        let reappeared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == 1"), object: keyboard)
+        reappeared.isInverted = true
+        XCTAssertEqual(XCTWaiter().wait(for: [reappeared], timeout: 1), .completed)
+        XCTAssertGreaterThan(input.frame.midY, editingFrame.midY)
+        XCTAssertEqual(input.value as? String, "Lunch ideas")
+        XCTAssertEqual(saved.label, "Lunch ideas")
+        input.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+    }
+
+    @MainActor
     func test1SelectionSaveEditReorderReuseAndPersistence() throws {
         app.launch()
         let input = app.textViews["assistant.input"]
