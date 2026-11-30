@@ -373,11 +373,9 @@ extension View {
 
 // MARK: - Scroll edges
 
-/// Preview/Debug apply the soft (progressive blur) scroll edge effect app
-/// wide. Release keeps the system's automatic style until Preview signs off.
 enum OFJScrollEdges {
-    static func usesSoftEdges(in environment: OFJBuildEnvironment? = nil) -> Bool {
-        (environment ?? .current) != .release
+    static func usesSoftEdges(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
     }
 }
 

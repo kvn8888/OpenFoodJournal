@@ -11,11 +11,11 @@ import UIKit
 struct AssistantComposerChoreographyTests {
     // MARK: Feature gate
 
-    @Test("motion composer ships to Debug and Preview, not Release")
+    @Test("motion composer is available in all builds")
     func featureGate() {
         #expect(AssistantComposerMotionFeature.isEnabled(in: .debug))
         #expect(AssistantComposerMotionFeature.isEnabled(in: .preview))
-        #expect(!AssistantComposerMotionFeature.isEnabled(in: .release))
+        #expect(AssistantComposerMotionFeature.isEnabled(in: .release))
     }
 
     // MARK: Send path

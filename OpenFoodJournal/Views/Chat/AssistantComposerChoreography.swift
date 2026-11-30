@@ -14,12 +14,9 @@ import ImageIO
 
 // MARK: - Feature gate
 
-/// The motion composer (compact/expanded surface, morphing `+` panel, in-app
-/// camera, shared-element sends) ships to OFJ Dev and OFJ Preview first.
-/// Release keeps the established composer until the Preview lane signs off.
 enum AssistantComposerMotionFeature {
-    static func isEnabled(in environment: OFJBuildEnvironment? = nil) -> Bool {
-        (environment ?? .current) != .release
+    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
     }
 }
 

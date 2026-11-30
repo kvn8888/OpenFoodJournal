@@ -1,10 +1,6 @@
 // OpenFoodJournal — Modular Hub Settings: gate, tokens and pure models
 // AGPL-3.0 License
 //
-// The owner-approved "Modular Hub" Settings redesign (2026-11-28,
-// `redesign-2.html`) ships to OFJ Dev and OFJ Preview first. Release keeps
-// the established `SettingsView` form until the Preview lane signs off.
-//
 // Everything in this file is UI-free math or vocabulary so the hub's root
 // summaries (macro bar, AI readiness, search) are unit-testable.
 
@@ -14,8 +10,8 @@ import UIKit
 // MARK: - Feature gate
 
 enum SettingsHubFeature {
-    static func isEnabled(in environment: OFJBuildEnvironment? = nil) -> Bool {
-        (environment ?? .current) != .release
+    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
     }
 }
 

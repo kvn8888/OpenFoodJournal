@@ -1,7 +1,6 @@
 // OpenFoodJournal — Onboarding steps shared by the candidate designs
 // AGPL-3.0 License
 
-#if DEBUG || PREVIEW
 import SwiftUI
 
 // MARK: - AI provider key
@@ -122,5 +121,3 @@ struct OnboardingPrimaryButton: View {
         .accessibilityIdentifier(identifier)
     }
 }
-
-#endif

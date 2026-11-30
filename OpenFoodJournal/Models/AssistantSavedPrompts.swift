@@ -11,11 +11,9 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Saved prompts and editable custom instructions ship to OFJ Dev and OFJ
-/// Preview first. Release keeps its established composer and instructions.
 enum AssistantSavedPromptsFeature {
-    static func isEnabled(in environment: OFJBuildEnvironment? = nil) -> Bool {
-        (environment ?? .current) != .release
+    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
     }
 }
 
