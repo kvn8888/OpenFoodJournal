@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+python3 .github/scripts/test-preview-validation-reuse.py
+
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "${fixture_root}"' EXIT
 
