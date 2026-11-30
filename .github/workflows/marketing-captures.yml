@@ -3,7 +3,8 @@ name: App Store marketing artwork (experiment)
 # Branch-only experiment. It never signs, uploads to App Store Connect, tags or
 # publishes. It needs no secrets.
 #   [marketing-capture]  capture store-size source PNGs, then compose
-#   [marketing-compose]  compose only, from the capture run in source.json
+#   [pad-only]           with [marketing-capture], recapture iPad only
+#   [marketing-compose]  compose only, from the capture runs in source.json
 on:
   push:
     branches: [t3/ipad-design-a-marketing-artwork]
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [phone, pad]
+        kind: ${{ fromJSON(contains(github.event.head_commit.message, '[pad-only]') && '["pad"]' || '["phone","pad"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -68,12 +69,18 @@ jobs:
       - name: Collect captures
         env:
           GH_TOKEN: ${{ github.token }}
-          FROM_RUN: ${{ contains(github.event.head_commit.message, '[marketing-compose]') && 'pinned' || 'current' }}
+          CAPTURED_NOW: ${{ contains(github.event.head_commit.message, '[marketing-capture]') }}
         run: |
-          id="${{ github.run_id }}"
-          if [ "$FROM_RUN" = pinned ]; then id="$(jq -r .captureRun .github/marketing/source.json)"; fi
-          [[ "$id" =~ ^[0-9]+$ ]]
-          gh run download "$id" --repo "$GITHUB_REPOSITORY" --dir captures -p 'captures-*'
+          # Each device family comes from this run when captured here, otherwise
+          # from the run pinned for it in source.json.
+          for kind in phone pad; do
+            id="$(jq -r ".captureRuns.$kind" .github/marketing/source.json)"
+            if [ "$CAPTURED_NOW" = true ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ github.run_id }}/artifacts" \
+                 -q '.artifacts[].name' | grep -qx "captures-$kind"; then id="${{ github.run_id }}"; fi
+            [[ "$id" =~ ^[0-9]+$ ]]
+            echo "$kind <- run $id"
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --dir "captures/captures-$kind" -n "captures-$kind"
+          done
           ls -R captures | head -80
       - name: Fonts (Inter, SIL OFL)
         run: |

@@ -25,11 +25,14 @@ final class MarketingCaptureTests: XCTestCase {
 
     // MARK: - Main app
 
+    /// iPad marketing frames are 13-inch portrait (1032 pt): the native
+    /// sidebar-adaptable TabView shows all four top tabs with the sidebar
+    /// closed, and Design A's wide split layout still applies (>= 900 pt).
     @MainActor
     func testMainSurfaces() throws {
-        let orientation: UIDeviceOrientation = isPad ? .landscapeLeft : .portrait
-        launch(orientation)
+        launch(.portrait)
         settle(2.5)
+        if isPad { assertTopTabsWithoutSidebar("journal") }
         capture("journal")
 
         if isPad {
@@ -114,21 +117,81 @@ final class MarketingCaptureTests: XCTestCase {
             XCTFail("Settings did not open")
         }
 
-        if isPad {
-            // iPad 13-inch portrait (1032 pt) is still the wide Design A layout.
-            app.terminate()
-            launch(.portrait)
-            settle(2.5)
-            capture("journal-portrait")
+    }
+
+    /// Landscape alternates with the tab sidebar collapsed to top tabs, using
+    /// the system sidebar toggle (no app change). Assistant is not captured:
+    /// at full-screen 13-inch widths it always shows the thread column.
+    @MainActor
+    func testPadLandscapeTopTabs() throws {
+        guard isPad else { throw XCTSkip("iPad only") }
+        launch(.landscapeLeft)
+        settle(2.5)
+        collapseSidebar()
+        settle(1.6)
+        assertTopTabsWithoutSidebar("land-journal")
+        capture("land-journal")
+        openTab("Saved Foods")
+        settle(1.8)
+        let avocado = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000002"].firstMatch
+        if avocado.waitForExistence(timeout: 8) {
+            avocado.tap()
+            settle(1.8)
         }
+        assertTopTabsWithoutSidebar("land-saved-foods-preview")
+        capture("land-saved-foods-preview")
+        openTab("History")
+        settle(2.0)
+        assertTopTabsWithoutSidebar("land-history")
+        capture("land-history")
+    }
+
+    @MainActor
+    private func collapseSidebar() {
+        for label in ["Hide Sidebar", "Hide sidebar", "Toggle Sidebar", "Sidebar"] {
+            let button = app.buttons[label].firstMatch
+            if button.exists, button.isHittable {
+                button.tap()
+                settle(1.2)
+                if topTabsVisible() { return }
+            }
+        }
+        // Standard iPadOS sidebar toggle shortcut.
+        app.typeKey("s", modifierFlags: [.command, .control])
+        settle(1.2)
+        if topTabsVisible() { return }
+        let labels = app.buttons.allElementsBoundByIndex.prefix(30).map { "\($0.label)|\($0.identifier)" }
+        XCTFail("Could not collapse the sidebar. Buttons: \(labels)")
+        capture("debug-sidebar")
+    }
+
+    /// True when all four root tabs are hittable in one horizontal row (top
+    /// tabs). Sidebar rows stack about 50 pt apart, so their centres spread
+    /// well under 220 pt along the stacking axis. XCUI frames may be reported
+    /// in portrait coordinates while landscape, so either axis may be the row.
+    private func topTabsVisible() -> Bool {
+        let titles = ["Journal", "Saved Foods", "History", "Assistant"]
+        var centers: [CGPoint] = []
+        for title in titles {
+            let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title))
+            let hit = (0..<min(matches.count, 8)).map { matches.element(boundBy: $0) }.first { $0.isHittable }
+            guard let hit else { return false }
+            centers.append(CGPoint(x: hit.frame.midX, y: hit.frame.midY))
+        }
+        let xs = centers.map(\.x), ys = centers.map(\.y)
+        let spreadX = xs.max()! - xs.min()!, spreadY = ys.max()! - ys.min()!
+        return (spreadY < 12 && spreadX > 220) || (spreadX < 12 && spreadY > 220)
+    }
+
+    private func assertTopTabsWithoutSidebar(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(topTabsVisible(), "\(name): expected four top tabs and a closed sidebar", file: file, line: line)
     }
 
     // MARK: - First Log
 
     @MainActor
     func testFirstLog() throws {
-        let orientation: UIDeviceOrientation = isPad ? .landscapeLeft : .portrait
-        launch(orientation, arguments: ["-hasCompletedOnboarding", "NO"])
+        launch(.portrait, arguments: ["-hasCompletedOnboarding", "NO"])
         settle(2.5)
         capture("firstlog-welcome")
         tap(id: "onboarding.start")

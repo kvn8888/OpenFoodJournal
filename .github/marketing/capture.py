@@ -22,7 +22,11 @@ import sys
 
 DEVICES = {"phone": "iPhone 17 Pro Max", "pad": "iPad Pro 13-inch (M5)"}
 # Fixture presentation date. The status bar override shows it on iPad.
-STATUS_TIMES = ["2026-08-12T09:41:00+00:00", "2026-08-12T09:41:00.000Z", "2026-08-12 09:41:00 +0000", "9:41"]
+STATUS_TIMES = ["2026-08-12T09:41:00.000Z", "2026-08-12T09:41:00.000+00:00", "2026-08-12T16:41:00.000Z",
+                "2026-08-12T09:41:00+00:00", "2026-08-12 09:41:00 +0000"]
+EXPECTED_DATE = "Wed Aug 12"  # 12 August 2026 is a Wednesday
+TESTS = {"phone": ["testMainSurfaces", "testFirstLog"],
+         "pad": ["testMainSurfaces", "testFirstLog", "testPadLandscapeTopTabs"]}
 
 
 def main():
@@ -72,18 +76,39 @@ def main():
         run("boot", ["xcrun", "simctl", "boot", udid])
         run("bootstatus", ["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=900)
         run("appearance", ["xcrun", "simctl", "ui", udid, "appearance", "light"])
-        # simctl rejects some ISO spellings; try the date-bearing forms first and
-        # record the one accepted. "9:41" alone keeps the real date on iPad.
-        for index, value in enumerate(STATUS_TIMES):
-            code, _ = run(f"status-bar-{index}", ["xcrun", "simctl", "status_bar", udid, "override", "--time", value,
-                          "--operatorName", "", "--dataNetwork", "wifi", "--wifiMode", "active",
-                          "--wifiBars", "3", "--cellularMode", "notSupported",
-                          "--batteryState", "discharging", "--batteryLevel", "100"], check=False)
-            if code == 0:
-                manifest["statusBar"]["time"] = value
+        # simctl rejects some ISO spellings, and the iPad status bar has been
+        # seen to render an accepted 2026 date with the wrong weekday. Probe each
+        # accepted value on the home screen, OCR the status bar, and keep the
+        # first that reads "Wed Aug 12". Otherwise fall back to a time-only
+        # override (the iPad then shows the runner's real, self-consistent date).
+        def override(value):
+            return run(f"status-bar-{value.replace(':', '').replace(' ', '_')}", [
+                "xcrun", "simctl", "status_bar", udid, "override", "--time", value,
+                "--operatorName", "", "--dataNetwork", "wifi", "--wifiMode", "active",
+                "--wifiBars", "3", "--cellularMode", "notSupported",
+                "--batteryState", "discharging", "--batteryLevel", "100"], check=False)[0] == 0
+        probes = manifest["statusBar"]["probes"] = []
+        chosen = None
+        for value in STATUS_TIMES:
+            if not override(value):
+                probes.append({"value": value, "accepted": False})
+                continue
+            if kind == "phone":  # iPhone shows the time only
+                chosen = value
                 break
-        else:
-            raise RuntimeError("status bar override failed")
+            run("settle", ["sleep", "3"])
+            shot = logs / f"probe-{len(probes)}.png"
+            run(f"probe-shot-{len(probes)}", ["xcrun", "simctl", "io", udid, "screenshot", str(shot)])
+            _, text = run(f"probe-ocr-{len(probes)}", ["swift", str(Path(__file__).with_name("ocr.swift")), str(shot)], check=False)
+            probes.append({"value": value, "accepted": True, "ocr": " ".join(text.split())})
+            if EXPECTED_DATE in " ".join(text.split()):
+                chosen = value
+                break
+        if chosen is None:
+            chosen = "9:41"
+            if not override(chosen):
+                raise RuntimeError("status bar override failed")
+        manifest["statusBar"]["time"] = chosen
         common = ["xcodebuild", "-project", "OpenFoodJournal.xcodeproj", "-scheme", "OpenFoodJournalScreenshots",
                   "-configuration", "Debug",
                   "-destination", f"platform=iOS Simulator,id={udid},arch=arm64",
@@ -92,7 +117,7 @@ def main():
         run("build", common + ["build-for-testing"])
         env = os.environ.copy()
         env["TEST_RUNNER_OFJ_MARKETING_CAPTURE"] = "1"
-        for test in ("testMainSurfaces", "testFirstLog"):
+        for test in TESTS[kind]:
             bundle = logs / f"{test}.xcresult"
             code = 1
             for attempt in (1, 2):
@@ -133,7 +158,7 @@ def main():
                             "height": int.from_bytes(data[20:24], "big"),
                             "sha256": hashlib.sha256(data).hexdigest()})
         manifest["complete"] = all(t.get("failedTests") == 0 and t.get("passedTests") == 1
-                                   for t in manifest["tests"].values()) and len(manifest["tests"]) == 2
+                                   for t in manifest["tests"].values()) and len(manifest["tests"]) == len(TESTS[kind])
     finally:
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         print(json.dumps({k: manifest[k] for k in ("device", "complete", "tests")}, indent=2), flush=True)

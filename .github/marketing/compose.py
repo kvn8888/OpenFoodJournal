@@ -42,7 +42,11 @@ STORY = [
     {"id": "05-assistant", "eyebrow": "ASSISTANT",
      "headline": "Ask about\nwhat you ate.",
      "phone": {"shot": "assistant", "sub": "Chat about your journal using your own AI provider key."},
-     "pad": {"shot": "assistant", "sub": "Your chats stay beside the conversation. Uses your own AI provider key."}},
+     # iPad: no Assistant chat frame. At full-screen 13-inch widths the app
+     # always shows its thread column, which marketing must not show.
+     "pad": {"shot": "journal-protein-by-meal", "eyebrow": "JOURNAL", "slug": "protein-by-meal",
+             "headline": "See where your\nprotein came from.",
+             "sub": "Tap a meal to jump to it. Works for any nutrient you track."}},
     {"id": "06-first-log", "eyebrow": "FIRST LOG",
      "headline": "Practice your\nfirst log.",
      "phone": {"shot": "firstlog-logged", "sub": "Try the + button with sample foods. Practice entries are not saved."},
@@ -54,10 +58,13 @@ STORY = [
 ]
 
 # App Store Connect accepted sizes (asc screenshots sizes --all, checked 2026-11-29):
-# APP_IPHONE_69 1320x2868 portrait; APP_IPAD_PRO_3GEN_129 2752x2064 landscape.
-CANVAS = {"phone": (1320, 2868), "pad": (2752, 2064)}
-# Display corner radius in screenshot pixels (points x scale), approximate.
+# APP_IPHONE_69 1320x2868 portrait; APP_IPAD_PRO_3GEN_129 2064x2752 portrait.
+# iPad is portrait: 13-inch portrait shows the four top tabs with the sidebar
+# closed (Kevin, 2026-11-29) and still uses the wide Design A layout.
+CANVAS = {"phone": (1320, 2868), "pad": (2064, 2752)}
+# Display corner radius in screenshot pixels at native capture width, approximate.
 SCREEN_RADIUS = {"phone": 55 * 3, "pad": 18 * 2}
+NATIVE_WIDTH = {"phone": 1320, "pad": 2064}
 
 INK = (20, 18, 16)
 SUB = (88, 80, 72)
@@ -87,12 +94,9 @@ def vertical_gradient(size, top, bottom):
 def load_capture(path, kind):
     image = Image.open(path)
     image.load()
-    rotated = False
-    if kind == "pad" and image.height > image.width:
-        # Landscape-left frames come back in the portrait framebuffer.
-        image = image.transpose(Image.Transpose.ROTATE_270)
-        rotated = True
-    return image.convert("RGB"), rotated
+    if image.size != (NATIVE_WIDTH[kind], CANVAS[kind][1] if kind == "pad" else 2868):
+        raise ValueError(f"{path}: unexpected capture size {image.size}")
+    return image.convert("RGB"), False
 
 
 def rounded_mask(size, radius):
@@ -106,7 +110,7 @@ def device(shot, kind):
     """Return an RGBA device: the unedited capture inside a neutral bezel."""
     sw, sh = shot.size
     bezel = round(sw * (0.022 if kind == "phone" else 0.016))
-    radius_screen = SCREEN_RADIUS[kind] * sw / (1320 if kind == "phone" else 2752)
+    radius_screen = SCREEN_RADIUS[kind] * sw / NATIVE_WIDTH[kind]
     radius_outer = radius_screen + bezel
     frame = Image.new("RGBA", (sw + 2 * bezel, sh + 2 * bezel), (0, 0, 0, 0))
     body = rounded_mask(frame.size, radius_outer)
@@ -146,12 +150,11 @@ def compose_one(item, kind, shot, fonts):
         margin, top, head_size, sub_size, sub_lines_max, after_head = 96, 150, 116, 46, 2, 22
         device_width = 1060
     else:
-        margin, top, head_size, sub_size, sub_lines_max, after_head = 150, 120, 112, 48, 1, 14
-        device_width = 2080
-    eyebrow_f = font(fonts, "Inter-Bold.ttf", 40)
+        margin, top, head_size, sub_size, sub_lines_max, after_head = 150, 150, 132, 54, 2, 24
+        device_width = 1640
+    eyebrow_f = font(fonts, "Inter-Bold.ttf", 40 if kind == "phone" else 46)
     text_width = W - 2 * margin
-    lines_of = (lambda s: s["headline"].split("\n")) if kind == "phone" else \
-        (lambda s: [s["headline"].replace("\n", " ")])
+    lines_of = lambda s: s[kind].get("headline", s["headline"]).split("\n")
     head_lines = lines_of(item)
     # One headline size for the whole family: shrink only if the longest line
     # in the set would not fit.
@@ -166,7 +169,7 @@ def compose_one(item, kind, shot, fonts):
     y = top
     bar_h = 14
     draw.rounded_rectangle((margin, y + 12, margin + 64, y + 12 + bar_h), bar_h // 2, fill=accent)
-    draw.text((margin + 88, y), item["eyebrow"], font=eyebrow_f, fill=SUB)
+    draw.text((margin + 88, y), spec.get("eyebrow", item["eyebrow"]), font=eyebrow_f, fill=SUB)
     y += 92
     line_gap = round(head_size * 1.06)
     for line in head_lines:
@@ -181,11 +184,11 @@ def compose_one(item, kind, shot, fonts):
         draw.text((margin, y), line, font=sub_f, fill=SUB)
         y += sub_gap
     # Fixed text-block height, so every device in a family sits at the same place.
-    text_bottom = top + 92 + line_gap * (2 if kind == "phone" else 1) + after_head + sub_gap * sub_lines_max
+    text_bottom = top + 92 + line_gap * 2 + after_head + sub_gap * sub_lines_max
 
     # Device: scale the capture uniformly to fit, then frame it.
-    gap = 64 if kind == "phone" else 56
-    min_bottom = 72 if kind == "phone" else 64
+    gap = 64 if kind == "phone" else 72
+    min_bottom = 72 if kind == "phone" else 96
     dy = text_bottom + gap
     bezel_ratio = 0.022 if kind == "phone" else 0.016
     fit_width = (H - dy - min_bottom) / (shot.height / shot.width + 2 * bezel_ratio)
@@ -223,7 +226,7 @@ def main():
                 raise ValueError(f"{raw} does not match its capture manifest")
             shot, rotated = load_capture(raw, kind)
             image, geometry = compose_one(item, kind, shot, fonts)
-            filename = f"{index:02d}-{item['id'][3:]}.png"
+            filename = f"{index:02d}-{item[kind].get('slug', item['id'][3:])}.png"
             path = target / filename
             image.save(path, optimize=True)
             check = Image.open(path)
@@ -231,7 +234,7 @@ def main():
                 "kind": kind, "file": f"{folder}/{filename}", "size": list(check.size),
                 "mode": check.mode, "bytes": path.stat().st_size,
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                "headline": item["headline"].replace("\n", " "), "sub": item[kind]["sub"],
+                "headline": item[kind].get("headline", item["headline"]).replace("\n", " "), "sub": item[kind]["sub"],
                 "source": {"capture": f"captures-{kind}/raw/{name}.png", "sha256": digest,
                            "pixels": [shot.width, shot.height], "rotated90": rotated,
                            "sourceCommit": manifest["sourceCommit"], "appTree": manifest["appTree"],
@@ -243,7 +246,7 @@ def main():
 
 
 def contact_sheets(out, report):
-    for kind, folder, cols, thumb_w in (("phone", "iphone-6.9", 4, 300), ("pad", "ipad-13", 2, 600)):
+    for kind, folder, cols, thumb_w in (("phone", "iphone-6.9", 4, 300), ("pad", "ipad-13", 4, 300)):
         items = [i for i in report["items"] if i["kind"] == kind]
         thumbs = []
         for i in items:
@@ -267,14 +270,14 @@ def contact_sheets(out, report):
             '<title>OFJ store artwork</title><style>'
             'body{font:15px -apple-system,system-ui,sans-serif;margin:0;padding:16px;background:#f3efe9;color:#1a1714}'
             'h2{margin:24px 0 8px}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}'
-            '.grid.pad{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}'
+            '.grid.pad{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}'
             'img{width:100%;height:auto;display:block;border-radius:8px}figure{margin:0}'
             'figcaption{font-size:12px;color:#6b6259;padding:4px 0;overflow-wrap:anywhere}</style>'
             '<h1>OFJ App Store artwork (draft, not uploaded)</h1>'
             '<p><img src="contact-iphone-6.9.jpg" alt="iPhone contact sheet" style="max-width:640px"></p>'
             '<h2>iPhone 6.9″ · 1320×2868</h2><div class="grid">'
             + "".join(c for c in cards if 'class="phone"' in c) +
-            '</div><h2>iPad 13″ · 2752×2064</h2><div class="grid pad">'
+            '</div><h2>iPad 13″ · 2064×2752</h2><div class="grid pad">'
             + "".join(c for c in cards if 'class="pad"' in c) + '</div></html>')
     (out / "index.html").write_text(page)
 
