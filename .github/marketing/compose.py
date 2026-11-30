@@ -27,17 +27,19 @@ STORY = [
      "headline": "Your whole day,\nat a glance.",
      "phone": {"shot": "journal", "sub": "Meals, calories and every macro you track, in one Journal."},
      "pad": {"shot": "journal", "sub": "Meals on the left. What is left for today on the right."}},
-    {"id": "02-fits", "eyebrow": "SHELF",
-     "headline": "See what fits\nthe rest of your day.",
-     "phone": {"shot": "saved-foods", "sub": "Suggestions come from foods you already keep on your Shelf."},
-     "pad": {"shot": "journal-shelf-log", "sub": "Log a Shelf suggestion at the amount that fits."}},
+    # Shelf copy describes what the engine does (today's goals plus weekly
+    # pace), not "fits": its 1.5-serving pick can exceed today's goal alone.
+    {"id": "02-shelf", "eyebrow": "SHELF",
+     "headline": "Good fits from\nfoods on your Shelf.",
+     "phone": {"shot": "saved-foods", "sub": "Shelf ranks foods you keep against today's goals and your weekly pace."},
+     "pad": {"shot": "saved-foods", "sub": "Ranked against today's goals and your weekly pace."}},
     {"id": "03-saved-foods", "eyebrow": "SAVED FOODS",
      "headline": "Know what a food adds\nbefore you log it.",
      "phone": {"shot": "log-food", "sub": "Pick a serving and see the day's total update."},
-     "pad": {"shot": "saved-foods-preview", "sub": "Select a saved food to preview your day after logging it."}},
+     "pad": {"shot": "log-food", "sub": "Pick a serving and see the day's total update."}},
     {"id": "04-history", "eyebrow": "HISTORY",
      "headline": "Spot the trend,\nnot just today.",
-     "phone": {"shot": "history", "sub": "Calendar rings and weekly averages against your goals."},
+     "phone": {"shot": "history", "sub": "Calendar rings show how each day compared with your goals."},
      "pad": {"shot": "history", "sub": "Calendar and weekly trend, side by side."}},
     {"id": "05-assistant", "eyebrow": "ASSISTANT",
      "headline": "Ask about\nwhat you ate.",
@@ -46,7 +48,7 @@ STORY = [
      # always shows its thread column, which marketing must not show.
      "pad": {"shot": "journal-protein-by-meal", "eyebrow": "JOURNAL", "slug": "protein-by-meal",
              "headline": "See where your\nprotein came from.",
-             "sub": "Tap a meal to jump to it. Works for any nutrient you track."}},
+             "sub": "Tap a meal to jump to it. Switch nutrients in the overview."}},
     {"id": "06-first-log", "eyebrow": "FIRST LOG",
      "headline": "Practice your\nfirst log.",
      "phone": {"shot": "firstlog-logged", "sub": "Try the + button with sample foods. Practice entries are not saved."},
@@ -72,7 +74,7 @@ PAPER_TOP = (253, 248, 241)
 PAPER_BOTTOM = (246, 236, 224)
 BEZEL = (24, 24, 26)
 ACCENTS = {  # OFJ macro colours, used only as small brand marks outside the app
-    "01-journal": (255, 149, 0), "02-fits": (52, 199, 89), "03-saved-foods": (0, 122, 255),
+    "01-journal": (255, 149, 0), "02-shelf": (52, 199, 89), "03-saved-foods": (0, 122, 255),
     "04-history": (52, 199, 89), "05-assistant": (0, 122, 255), "06-first-log": (255, 149, 0),
     "07-assistant-setup": (128, 112, 230),
 }
