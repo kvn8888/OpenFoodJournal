@@ -1,5 +1,8 @@
 What’s New in OpenFoodJournal 1.6
 
+Assistant in the background
+• Switch apps while the Assistant works. When iOS grants background time, a Live Activity shows whether it’s waiting for a response or processing results. If the run pauses, reopen the chat and tap Continue. Changes to your journal still wait for your approval.
+
 Saved Foods and Siri
 • Food Bank is now Saved Foods. Search with any combination of brand and food words, in any order. Partial words work too, including in the archive.
 • See which foods are on your Shelf beside their names, with macros on one line.
@@ -19,6 +22,11 @@ Photos and the Assistant
 • Search past chats by title or message text. Conversations spanning multiple days show date headers. Swipe left across a conversation to peek at individual send times, or jump straight to the latest message.
 • Expand the activity line to see which tools the Assistant used. Each search or action appears once as it moves from start to finish.
 
+Interface updates
+• The + button opens into the attachment menu, and the Fast/Smart picker opens from its own control. Tap outside either menu to dismiss it. Photos move from the camera into the composer and into the conversation when you send.
+• Chat text softens gradually as it passes behind the composer. A circular down arrow takes you to the newest message. Swipe open the chat sidebar and tap Search to bring the search field just above the keyboard.
+• New tab icons distinguish Journal, Saved Foods, History, and Assistant. The selected calendar day’s shadow now fits inside the week strip.
+
 On iPad
 • Keep meals beside your remaining daily goals, or see how much protein came from each meal. Select a saved food to preview what a serving would add before logging it.
 • In a wide window, browse the History calendar beside its chart or switch chats while the conversation stays in view. The layout adapts when you rotate or narrow the window.
@@ -26,5 +34,5 @@ On iPad
 Also in this update
 • After scanning a barcode, see whether Open Food Facts found nutrition information. When contributions are enabled, you can choose to share a nutrition-label photo publicly.
 • Older Assistant photo thumbnails take up less space as your conversations grow.
-• More reliable long conversations and recovery after an interruption. Fixed a crash when pressing and holding a sent photo message.
-• Improved scan controls near the edges of the screen, the selected day’s calendar shadow, and number entry with regional decimal separators.
+• Improved reliability in long conversations and fixed a crash when pressing and holding a sent photo message.
+• Adjusted scan controls near screen edges and improved number entry with regional decimal separators.

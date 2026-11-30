@@ -47,6 +47,8 @@ struct WhatsNewSheet: View {
     }
 
     @ViewBuilder private var currentHighlights: some View {
+        FeatureRow(icon: "waveform.path", color: .teal, title: "Follow the Assistant in the background",
+                   description: "Switch apps while the Assistant works. When iOS grants background time, a Live Activity shows its progress. If it pauses, reopen the chat and tap Continue.")
         if UIDevice.current.userInterfaceIdiom == .pad {
             FeatureRow(icon: "ipad", color: .indigo, title: "Your day on iPad",
                        description: "See meals beside your remaining goals. In Saved Foods, select a food to see what a serving would add.")
@@ -56,6 +58,10 @@ struct WhatsNewSheet: View {
         if AssistantScanHandoffFeature.isEnabled() {
             FeatureRow(icon: "camera", color: .blue, title: "Ask about a meal or label",
                        description: "Review your photos, add another angle, then send them to an Assistant draft. Add a question before you hit Send.")
+        }
+        if AssistantComposerMotionFeature.isEnabled() {
+            FeatureRow(icon: "plus.bubble", color: .blue, title: "New controls in the composer",
+                       description: "Tap + for attachments or Fast/Smart to switch modes. Each menu opens from its button. Photos move from the camera into your draft, then into the conversation when you send.")
         }
         if AssistantSavedPromptsFeature.isEnabled() {
             FeatureRow(icon: "text.badge.plus", color: .purple, title: "Keep a prompt you use often",
