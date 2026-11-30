@@ -34,6 +34,8 @@ struct SettingsView: View {
     @AppStorage(AIProviderSettings.azureSolDeploymentKey) private var azureSolDeployment: String = ""
     @AppStorage(AIProviderSettings.azureTerraDeploymentKey) private var azureTerraDeployment: String = ""
     @AppStorage(AIProviderSettings.azureDefaultModelKey) private var azureDefaultModelRawValue: String = AIProviderSettings.defaultAzureModel.rawValue
+    @AppStorage(AIProviderSettings.azureSmartModelKey) private var azureSmartModel: String = AzureAssistantModel.sol.rawValue
+    @AppStorage(AIProviderSettings.azureFastModelKey) private var azureFastModel: String = AzureAssistantModel.terra.rawValue
     @AppStorage(AIProviderSettings.openAIFastModelKey) private var openAIFastModel: String = AIProviderSettings.defaultOpenAIFastModel
     @AppStorage(AIProviderSettings.openAISmartModelKey) private var openAISmartModel: String = AIProviderSettings.defaultOpenAISmartModel
     @AppStorage(AIProviderSettings.anthropicFastModelKey) private var anthropicFastModel: String = AIProviderSettings.defaultAnthropicFastModel
@@ -45,11 +47,13 @@ struct SettingsView: View {
     @AppStorage(AIProviderSettings.openAICompatibleEmojiModelKey) private var openAICompatibleEmojiModel: String = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleFastModelKey) private var openAICompatibleFastModel: String = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleSmartModelKey) private var openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel
+    @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) private var openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel
     @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var foodIconImageProviderRawValue: String = FoodIconImageProvider.gemini.rawValue
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var chatContextBudgetRawValue: String = ChatContextBudget.balanced.rawValue
     @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodEmojis: Bool = false
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages: Bool = false
+    @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) private var showJournalFoodImages = JournalAppearanceSettings.defaultShowFoodImages
     @AppStorage(PinnedMicronutrientSettings.idsKey) private var pinnedMicronutrientIDsRaw = ""
     @AppStorage(ChatModelPreference.storageKey) private var chatModelPreferenceRawValue: String = ChatModelPreference.fast.rawValue
@@ -91,6 +95,7 @@ struct SettingsView: View {
     @State private var exaConnectionInProgress = false
 
     @State private var showOnboarding = false
+    @State private var showWhatsNew = false
     /// Shown when the user tries to export but has logged no food yet.
     @State private var showNoDataAlert = false
     @State private var showNoGeminiLogsAlert = false
@@ -107,9 +112,49 @@ struct SettingsView: View {
     @State private var showHealthKitSyncResult = false
     @State private var healthKitSyncResultMessage = ""
     @State private var showHealthKitRepairConfirmation = false
+    @State private var showPreviewHealthKitConfirmation = false
+
+    private var healthKitToggleBinding: Binding<Bool> {
+        Binding(
+            get: { healthKitEnabled },
+            set: { wantsEnabled in
+                if wantsEnabled && OFJBuildEnvironment.current.requiresHealthKitOptInWarning {
+                    showPreviewHealthKitConfirmation = true
+                } else {
+                    healthKitEnabled = wantsEnabled
+                    if wantsEnabled {
+                        Task { await healthKit.requestAuthorization() }
+                    }
+                }
+            }
+        )
+    }
 
     var body: some View {
         Form {
+            if OFJBuildEnvironment.current.showsEnvironmentDiagnosticsInSettings {
+                Section {
+                    LabeledContent("Environment") {
+                        Text(OFJBuildEnvironment.current.displayName)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(OFJBuildEnvironment.current == .preview ? .orange : .secondary)
+                    }
+                    LabeledContent(
+                        "Bundle ID",
+                        value: Bundle.main.bundleIdentifier
+                            ?? OFJBuildEnvironment.current.expectedBundleIdentifier
+                    )
+                    LabeledContent(
+                        "iCloud Container",
+                        value: MacrosApp.cloudKitContainerIdentifier
+                    )
+                } header: {
+                    Text("Build Environment")
+                } footer: {
+                    Text("This build uses an isolated bundle identifier and private iCloud container, separate from the App Store OpenFoodJournal app.")
+                }
+            }
+
             // MARK: Appearance
             Section {
                 Picker("Accent Color", selection: $accentThemeRawValue) {
@@ -124,6 +169,13 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.navigationLink)
+                NavigationLink {
+                    JournalBackgroundEditor()
+                } label: {
+                    JournalBackgroundRow()
+                }
+                Toggle("Show Food Images", isOn: $showJournalFoodImages)
+                    .onChange(of: showJournalFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
             } header: {
                 Text("Appearance")
             } footer: {
@@ -131,15 +183,6 @@ struct SettingsView: View {
             }
 
             // MARK: Goals
-            Section {
-                Toggle("Show Food Images", isOn: $showJournalFoodImages)
-                    .onChange(of: showJournalFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
-            } header: {
-                Text("Journal")
-            } footer: {
-                Text("Show existing Food Bank images beside journal entries, with placeholders when unavailable. This does not generate images or make AI requests.")
-            }
-
             Section("Goals") {
                 NavigationLink("Daily Macro Goals") {
                     GoalsEditorView()
@@ -339,10 +382,12 @@ struct SettingsView: View {
 
                         azureDeploymentRow(
                             model: .sol,
+                            modelSlug: $azureSmartModel,
                             deployment: $azureSolDeployment
                         )
                         azureDeploymentRow(
                             model: .terra,
+                            modelSlug: $azureFastModel,
                             deployment: $azureTerraDeployment
                         )
 
@@ -617,6 +662,14 @@ struct SettingsView: View {
                             }
                         }
 
+                        if selectedFoodIconImageProvider == .openAI {
+                            apiKeyRow(providerName: "OpenAI", placeholder: "Paste your OpenAI API key",
+                                      input: $openAIAPIKeyInput, hasKey: $hasOpenAIAPIKey,
+                                      account: KeychainService.openAIAPIKeyAccount)
+                            TextField("Image model", text: $openAIImageModel)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
                         if selectedFoodIconImageProvider == .openAICompatible {
                             openAICompatibleEndpointRows
 
@@ -662,7 +715,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Food Bank")
+                    Text("Saved Foods")
                 } footer: {
                     Text(foodBankFooterText)
                 }
@@ -739,14 +792,18 @@ struct SettingsView: View {
 
                 // MARK: Integrations
                 Section {
-                    Toggle(isOn: $healthKitEnabled) {
+                    Toggle(isOn: healthKitToggleBinding) {
                         Label("Write to Apple Health", systemImage: "heart.fill")
                             .foregroundStyle(.red)
                     }
-                    .onChange(of: healthKitEnabled) { _, enabled in
-                        if enabled {
-                            Task { await healthKit.requestAuthorization() }
-                        }
+
+                    if OFJBuildEnvironment.current.requiresHealthKitOptInWarning && !healthKitEnabled {
+                        Label(
+                            "Off by default in OFJ Preview so UAT entries do not mix with your real Apple Health history.",
+                            systemImage: "shield.lefthalf.filled"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
 
                     if healthKitEnabled && !healthKit.isAuthorized {
@@ -775,8 +832,9 @@ struct SettingsView: View {
                     }
                     .disabled(!healthKitEnabled || isSyncingHealthKit)
 
+                    #if !PREVIEW || OFF_LABEL_UPLOAD
                     Toggle(isOn: $offContributeEnabled) {
-                        Label("Contribute to Open Food Facts", systemImage: "globe.americas")
+                        Label("Offer to share label photos", systemImage: "globe.americas")
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -785,10 +843,15 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(offContributionSuccessCount > 0 ? .green : .secondary)
                     }
+                    #endif
                 } header: {
                     Text("Integrations")
                 } footer: {
-                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. Successful Open Food Facts contributions are recorded on this device; if the count stays at zero, no upload has been confirmed.")
+                    #if PREVIEW && !OFF_LABEL_UPLOAD
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only.")
+                    #else
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. After a barcode scan, you can choose a package photo to share with Open Food Facts. Saving a meal doesn’t post it to Open Food Facts.")
+                    #endif
                 }
 
                 // MARK: Data
@@ -846,6 +909,10 @@ struct SettingsView: View {
 
                 // MARK: About
                 Section("About") {
+                    Button { showWhatsNew = true } label: {
+                        Label("What’s New", systemImage: "sparkles")
+                    }
+
                     Button {
                         showOnboarding = true
                     } label: {
@@ -902,6 +969,7 @@ struct SettingsView: View {
                 scanService.resumeQueuedFoodIconImageGeneration()
             }
         }
+        .sheet(isPresented: $showWhatsNew) { WhatsNewSheet() }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
         }
@@ -939,6 +1007,19 @@ struct SettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(healthKitSyncResultMessage)
+        }
+        .confirmationDialog(
+            "Enable Apple Health in Preview?",
+            isPresented: $showPreviewHealthKitConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Enable for Debugging", role: .destructive) {
+                healthKitEnabled = true
+                Task { await healthKit.requestAuthorization() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Apple Health is shared across all apps on this iPhone. Enabling this in OFJ Preview will write test meals into your real Apple Health data alongside OpenFoodJournal.\n\nOnly enable this when investigating a HealthKit issue. You can remove Preview samples afterward in Health → Sharing → Apps → OFJ Preview → Delete All Data.")
         }
         .confirmationDialog(
             "Repair Apple Health Nutrition?",
@@ -1088,7 +1169,7 @@ struct SettingsView: View {
         case .gemini, .openRouter:
             "Fast uses the lightweight model; Smart uses the deeper model. Context is compacted before reaching the selected limit."
         case .azureOpenAI:
-            "Deployment names are the identifiers configured in your Azure resource. Limits come from the app's dated capability catalog; connection tests check reachability. Azure calls are stateless and API keys stay in Keychain."
+            "For each tier, enter the base model slug (for example, gpt-6.1-sol) and your Azure deployment name. The slug is used for model limits and pricing; the deployment routes requests through Responses. Unknown models use a conservative context limit until runtime metadata is available. API keys stay in Keychain."
         case .openAI:
             "OpenAI uses the Responses API with stateless, portable conversation replay. Model slugs remain editable and capabilities refresh from the runtime catalog."
         case .anthropic:
@@ -1096,16 +1177,21 @@ struct SettingsView: View {
         case .museSpark:
             "Muse Spark uses Meta's OpenAI-compatible Model API. The model slug is runtime-editable so app updates are not required when Meta changes models."
         case .openAICompatible:
-            "Connects to any OpenAI-compatible /chat/completions endpoint via the base URL above — Meta Model API, LiteLLM, OpenRouter-style gateways, or self-hosted vLLM. Fast and Smart slugs are runtime-editable."
+            "Uses the Chat Completions API at the base URL above. For an Azure resource, select Azure OpenAI instead: it uses Responses and supports custom model slugs and deployment names. Fast and Smart slugs are runtime-editable."
         }
     }
 
     @ViewBuilder
     private func azureDeploymentRow(
         model: AzureAssistantModel,
+        modelSlug: Binding<String>,
         deployment: Binding<String>
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            TextField("\(model.displayName) base model slug", text: modelSlug)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("settings.azure-model.\(model.rawValue)")
             TextField("\(model.displayName) deployment name", text: deployment)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -1167,7 +1253,7 @@ struct SettingsView: View {
                     return
                 }
                 let descriptor = ChatModelCatalog.azureDescriptor(
-                    model: model,
+                    baseModelID: AIProviderSettings.azureBaseModelID(for: model),
                     deployment: trimmedDeployment
                 )
                 let proxy = AzureOpenAIChatModelProxy(
@@ -1363,6 +1449,7 @@ struct SettingsView: View {
     private var selectedFoodIconModeHasKey: Bool {
         guard useGeneratedFoodIconImages else { return selectedAIProviderHasKey }
         switch selectedFoodIconImageProvider {
+        case .openAI: return hasOpenAIAPIKey
         case .gemini: return hasAPIKey
         case .openAICompatible: return hasOpenAICompatibleAPIKey
         }
@@ -1375,8 +1462,10 @@ struct SettingsView: View {
     }
 
     private var foodBankFooterText: String {
-        let base = "When icon generation and generated images are enabled, each newly saved Food Bank item is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
+        let base = "When icon generation and generated images are enabled, each newly saved food is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
         switch selectedFoodIconImageProvider {
+        case .openAI:
+            return base + " OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
             return base + " Image mode uses Gemini 3.1 Flash Lite Image with your Gemini key and stores compact 160 px JPEG thumbnails."
         case .openAICompatible:
@@ -1498,9 +1587,7 @@ struct SettingsView: View {
 
     private var offContributionStatusText: String {
         guard offContributionSuccessCount > 0 else {
-            return offContributeEnabled
-                ? "Enabled, but no successful uploads have been recorded."
-                : "Disabled. No successful uploads have been recorded."
+            return "No confirmed uploads yet."
         }
 
         let countText = offContributionSuccessCount == 1
@@ -1595,6 +1682,8 @@ struct SettingsView: View {
                     azureSolDeployment: azureSolDeployment,
                     azureTerraDeployment: azureTerraDeployment,
                     azureDefaultModel: azureDefaultModelRawValue,
+                    azureSmartModel: azureSmartModel,
+                    azureFastModel: azureFastModel,
                     openAIFastModel: openAIFastModel,
                     openAISmartModel: openAISmartModel,
                     anthropicFastModel: anthropicFastModel,
@@ -1606,11 +1695,13 @@ struct SettingsView: View {
                     openAICompatibleEmojiModel: openAICompatibleEmojiModel,
                     openAICompatibleFastModel: openAICompatibleFastModel,
                     openAICompatibleSmartModel: openAICompatibleSmartModel,
+                    openAIImageModel: openAIImageModel,
                     openAICompatibleImageModel: openAICompatibleImageModel,
                     foodIconImageProvider: foodIconImageProviderRawValue,
                     chatContextBudget: chatContextBudgetRawValue,
                     useGeneratedFoodIconImages: useGeneratedFoodIconImages,
                     showJournalFoodImages: showJournalFoodImages,
+                    journalPalette: JournalPalette.read(journalPaletteData),
                     pinnedMicronutrientIDs: PinnedMicronutrientSettings.decode(pinnedMicronutrientIDsRaw),
                     offContributeEnabled: offContributeEnabled,
                     breakfastStartMinutes: mealTimeSettings.breakfastStartMinutes,
@@ -1670,6 +1761,8 @@ struct SettingsView: View {
             azureSolDeployment = backup.appSettings.azureSolDeployment
             azureTerraDeployment = backup.appSettings.azureTerraDeployment
             azureDefaultModelRawValue = backup.appSettings.azureDefaultModel
+            azureSmartModel = backup.appSettings.azureSmartModel
+            azureFastModel = backup.appSettings.azureFastModel
             openAIFastModel = backup.appSettings.openAIFastModel
             openAISmartModel = backup.appSettings.openAISmartModel
             anthropicFastModel = backup.appSettings.anthropicFastModel
@@ -1681,10 +1774,12 @@ struct SettingsView: View {
             openAICompatibleEmojiModel = backup.appSettings.openAICompatibleEmojiModel
             openAICompatibleFastModel = backup.appSettings.openAICompatibleFastModel
             openAICompatibleSmartModel = backup.appSettings.openAICompatibleSmartModel
+            openAIImageModel = backup.appSettings.openAIImageModel
             openAICompatibleImageModel = backup.appSettings.openAICompatibleImageModel
             foodIconImageProviderRawValue = backup.appSettings.foodIconImageProvider
             chatContextBudgetRawValue = backup.appSettings.chatContextBudget
             useGeneratedFoodIconImages = backup.appSettings.useGeneratedFoodIconImages
+            journalPaletteData = backup.appSettings.journalPalette?.encoded ?? Data()
             showJournalFoodImages = backup.appSettings.showJournalFoodImages
             pinnedMicronutrientIDsRaw = PinnedMicronutrientSettings.encode(backup.appSettings.pinnedMicronutrientIDs)
             offContributeEnabled = backup.appSettings.offContributeEnabled

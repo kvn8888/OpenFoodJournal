@@ -33,7 +33,11 @@ enum ScreenshotConfiguration {
     static func prepare() {
         guard isEnabled else { return }
         NSTimeZone.default = TimeZone(secondsFromGMT: 0)!
-        UIView.setAnimationsEnabled(false)
+        // A composer motion recording needs real animations; stills do not.
+        // `OFJ_RECORD_MOTION=1` keeps them for the iPad design recordings.
+        if !AssistantComposerDemo.isActive && ProcessInfo.processInfo.environment["OFJ_RECORD_MOTION"] != "1" {
+            UIView.setAnimationsEnabled(false)
+        }
         let defaults = UserDefaults.standard
         // Explicit values make fresh and repeated launches produce the same UI.
         defaults.set(false, forKey: "healthkit.enabled")
@@ -67,7 +71,9 @@ enum ScreenshotFixtures {
         }
         let date = ScreenshotConfiguration.referenceDate
         let preferences = Preferences.current(in: context)
-        preferences.shelfRecommendationsEnabled = false
+        // Shelf stays off for the established gallery; the iPad design review
+        // opts in so the Journal overview can show its Shelf fits.
+        preferences.shelfRecommendationsEnabled = ProcessInfo.processInfo.environment["OFJ_FIXTURE_SHELF"] == "1"
         preferences.ringSlot4 = "fiber"
         preferences.ringSlot5 = "sodium"
         let emojis = ["🥣", "🥑", "🍲", "🥛", "🥗", "🫐"]

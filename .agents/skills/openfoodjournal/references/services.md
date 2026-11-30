@@ -84,6 +84,20 @@ turn order even when tasks finish out of order. Diagnostics are metadata-only:
 never record prompts, answers, arguments/results, journal/HealthKit values,
 URLs/source content, or attachments.
 
+### Custom instructions (`AssistantCustomInstructions.swift`)
+
+`ChatService.systemPrompt()` uses `customInstructionsProvider()` (default:
+`AssistantCustomInstructions.activeOverride()`; nil in Release, when off, or
+when blank) in place of `systemInstructionPrefix` only. A custom prompt is
+followed by `AssistantCustomInstructions.appBoundaries` (approval cards are
+app-enforced, fetched content is untrusted evidence, no diagnosis), then the
+unchanged date/intake/goals snapshot and the recorded approval outcomes. Tools,
+approvals, compaction, and every provider adapter are unchanged. Title,
+checkpoint-summary, Siri, and scan prompts never use it. Settings shows the
+real default through `ChatService.defaultInstructions`. The text is never
+logged or mirrored; it travels only in the user's own provider request and in
+exported JSON backups.
+
 ## Runtime model metadata (`RuntimeModelCatalog.swift`)
 
 `RuntimeModelCatalog` downloads `https://models.dev/api.json`, retains only the
@@ -239,3 +253,15 @@ func clearAIDiagnostics() async
 ## UserGoals (`OpenFoodJournal/Models/UserGoals.swift`)
 
 Not a "service" per se, but injected the same way. Holds daily macro targets in `@AppStorage`. See [models.md](models.md).
+
+### Open Food Facts contributions in Preview
+
+Barcode lookups and Food Bank searches work independently of uploads. Preview Settings shows contribution controls only in builds with the label upload flow (`OFF_LABEL_UPLOAD`, introduced with PR #156). Preserve the saved opt-in and backup field when the controls are hidden.
+
+### Assistant photo storage
+
+`AssistantPhotoStore` backfills saved conversation photos at launch, foreground and successful sends/edits. `AssistantPhotoCloud` uses the build's private container and an app-owned `OFJAssistantPhoto` record in its default zone. Only a verified upload can release the mirrored original. On a cache miss, scrolling requests the preview field; opening, editing, replaying an admitted attachment or reading its source requests the original. Offline or failed reads surface an error.
+
+`AssistantPhotoCache` uses Caches for disposable files. Encoded thumbnails share 5,000,000 bytes: newest 8 at up to 720 px, next 24 at 320 px, older at 128 px, with oldest-first eviction. Downloaded originals have a separate 3,000,000-byte limit. Pending uploads and files used by a current operation are outside those budgets.
+
+Before distributing the migration, validate a signed-in round trip in the appropriate development container and promote the app-owned record type (asset `photo`, bytes `preview`) and additive mirrored schema to that environment's production schema. Older clients cannot hydrate an offloaded image. The Debug simulator fixture uses `OFJ_UI_TEST_MODE=1 -ofj-image-heavy-thread` with a simulated private store.

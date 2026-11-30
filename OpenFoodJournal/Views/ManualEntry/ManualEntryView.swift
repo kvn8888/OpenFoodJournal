@@ -2,6 +2,7 @@
 // AGPL-3.0 License
 
 import SwiftUI
+import UIKit
 import SwiftData
 
 // Shared focus field enum — fileprivate so MacroInputRow can access it.
@@ -76,6 +77,10 @@ struct ManualEntryView: View {
     @Environment(\.dismiss) private var dismiss
 
     let defaultDate: Date
+    private var scannedBarcode: String?
+    private var allowsContribution = false
+    @AppStorage("off.contributeEnabled") private var contributionsEnabled = false
+    @State private var sentLabel = false
 
     /// Optional food data to pre-fill the form with. OFF search and future
     /// providers use this so users can review/edit before saving.
@@ -109,11 +114,19 @@ struct ManualEntryView: View {
     @State private var newMicroUnit = "g"
 
     @FocusState private var focusedField: ManualEntryField?
+    @State private var focusedNumericField: ManualEntryField?
 
     /// Convenience initializer without pre-fill (backwards compatible)
     init(defaultDate: Date) {
         self.defaultDate = defaultDate
         self.prefill = nil
+    }
+
+    init(defaultDate: Date, barcode: String, product: OFFProduct?, allowsContribution: Bool) {
+        self.defaultDate = defaultDate
+        self.prefill = product.map(ManualEntryPrefill.init(product:))
+        self.scannedBarcode = barcode
+        self.allowsContribution = allowsContribution
     }
 
     /// Initializer with an OFF product to pre-fill the form
@@ -136,15 +149,31 @@ struct ManualEntryView: View {
 
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
-        && Double(calories) != nil
-        && Double(protein) != nil
-        && Double(carbs) != nil
-        && Double(fat) != nil
+        && OFJNumericInput.parse(calories) != nil
+        && OFJNumericInput.parse(protein) != nil
+        && OFJNumericInput.parse(carbs) != nil
+        && OFJNumericInput.parse(fat) != nil
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                if let scannedBarcode {
+                    Section {
+                        LabeledContent("Barcode", value: scannedBarcode)
+                        if sentLabel {
+                            Label("Label photo shared", systemImage: "checkmark")
+                        } else if contributionsEnabled && allowsContribution {
+                            NavigationLink("Share a label photo") {
+                                OFFLabelContributionView(code: scannedBarcode) { sentLabel = true }
+                            }
+                        }
+                    } header: {
+                        Text(prefill == nil ? "No nutrition found on Open Food Facts" : "From Open Food Facts")
+                    } footer: {
+                        if prefill == nil { Text("Enter the package values to log this food.") }
+                    }
+                }
                 Section("Food Info") {
                     TextField("Food name", text: $name)
                         .focused($focusedField, equals: .name)
@@ -154,7 +183,7 @@ struct ManualEntryView: View {
                     TextField("Brand (optional)", text: $brand)
                         .focused($focusedField, equals: .brand)
                         .submitLabel(.next)
-                        .onSubmit { focusedField = .calories }
+                        .onSubmit { focusedNumericField = .calories }
 
                     Picker("Meal", selection: mealTypeBinding) {
                         ForEach(MealType.allCases) { type in
@@ -165,10 +194,10 @@ struct ManualEntryView: View {
                 }
 
                 Section("Core Macros") {
-                    MacroInputRow(label: "Calories", unit: "kcal", text: $calories, field: .calories, focusedField: $focusedField, nextField: .protein)
-                    MacroInputRow(label: "Protein", unit: "g", text: $protein, field: .protein, focusedField: $focusedField, nextField: .carbs)
-                    MacroInputRow(label: "Carbs", unit: "g", text: $carbs, field: .carbs, focusedField: $focusedField, nextField: .fat)
-                    MacroInputRow(label: "Fat", unit: "g", text: $fat, field: .fat, focusedField: $focusedField, nextField: nil)
+                    MacroInputRow(label: "Calories", unit: "kcal", text: $calories, field: .calories, focusedField: $focusedNumericField, nextField: .protein)
+                    MacroInputRow(label: "Protein", unit: "g", text: $protein, field: .protein, focusedField: $focusedNumericField, nextField: .carbs)
+                    MacroInputRow(label: "Carbs", unit: "g", text: $carbs, field: .carbs, focusedField: $focusedNumericField, nextField: .fat)
+                    MacroInputRow(label: "Fat", unit: "g", text: $fat, field: .fat, focusedField: $focusedNumericField, nextField: nil)
                 }
 
                 Section {
@@ -180,7 +209,7 @@ struct ManualEntryView: View {
                                 unit: micronutrientTexts[index].unit,
                                 text: $micronutrientTexts[index].text,
                                 field: .micronutrient(micronutrientTexts[index].name),
-                                focusedField: $focusedField,
+                                focusedField: $focusedNumericField,
                                 nextField: index + 1 < micronutrientTexts.count
                                     ? .micronutrient(micronutrientTexts[index + 1].name)
                                     : .servingSize
@@ -218,7 +247,7 @@ struct ManualEntryView: View {
                         Button {
                             save(saveToFoodBank: true)
                         } label: {
-                            Label("Add to Journal & Food Bank", systemImage: "plus.circle.fill")
+                            Label("Log & Save Food", systemImage: "plus.circle.fill")
                         }
                         // Secondary: log only
                         Button {
@@ -234,7 +263,16 @@ struct ManualEntryView: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { focusedField = nil }
+                    Button("Done") {
+                        focusedField = nil
+                        focusedNumericField = nil
+                    }
+                }
+            }
+            .onChange(of: focusedNumericField) { _, field in
+                if field == .servingSize {
+                    focusedNumericField = nil
+                    focusedField = .servingSize
                 }
             }
             .onAppear {
@@ -329,17 +367,17 @@ struct ManualEntryView: View {
     }
 
     private func save(saveToFoodBank: Bool) {
-        guard let caloriesVal = Double(calories),
-              let proteinVal = Double(protein),
-              let carbsVal = Double(carbs),
-              let fatVal = Double(fat)
+        guard let caloriesVal = OFJNumericInput.parse(calories),
+              let proteinVal = OFJNumericInput.parse(protein),
+              let carbsVal = OFJNumericInput.parse(carbs),
+              let fatVal = OFJNumericInput.parse(fat)
         else { return }
 
         // Build the micronutrients dictionary from the dynamic text fields.
         // Only includes nutrients the user actually filled in.
         var micronutrients: [String: MicronutrientValue] = [:]
         for micro in micronutrientTexts {
-            if let val = Double(micro.text) {
+            if let val = OFJNumericInput.parse(micro.text) {
                 micronutrients[micro.name] = MicronutrientValue(value: val, unit: micro.unit)
             }
         }
@@ -378,21 +416,21 @@ private struct MacroInputRow: View {
     let unit: String
     @Binding var text: String
     let field: ManualEntryField
-    @FocusState.Binding var focusedField: ManualEntryField?
+    @Binding var focusedField: ManualEntryField?
     let nextField: ManualEntryField?
 
     var body: some View {
         HStack {
             Text(label)
             Spacer()
-            TextField("0", text: $text)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .focused($focusedField, equals: field)
-                .submitLabel(nextField == nil ? .done : .next)
-                .onSubmit {
-                    focusedField = nextField
-                }
+            OFJNumericTextField(
+                placeholder: "0",
+                text: $text,
+                isFocused: $focusedField.numericFocus(equals: field),
+                textAlignment: .right,
+                returnKeyType: nextField == nil ? .done : .next,
+                onSubmit: { focusedField = nextField }
+            )
                 .frame(width: 80)
             Text(unit)
                 .foregroundStyle(.secondary)

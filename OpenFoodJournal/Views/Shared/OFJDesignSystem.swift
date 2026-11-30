@@ -104,28 +104,27 @@ enum OFJColor {
             }
         }
 
-        func backgroundGradientColors(for colorScheme: ColorScheme) -> [Color] {
-            let dark = colorScheme == .dark
-            return switch self {
-            case .belowGoal, .approachingGoal:
-                [
-                    Color.yellow.opacity(dark ? 0.20 : 0.13),
-                    Color.orange.opacity(dark ? 0.20 : 0.08),
-                    Color.clear,
-                ]
-            case .goalMet:
-                [
-                    Color.green.opacity(dark ? 0.20 : 0.14),
-                    Color.green.opacity(dark ? 0.10 : 0.05),
-                    Color.clear,
-                ]
-            case .overGoal:
-                [
-                    Color.orange.opacity(dark ? 0.20 : 0.15),
-                    OFJColor.calendarOverGoalRGB.color.opacity(dark ? 0.15 : 0.10),
-                    Color.clear,
-                ]
+        var gradientStops: (inner: Color, outer: Color) {
+            switch self {
+            case .belowGoal, .approachingGoal: (.yellow, .orange)
+            case .goalMet: (.green, .green)
+            case .overGoal: (.orange, OFJColor.calendarOverGoalRGB.color)
             }
+        }
+
+        func backgroundGradientColors(for scheme: ColorScheme, palette: JournalPalette = JournalPalette()) -> [Color] {
+            let dark = scheme == .dark
+            let opacity: (Double, Double) = switch self {
+            case .belowGoal, .approachingGoal: dark ? (0.20, 0.20) : (0.13, 0.08)
+            case .goalMet: dark ? (0.20, 0.10) : (0.14, 0.05)
+            case .overGoal: dark ? (0.20, 0.15) : (0.15, 0.10)
+            }
+            let strength = Double(palette.strength) / 100
+            return [
+                palette.color(.inner, for: self).opacity(opacity.0 * strength),
+                palette.color(.outer, for: self).opacity(opacity.1 * strength),
+                Color.clear
+            ]
         }
     }
 
@@ -257,10 +256,74 @@ enum OFJMotion {
     static let menuDuration: TimeInterval = 0.4
     static let menuBounce: Double = 0.3
 
+    /// Independent motion tokens for the Assistant message composer's
+    /// continuous geometry, anchored panels, content crossfades, and bounded
+    /// progressive softness. Tuned to OpenFoodJournal's restrained spring feel.
+    static let composerSurfaceDuration: TimeInterval = 0.34
+    static let composerSurfaceBounce: Double = 0.14
+    static let anchoredPanelDuration: TimeInterval = 0.24
+    static let anchoredPanelBounce: Double = 0.12
+    static let contentCrossfadeDuration: TimeInterval = 0.16
+    static let softnessDuration: TimeInterval = 0.22
+
     static let quickSpring = Animation.spring(duration: quickDuration)
     static let standardSpring = Animation.spring(duration: standardDuration)
     static let menuSpring = Animation.spring(duration: menuDuration, bounce: menuBounce)
     static let standardFade = Animation.easeInOut(duration: standardDuration)
+
+    static let composerSurfaceSpring = Animation.spring(
+        duration: composerSurfaceDuration,
+        bounce: composerSurfaceBounce
+    )
+    static let anchoredPanelSpring = Animation.spring(
+        duration: anchoredPanelDuration,
+        bounce: anchoredPanelBounce
+    )
+    static let contentCrossfade = Animation.easeOut(duration: contentCrossfadeDuration)
+    static let softnessTransition = Animation.easeInOut(duration: softnessDuration)
+
+    static func resolved(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : animation
+    }
+
+    static func resolvedOpacity(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : contentCrossfade
+    }
+}
+
+/// Pure spatial falloff math for bounded progressive softness behind anchored
+/// overlays: strongest at the overlay boundary (`normalizedDistance == 0`) and
+/// tapering smoothly to completely sharp (`normalizedDistance == 1`).
+enum OFJProgressiveSoftnessCurve {
+    static func smoothstep(_ t: Double) -> Double {
+        let clamped = min(max(t, 0), 1)
+        return clamped * clamped * (3 - 2 * clamped)
+    }
+
+    /// Monotonic spatial + temporal effect weight in `[0, 1]`.
+    static func weight(normalizedDistance distance: Double, progress: Double) -> Double {
+        let clampedProgress = min(max(progress, 0), 1)
+        let clampedDistance = min(max(distance, 0), 1)
+        return clampedProgress * smoothstep(1 - clampedDistance)
+    }
+
+    /// Multi-stop feathered gradient ordered from top (farther from overlay,
+    /// sharp) to bottom (at overlay edge, softest) to avoid visible banding.
+    static func maskStops(
+        progress: Double,
+        color: Color = .black,
+        maxOpacity: Double = 1.0,
+        sampleCount: Int = 7
+    ) -> [Gradient.Stop] {
+        let steps = max(2, sampleCount)
+        let clampedMax = min(max(maxOpacity, 0), 1)
+        return (0..<steps).map { index in
+            let location = Double(index) / Double(steps - 1)
+            let distanceFromOverlayEdge = 1.0 - location
+            let alpha = weight(normalizedDistance: distanceFromOverlayEdge, progress: progress) * clampedMax
+            return Gradient.Stop(color: color.opacity(alpha), location: location)
+        }
+    }
 }
 
 /// Applies the app-wide transition for numeric readouts whose value changes in
@@ -308,6 +371,33 @@ extension View {
     }
 }
 
+// MARK: - Scroll edges
+
+enum OFJScrollEdges {
+    static func usesSoftEdges(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
+    }
+}
+
+extension View {
+    /// Root scroll edge style. Applied once at the tab root; it flows to
+    /// every scroll view, list, form and presented sheet below it.
+    func ofjScrollEdges() -> some View {
+        scrollEdgeEffectStyle(OFJScrollEdges.usesSoftEdges() ? .soft : nil, for: .all)
+    }
+
+    /// Pinned bottom actions. A safe-area bar lets the scroll edge effect
+    /// soften content passing beneath it; Release keeps its opaque inset.
+    @ViewBuilder
+    func ofjBottomBar<Bar: View>(legacyBackground: Color, @ViewBuilder bar: () -> Bar) -> some View {
+        if OFJScrollEdges.usesSoftEdges() {
+            safeAreaBar(edge: .bottom, spacing: 0, content: bar)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) { bar().background(legacyBackground) }
+        }
+    }
+}
+
 /// Shared geometry for list-backed screens and tappable controls.
 enum OFJLayout {
     // Three 40pt circles overlapped by 5pt, now expressed as a smooth pill.
@@ -352,7 +442,7 @@ enum OFJLayout {
 
     static var calendarListRowInsets: EdgeInsets {
         EdgeInsets(
-            top: listVerticalInset,
+            top: 0,
             leading: listHorizontalInset,
             bottom: 0,
             trailing: listHorizontalInset

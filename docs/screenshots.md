@@ -1,6 +1,6 @@
 # Optional screenshot gallery
 
-`Generate Screenshots` builds the real app for an iPhone simulator, visits selected
+`Generate Screenshots` builds the real app for a hosted simulator, visits selected
 screens, and exports PNGs, an offline HTML gallery, and a source/size/hash manifest.
 It has no deployment secrets and never archives, uploads to TestFlight, or changes
 release state. It is not a required release check.
@@ -8,7 +8,7 @@ release state. It is not a required release check.
 ## Run it
 
 For a pull request targeting `testflight` or `app-store`, add the `ci:screenshots`
-label. The workflow captures all seven screens in light and dark mode. New commits
+label. The workflow captures both What’s New version tabs for a change confined to the sheet or its artwork. Other labeled PRs capture the full gallery in light and dark mode. New commits
 to a labeled PR refresh the gallery; unlabeled PRs skip the screenshot job.
 
 ```bash
@@ -24,9 +24,9 @@ Inputs are:
 
 | Input | Values | Default |
 | --- | --- | --- |
-| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings` | `all` |
+| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous` | `all` |
 | Appearance | `both`, `light`, `dark` | `both` |
-| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max` | `iPhone 17 Pro` |
+| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings and What’s New routes) | `iPhone 17 Pro` |
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
@@ -47,8 +47,7 @@ A successful run must have every requested image and exactly one passing,
 non-skipped screenshot test per appearance. Missing or duplicated images,
 unexpected appearances, and failed/skipped tests fail the job. Partial galleries
 are marked incomplete. Gallery artifacts are retained for 14 days; failed logs
-and `.xcresult` diagnostics for three days. Compiled products and simulator data
-are not retained.
+and `.xcresult` diagnostics for three days. The job caches only unsigned simulator build-for-testing products, including the UI-test runner and its .xctestrun file. Reuse requires an exact Git tree, architecture, Xcode, SDK build, and simulator runtime build in a cache scope GitHub permits. Device, screen, and appearance can change. Every capture starts fresh synthetic data and exports new PNGs; simulator state is never cached. The manifest records the product key and whether the job compiled or reused the bundle.
 
 ## Reproducible, isolated state
 

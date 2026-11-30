@@ -52,6 +52,37 @@ struct JournalAppearanceTests {
         }
     }
 
+    @Test func gradientLinkLeavesCalendarRingsIndependent() {
+        var palette = JournalPalette()
+        palette.set(.inner, for: .belowGoal, to: 0xA040DB)
+        palette.set(.ring, for: .approachingGoal, to: 0x148CDA)
+        #expect(palette.value(.inner, for: .approachingGoal) == 0xA040DB)
+        #expect(palette.value(.ring, for: .belowGoal) == nil)
+        palette.setLinkNear(false)
+        palette.set(.inner, for: .belowGoal, to: 0x555555)
+        #expect(palette.value(.inner, for: .approachingGoal) == 0xA040DB)
+        palette.setLinkNear(true)
+        #expect(palette.value(.inner, for: .approachingGoal) == 0x555555)
+        #expect(palette.value(.ring, for: .approachingGoal) == 0x148CDA)
+        #expect(JournalPalette.read(palette.encoded) == palette)
+        #expect(JournalPalette.read(Data([255])) == JournalPalette())
+    }
+
+    @Test func zeroStrengthHidesGradientAndPreservesCustomRing() throws {
+        var palette = JournalPalette()
+        palette.strength = 0
+        palette.set(.ring, for: .goalMet, to: 0x123456)
+        for scheme in [ColorScheme.light, .dark] {
+            let stops = OFJColor.JournalCalorieState.goalMet.backgroundGradientColors(for: scheme, palette: palette)
+            #expect(stops.allSatisfy { $0.resolve(in: EnvironmentValues()).opacity == 0 })
+        }
+        let record = AppSettingsRecord(useProModel: false, journalPalette: palette, offContributeEnabled: false)
+        let saved = try JSONDecoder().decode(AppSettingsRecord.self, from: JSONEncoder().encode(record))
+        #expect(saved.journalPalette == palette)
+        let legacy = try JSONDecoder().decode(AppSettingsRecord.self, from: Data("{}".utf8))
+        #expect(legacy.journalPalette == nil)
+    }
+
     @Test func imagePreferenceRoundTripsAndLegacyBackupsDefaultOn() throws {
         let old = try JSONDecoder().decode(AppSettingsRecord.self, from: Data("{}".utf8))
         #expect(old.showJournalFoodImages)

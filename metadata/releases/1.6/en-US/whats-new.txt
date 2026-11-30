@@ -1,0 +1,38 @@
+What’s New in OpenFoodJournal 1.6
+
+Assistant in the background
+• Switch apps while the Assistant works. When iOS grants background time, a Live Activity shows whether it’s waiting for a response or processing results. If the run pauses, reopen the chat and tap Continue. Changes to your journal still wait for your approval.
+
+Saved Foods and Siri
+• Food Bank is now Saved Foods. Search with any combination of brand and food words, in any order. Partial words work too, including in the archive.
+• See which foods are on your Shelf beside their names, with macros on one line.
+• Ask Siri to log a saved food with a spoken portion. If you name a meal it can’t find, you can continue with the Assistant.
+
+Journal and Settings
+• Search Settings to jump straight to a preference. See your calorie target and how protein, carbs, and fat contribute to it at a glance.
+• Set your own daily micronutrient targets, including sodium. Keep the standard Daily Values for the nutrients you don’t customize.
+• Choose the Journal’s background gradient and calendar ring colors for each calorie-goal range. Adjust the gradient strength, turn it off, or preview it in light and dark.
+• Practice logging a sample meal in First Log, then set daily targets and choose whether to connect the Assistant.
+
+Photos and the Assistant
+• Review meal and nutrition-label photos before sending. Add another angle, retake a photo, or remove one and undo. The photos land in an editable Assistant draft, where you can add details before sending.
+• Use the same AI provider for photo and label analysis and for chat. OpenAI is the default for new setups. You can also generate food icons with your own OpenAI key and choose the image model.
+• Take a photo, choose from your library, attach a PDF, or switch between Fast and Smart right at the composer. After a camera capture lands, you can start typing.
+• Select text in a draft and choose Save as Prompt. Reuse it with a tap, or hold a prompt to rename it, change its icon, reorder it, or delete it. Set custom instructions for future replies in Settings.
+• Search past chats by title or message text. Conversations spanning multiple days show date headers. Swipe left across a conversation to peek at individual send times, or jump straight to the latest message.
+• Expand the activity line to see which tools the Assistant used. Each search or action appears once as it moves from start to finish.
+
+Interface updates
+• The + button opens into the attachment menu, and the Fast/Smart picker opens from its own control. Tap outside either menu to dismiss it. Photos move from the camera into the composer and into the conversation when you send.
+• Chat text softens gradually as it passes behind the composer. A circular down arrow takes you to the newest message. Swipe open the chat sidebar and tap Search to bring the search field just above the keyboard.
+• New tab icons distinguish Journal, Saved Foods, History, and Assistant. The selected calendar day’s shadow now fits inside the week strip.
+
+iPad support!
+• OpenFoodJournal now has a native iPad layout. In landscape, see your meals alongside your remaining daily goals and a breakdown of protein by meal. Select a saved food to preview what a serving would add before logging it.
+• In a wide window, browse the History calendar beside its chart or switch chats while the conversation stays in view. The layout adapts when you rotate or narrow the window.
+
+Also in this update
+• After scanning a barcode, see whether Open Food Facts found nutrition information. When contributions are enabled, you can choose to share a nutrition-label photo publicly.
+• Older Assistant photo thumbnails take up less space as your conversations grow.
+• Improved reliability in long conversations and fixed a crash when pressing and holding a sent photo message.
+• Adjusted scan controls near screen edges and improved number entry with regional decimal separators.

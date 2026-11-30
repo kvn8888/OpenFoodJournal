@@ -258,7 +258,7 @@ final class SavedFood {
     var id: UUID = UUID()
     var name: String = ""
     var brand: String?             // Product brand, separate from name
-    var emoji: String?             // Optional user-visible Food Bank icon
+    var emoji: String?             // Optional user-visible Saved Foods icon
     var generatedIconImageData: Data?
     var generatedIconImageMimeType: String?
     var generatedIconImageUpdatedAt: Date?
@@ -377,8 +377,8 @@ final class SavedFood {
 extension SavedFood {
     static let foodBankArchiveAgeInDays = 14
 
-    static func foodBankArchiveCutoff(now: Date = .now) -> Date {
-        Calendar.current.date(
+    static func foodBankArchiveCutoff(now: Date = .now, calendar: Calendar = .current) -> Date {
+        calendar.date(
             byAdding: .day,
             value: -foodBankArchiveAgeInDays,
             to: now

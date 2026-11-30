@@ -3,6 +3,7 @@ import SwiftData
 import Charts
 
 struct NutritionLogQuery<Content: View>: View {
+    @Environment(UserGoals.self) private var goals
     @Query private var logs: [DailyLog]
     let foodName: String?
     let content: (NutritionAnalytics) -> Content
@@ -15,7 +16,7 @@ struct NutritionLogQuery<Content: View>: View {
         self.foodName = foodName
         self.content = content
     }
-    var body: some View { content(NutritionAnalytics(logs: logs, foodName: foodName)) }
+    var body: some View { content(NutritionAnalytics(logs: logs, foodName: foodName, overrides: goals.micronutrientOverrides)) }
 }
 
 extension NutritionMetric {
@@ -37,7 +38,7 @@ extension NutritionMetric {
     func valueText(_ value: Double?) -> String {
         let amount = value.map(NutritionFormat.number) ?? "—"
         guard goal > 0 else { return "\(amount) \(unit)" }
-        let percentage = value.map { " (\(Int(($0 / goal * 100).rounded()))%)" } ?? ""
+        let percentage = value.map { " (\(($0 / goal * 100).formatted(.number.precision(.fractionLength(0))))%)" } ?? ""
         return "\(amount) / \(NutritionFormat.number(goal)) \(unit)\(percentage)"
     }
 }
@@ -182,7 +183,7 @@ struct NutritionSummaryCard: View {
                             Text("\(amount(metric).map(NutritionFormat.number) ?? "—") \(metric.unit)")
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(metric.color(for: amount(metric)))
                             if let value = amount(metric), metric.goal > 0 {
-                                Text("\(Int((value / metric.goal * 100).rounded()))%")
+                                Text("\((value / metric.goal * 100).formatted(.number.precision(.fractionLength(0))))%")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -285,7 +286,7 @@ struct NutritionTrendCard: View {
                 Text("\(metric.unit)/day avg").font(.subheadline).foregroundStyle(.secondary)
             }
             if let average, metric.goal > 0 {
-                Text("\(Int((average / metric.goal * 100).rounded()))% of goal" + (comparison.map { " · \($0)" } ?? ""))
+                Text("\((average / metric.goal * 100).formatted(.number.precision(.fractionLength(0))))% of goal" + (comparison.map { " · \($0)" } ?? ""))
                     .font(.caption).foregroundStyle(.secondary)
             } else if let comparison { Text(comparison).font(.caption).foregroundStyle(.secondary) }
             Text("\(points.compactMap(\.value).count) of \(days) days recorded")
@@ -420,7 +421,7 @@ struct NutritionMetricPicker: View {
 struct NutritionCitation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Daily values based on a 2,000-calorie diet.")
+            Text("Personal targets replace the default Daily Values for goal tracking.")
             Link("FDA Daily Value Guidelines", destination: URL(string: "https://www.fda.gov/food/nutrition-facts-label/daily-value-nutrition-and-supplement-facts-labels")!)
             Text("AI-estimated values are approximations.")
         }.font(.caption2).foregroundStyle(.secondary)
