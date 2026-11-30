@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       screens:
-        description: all, or comma-separated journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous
+        description: all, or comma-separated journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai
         type: string
         default: all
         required: true
@@ -16,7 +16,7 @@ on:
       device:
         description: Hosted simulator device
         type: choice
-        options: [iPhone 17 Pro, iPhone 17 Pro Max, iPad Pro 13-inch (M5)]
+        options: [iPhone 17 Pro, iPhone 17 Pro Max]
         default: iPhone 17 Pro
   pull_request:
     branches: [testflight, app-store]

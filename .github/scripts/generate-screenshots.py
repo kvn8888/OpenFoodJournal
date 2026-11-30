@@ -13,9 +13,8 @@ import subprocess
 import sys
 
 SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
-           "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
-           "whats-new", "whats-new-previous")
-DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
+           "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai")
+DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max")
 
 
 def selections(value, allowed):
@@ -124,16 +123,7 @@ def main():
         devices = json.loads(devices_json)["devices"].get(runtime, [])
         device = next((device for device in devices if device["name"] == device_name), None)
         if device is None:
-            # Device-type names gain a chip suffix over time; fall back to the
-            # newest type sharing the requested family prefix.
-            _, types_json = run("device-types", ["xcrun", "simctl", "list", "devicetypes", "--json"])
-            type_names = [entry["name"] for entry in json.loads(types_json)["devicetypes"]]
-            family = device_name.split(" (")[0]
-            candidates = [device_name] if device_name in type_names else sorted(
-                (name for name in type_names if name.startswith(family)), reverse=True)
-            if not candidates:
-                raise RuntimeError(f"No simulator device type matches {device_name}")
-            _, created_id = run("create-device", ["xcrun", "simctl", "create", device_name, candidates[0], runtime])
+            _, created_id = run("create-device", ["xcrun", "simctl", "create", device_name, device_name, runtime])
             identifier = created_id.strip()
         else:
             identifier = device["udid"]
