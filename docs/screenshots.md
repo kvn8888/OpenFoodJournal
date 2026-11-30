@@ -105,3 +105,5 @@ To add a screen, extend the UI-test navigation and capture name, the script's
 `SCREENS` allowlist, and the workflow's input description. Add deterministic test
 data if needed, without enabling production services. Keep waits tied to visible
 UI elements and preserve normal app behavior outside screenshot mode.
+
+For the 1.6 What’s New design review, the `experiment/whats-new-design-captures` branch adds the `whats-new` and `whats-new-previous` routes and the 13-inch iPad to this workflow.

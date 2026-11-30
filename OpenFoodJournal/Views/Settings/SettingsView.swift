@@ -95,6 +95,7 @@ struct SettingsView: View {
     @State private var exaConnectionInProgress = false
 
     @State private var showOnboarding = false
+    @State private var showWhatsNew = false
     /// Shown when the user tries to export but has logged no food yet.
     @State private var showNoDataAlert = false
     @State private var showNoGeminiLogsAlert = false
@@ -908,6 +909,10 @@ struct SettingsView: View {
 
                 // MARK: About
                 Section("About") {
+                    Button { showWhatsNew = true } label: {
+                        Label("What’s New", systemImage: "sparkles")
+                    }
+
                     Button {
                         showOnboarding = true
                     } label: {
@@ -964,6 +969,7 @@ struct SettingsView: View {
                 scanService.resumeQueuedFoodIconImageGeneration()
             }
         }
+        .sheet(isPresented: $showWhatsNew) { WhatsNewSheet() }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
         }
