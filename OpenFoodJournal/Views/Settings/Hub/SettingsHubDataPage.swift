@@ -49,6 +49,9 @@ struct SettingsHubBackupSettings: DynamicProperty {
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) var showJournalFoodImages = JournalAppearanceSettings.defaultShowFoodImages
     @AppStorage(PinnedMicronutrientSettings.idsKey) var pinnedMicronutrientIDsRaw = ""
     @AppStorage("off.contributeEnabled") var offContributeEnabled = false
+    @AppStorage(AssistantCustomInstructions.enabledKey) var assistantCustomInstructionsEnabled = false
+    @AppStorage(AssistantCustomInstructions.textKey) var assistantCustomInstructions = ""
+    @Environment(AssistantSavedPromptStore.self) var savedPrompts
 
     func record(mealTimes: MealTimeSettings) -> AppSettingsRecord {
         AppSettingsRecord(
@@ -91,7 +94,11 @@ struct SettingsHubBackupSettings: DynamicProperty {
             offContributeEnabled: offContributeEnabled,
             breakfastStartMinutes: mealTimes.breakfastStartMinutes,
             lunchStartMinutes: mealTimes.lunchStartMinutes,
-            dinnerStartMinutes: mealTimes.dinnerStartMinutes
+            dinnerStartMinutes: mealTimes.dinnerStartMinutes,
+            assistantSavedPrompts: savedPrompts.prompts,
+            assistantStarterPromptsHidden: savedPrompts.startersHidden,
+            assistantCustomInstructionsEnabled: assistantCustomInstructionsEnabled,
+            assistantCustomInstructions: assistantCustomInstructions
         )
     }
 
@@ -136,6 +143,11 @@ struct SettingsHubBackupSettings: DynamicProperty {
         mealTimes.breakfastStartMinutes = settings.breakfastStartMinutes
         mealTimes.lunchStartMinutes = settings.lunchStartMinutes
         mealTimes.dinnerStartMinutes = settings.dinnerStartMinutes
+        if let prompts = settings.assistantSavedPrompts {
+            savedPrompts.replaceAll(with: prompts, startersHidden: settings.assistantStarterPromptsHidden ?? savedPrompts.startersHidden)
+        }
+        if let enabled = settings.assistantCustomInstructionsEnabled { assistantCustomInstructionsEnabled = enabled }
+        if let text = settings.assistantCustomInstructions { assistantCustomInstructions = text }
     }
 }
 

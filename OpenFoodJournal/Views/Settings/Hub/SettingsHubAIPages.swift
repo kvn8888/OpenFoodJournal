@@ -138,6 +138,9 @@ struct SettingsHubAssistantPage: View {
 
     @State private var azureStatus: [AzureAssistantModel: String] = [:]
     @State private var azureInProgress: Set<AzureAssistantModel> = []
+    @Environment(AssistantSavedPromptStore.self) private var savedPrompts
+    @AppStorage(AssistantCustomInstructions.enabledKey) private var customInstructionsEnabled = false
+    @AppStorage(AssistantCustomInstructions.textKey) private var customInstructionsText = ""
 
     var body: some View {
         SettingsHubPage(title: "Assistant") {
@@ -208,6 +211,26 @@ struct SettingsHubAssistantPage: View {
                     ForEach(ChatContextBudget.allCases) { budget in
                         Text(budget.displayName).tag(budget.rawValue)
                     }
+                }
+            }
+
+            if AssistantSavedPromptsFeature.isEnabled() {
+                SettingsHubModule("Instructions & prompts") {
+                    SettingsHubNavigationRow(
+                        icon: .code,
+                        title: "Instructions",
+                        value: customInstructionsEnabled && AssistantCustomInstructions.resolved(customInstructionsText) != nil
+                            ? "Custom" : "Default",
+                        route: .assistantInstructions,
+                        identifier: "settings.assistant.instructions"
+                    )
+                    SettingsHubNavigationRow(
+                        icon: .journal,
+                        title: "Saved prompts",
+                        value: "\(savedPrompts.prompts.count)",
+                        route: .savedPrompts,
+                        identifier: "settings.assistant.saved-prompts"
+                    )
                 }
             }
         }

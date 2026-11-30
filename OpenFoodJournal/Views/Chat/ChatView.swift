@@ -5,6 +5,7 @@
 // persist in SwiftData and sync via CloudKit.
 // AGPL-3.0 License
 
+import Combine
 import SwiftUI
 import SwiftData
 import PhotosUI
@@ -32,7 +33,10 @@ struct ChatView: View {
     @State private var draft = ""
     @State private var showThreadList = false
     @State private var editingMessageID: UUID?
-    @FocusState private var inputFocused: Bool
+    /// Composer focus. The motion composer's UITextView binds to it directly;
+    /// the Release composer's TextField mirrors it through `legacyInputFocused`.
+    @State private var inputFocused = false
+    @FocusState private var legacyInputFocused: Bool
     @AppStorage(ChatModelPreference.storageKey) private var chatModelPreferenceRawValue: String = ChatModelPreference.fast.rawValue
     @State private var composerState = AssistantComposerState()
     @State private var measuredComposerHeight: CGFloat = OFJLayout.assistantComposerRestingHeight + 36
@@ -70,6 +74,27 @@ struct ChatView: View {
     #if DEBUG
     @State private var isPlayingComposerDemo = false
     #endif
+
+    // Saved prompts (Preview/Debug): saved from the field's edit menu and
+    // shown directly above the motion composer.
+    private let usesSavedPrompts = AssistantSavedPromptsFeature.isEnabled()
+    @Environment(AssistantSavedPromptStore.self) private var savedPrompts
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var composerText = AssistantComposerTextController()
+    @State private var savedPromptSheet: SavedPromptSheet?
+    @State private var keyboardVisible = false
+
+    private enum SavedPromptSheet: Identifiable {
+        case edit(AssistantSavedPrompt)
+        case manage
+
+        var id: String {
+            switch self {
+            case .edit(let prompt): "edit-\(prompt.id)"
+            case .manage: "manage"
+            }
+        }
+    }
 
     // Previous-chats sidebar, day headers and send-time peek (Preview/Debug).
     private let usesHistorySidebar = AssistantHistoryFeature.isEnabled()
@@ -165,6 +190,43 @@ struct ChatView: View {
         }
         .onChange(of: cameraRequest == nil) {
             focusComposerAfterCaptureIfReady()
+        }
+        .onChange(of: inputFocused) { _, focused in
+            if !usesMotionComposer, legacyInputFocused != focused { legacyInputFocused = focused }
+        }
+        .onChange(of: legacyInputFocused) { _, focused in
+            if !usesMotionComposer, inputFocused != focused { inputFocused = focused }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            setKeyboardVisible(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            setKeyboardVisible(false)
+        }
+        .sheet(item: $savedPromptSheet) { sheet in
+            switch sheet {
+            case .edit(let prompt):
+                AssistantSavedPromptEditor(prompt: prompt)
+            case .manage:
+                NavigationStack {
+                    AssistantSavedPromptsManager()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { savedPromptSheet = nil }
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    /// The resting composer sits a little higher above the tab bar; with the
+    /// keyboard up it keeps its tight gap so the field stays near the keys.
+    private func setKeyboardVisible(_ visible: Bool) {
+        guard keyboardVisible != visible else { return }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
+            keyboardVisible = visible
         }
     }
 
@@ -884,11 +946,12 @@ struct ChatView: View {
             // Keep the contextual scan suggestions when photos are staged.
             let showStarters = (!AssistantScanHandoffFeature.isEnabled() || pendingAttachments.isEmpty)
                 && composerState.showsEmptyStateStarters && draft.isEmpty && editingMessageID == nil
+                && !(usesSavedPrompts && savedPrompts.startersHidden)
             if showStarters {
                 VStack(spacing: 8) {
-                    suggestionChip("Plan my next meal", draft: "Check my remaining calories and macros today, look at my logged micronutrients, and suggest a meal or snack that fits my goals.")
-                    suggestionChip("Review my week", draft: "Review my logged meals from the last 7 days against my goals, and highlight my main macro patterns and any notable micronutrient gaps.")
-                    suggestionChip("Log a meal", draft: "Help me log a meal. Check my saved foods or look up official nutrition facts first, and show me the macros and key micronutrients before saving. I had: ")
+                    ForEach(AssistantStarterPrompt.defaults) { starter in
+                        suggestionChip(starter)
+                    }
                 }
                 .transition(
                     reduceMotion
@@ -900,19 +963,44 @@ struct ChatView: View {
         .padding(.top, 40)
         .animation(composerOpacityAnimation, value: composerState.showsEmptyStateStarters)
         .animation(composerOpacityAnimation, value: pendingAttachments.isEmpty)
+        .animation(composerOpacityAnimation, value: savedPrompts.startersHidden)
     }
 
-    private func suggestionChip(_ title: String, draft prompt: String) -> some View {
-        Button {
-            draft = prompt
-            inputFocused = true
-        } label: {
-            Text(title)
-                .font(.subheadline)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+    @ViewBuilder
+    private func suggestionChip(_ starter: AssistantStarterPrompt) -> some View {
+        let label = Text(starter.title)
+            .font(.subheadline)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        if usesSavedPrompts {
+            // Tap fills the draft; touch and hold offers saving or hiding.
+            Menu {
+                Button { applyStarter(starter) } label: { Label("Use Prompt", systemImage: "text.insert") }
+                Button {
+                    withAnimation(composerSurfaceAnimation) { _ = savedPrompts.add(text: starter.text) }
+                } label: {
+                    Label("Save as Prompt", systemImage: "text.badge.plus")
+                }
+                Button { savedPrompts.startersHidden = true } label: {
+                    Label("Hide Suggestions", systemImage: "eye.slash")
+                }
+            } label: {
+                label
+            } primaryAction: {
+                applyStarter(starter)
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.glass)
+            .accessibilityHint("Fills your message without sending. Touch and hold for more options.")
+        } else {
+            Button { applyStarter(starter) } label: { label }
+                .buttonStyle(.glass)
         }
-        .buttonStyle(.glass)
+    }
+
+    private func applyStarter(_ starter: AssistantStarterPrompt) {
+        draft = starter.text
+        inputFocused = true
     }
 
     private var showsMissingKeyNotice: Bool {
@@ -1065,7 +1153,7 @@ struct ChatView: View {
                         HStack(alignment: .bottom, spacing: OFJSpace.s6) {
                             TextField("Ask about your nutrition…", text: composerDraft, axis: .vertical)
                                 .lineLimit(1...5)
-                                .focused($inputFocused)
+                                .focused($legacyInputFocused)
                                 .padding(.vertical, 12)
                                 .accessibilityIdentifier("assistant.input")
 
@@ -1167,6 +1255,19 @@ struct ChatView: View {
                 )
             }
 
+            if showsSavedPromptsBar {
+                AssistantSavedPromptsBar(
+                    onUse: useSavedPrompt,
+                    onEdit: { savedPromptSheet = .edit($0) },
+                    onManage: { savedPromptSheet = .manage }
+                )
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .opacity.combined(with: .move(edge: .bottom))
+                )
+            }
+
             AssistantMotionComposer(
                 draft: composerDraft,
                 inputFocused: $inputFocused,
@@ -1184,6 +1285,8 @@ struct ChatView: View {
                 transition: navigation.attachmentTransition,
                 images: sendFlight.images,
                 frames: composerFrames,
+                textController: composerText,
+                onSavePrompt: savePromptAction,
                 onAddButtonFrame: { _ in
                     refreshMenuGeometry()
                 },
@@ -1199,8 +1302,46 @@ struct ChatView: View {
         }
         .padding(.horizontal, 13)
         .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.bottom, composerBottomGap)
         .animation(composerOpacityAnimation, value: composerState.showsScanSuggestionTray)
+        .animation(composerSurfaceAnimation, value: showsSavedPromptsBar)
+    }
+
+    private var composerBottomGap: CGFloat {
+        keyboardVisible ? AssistantMotionComposerMetrics.keyboardBottomGap : AssistantMotionComposerMetrics.restingBottomGap
+    }
+
+    private var savePromptAction: ((String) -> Void)? {
+        guard usesSavedPrompts else { return nil }
+        return { text in saveSelectionAsPrompt(text) }
+    }
+
+    /// Hidden on a short landscape screen while typing, where the keyboard
+    /// leaves no room for an extra row above the composer.
+    private var showsSavedPromptsBar: Bool {
+        usesSavedPrompts && !savedPrompts.prompts.isEmpty
+            && !(keyboardVisible && verticalSizeClass == .compact)
+    }
+
+    /// Saves the exact selected text without touching the draft.
+    private func saveSelectionAsPrompt(_ text: String) {
+        guard let result = withAnimation(composerSurfaceAnimation, { savedPrompts.add(text: text) }) else { return }
+        UIAccessibility.post(
+            notification: .announcement,
+            argument: result.isNew ? "Saved as a prompt above the message field." : "This prompt is already saved."
+        )
+    }
+
+    /// Fills the editable draft at the caret. Never sends, never replaces
+    /// text the user already typed.
+    private func useSavedPrompt(_ prompt: AssistantSavedPrompt) {
+        dismissComposerOverlay()
+        if draft.isEmpty {
+            draft = prompt.text
+        } else if !composerText.insert(prompt.text) {
+            draft = AssistantPromptInsertion.inserting(prompt.text, into: draft, selection: nil).text
+        }
+        inputFocused = true
     }
 
     private var composerCameraAvailable: Bool {

@@ -227,6 +227,22 @@ Gated by `AssistantComposerMotionFeature.isEnabled()` (`OFJBuildEnvironment != .
 - **Debug demo** (`AssistantComposerDemo`, compiled only into Debug): requires `OFJ_UI_TEST_MODE=1` (in-memory store + `AssistantUITestModelProxy`, no provider request), plus launch argument `-ofj-composer-demo [interactive|autoplay]` or env `OFJ_COMPOSER_DEMO=1|autoplay`. Opens the Assistant on a fresh thread; Take Photo uses the real camera surface fed by generated 3:4 sample images; Photo Library stages a sample; the proxy waits 1.6 s so Stop is visible; screenshot mode keeps UIKit animations on. Autoplay presses the same handlers: camera capture → second photo → photos+text send → text-only send → image-only send. Interactive mode also includes a temporary toolbar play button on an empty thread: start simulator recording, then tap play to capture the entire sequence without relaunching.
 - Tests: `OpenFoodJournalTests/AssistantComposerChoreographyTests.swift` (send path, morph geometry, camera reveal/contraction plan, tile/sent-photo sizing, image cache, flight coordinator, demo gating).
 
+## Assistant Saved Prompts & Custom Instructions (Preview/Debug only)
+
+Gated by `AssistantSavedPromptsFeature.isEnabled()` (`!= .release`).
+
+- **Save**: the motion composer field is a `UITextView` bridge (`AssistantComposerTextView`). Its native edit menu leads with **Save as Prompt** for the exact selected range (UTF-16 → `String` range, emoji/marked text safe). Saving never changes the draft; the prompt appears immediately in `AssistantSavedPromptsBar` above the composer, with no naming dialog.
+- **Use**: tapping a prompt inserts it at the caret (undoable) or fills an empty draft. It never sends and never replaces typed text. Holding a prompt offers edit text, rename, icon (text only, an initial, or one emoji), move earlier/later, manage, and delete; the same actions exist for VoiceOver.
+- **Starters**: built-ins can be saved as prompts or hidden. Scan-aware suggestion trays are unchanged.
+- **Custom instructions**: Settings → AI & models → Assistant → Instructions replaces only the default persona/tool/rule block in the user-facing conversation request, for every provider. The app still appends short boundaries, the day's snapshot, and recorded approval outcomes; tools and approvals are enforced in code. Title, summary, Siri, and scan prompts are untouched.
+- **Storage**: UserDefaults JSON plus optional backup fields, not SwiftData/CloudKit; prompts do not sync between devices.
+- **Composer gap**: 12 pt above the tab bar at rest, 4 pt above the keyboard.
+- Tests: `OpenFoodJournalTests/AssistantSavedPromptsTests.swift` and `OpenFoodJournalUITests/AssistantSavedPromptsUITests.swift` (selection → save → rename/icon/reorder/edit → reuse → relaunch; custom instructions across requests, then restore).
+
+## Soft Scroll Edges (Preview/Debug only)
+
+`ContentView` applies `.ofjScrollEdges()` (soft, all edges) once at the tab root; SwiftUI documents the style as hierarchy-wide, so it reaches lists, forms, and sheets. `OFJScrollEdges.usesSoftEdges()` keeps Release on the automatic style. Pinned bottom actions use `.ofjBottomBar` (a `safeAreaBar`, so content softens beneath it) instead of an opaque `safeAreaInset`; Log Food is the converted case. Camera, scan review, and photo viewers have no scroll view under a pinned bar, so their rendering is unchanged.
+
 ## Assistant History Sidebar (Preview/Debug only)
 
 Gated by `AssistantHistoryFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the Conversations sheet (`ChatThreadListView`) and the established transcript; nothing below is attached in Release (`AssistantOptionalGesture` and the `body` branch are build constants).

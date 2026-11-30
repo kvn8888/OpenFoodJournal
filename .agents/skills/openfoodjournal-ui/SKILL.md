@@ -207,6 +207,13 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Composer add/send/stop controls and the prompt pill use the shared `OFJLayout.assistantComposerRestingHeight` metric. Apply raw interactive `glassEffect` to the already-sized circular controls instead of `.buttonStyle(.glass)`/`.glassProminent`, whose control insets make a 48-point label render taller than the prompt. Editing a user message reloads its text and attachment pills into this same composer; a visible editing state must offer Cancel.
 - Attach context menus to the visible chat bubble rather than its full-width alignment row. Conversation history starts with a horizontal library of persisted chat images/files and exposes a per-thread Regenerate Title action.
 - Camera capture is full-screen, cancels without mutating the draft, and remains disabled on devices without a camera or when the shared four-image staging limit is full.
+- Preview/Debug saved prompts: glass capsule chips (40 pt high, max 240 pt wide, one line, optional leading glyph in secondary color) in a horizontal `GlassEffectContainer` row directly above the motion composer. Use `Menu(primaryAction:)`, not `contextMenu`, for chips in horizontal glass scrollers. The default label is the full prompt on one line; never show a naming dialog when saving.
+- The motion composer's resting bottom gap is 12 pt above the tab bar and 4 pt above the keyboard. Keep the transcript's bottom `safeAreaBar` measuring the whole composer stack.
+
+### Scroll Edges
+
+- Preview/Debug apply the soft scroll edge style once at the tab root (`.ofjScrollEdges()`). Do not add per-screen `scrollEdgeEffectStyle` overrides unless a screen needs a different style, and avoid `scrollEdgeEffectHidden` except over full-bleed media.
+- Pin bottom actions with `.ofjBottomBar` (`safeAreaBar`) without an opaque background, so the soft edge shows beneath them. A `safeAreaInset` with a solid fill creates a hard edge.
 
 ### Appearance and Log Food
 
