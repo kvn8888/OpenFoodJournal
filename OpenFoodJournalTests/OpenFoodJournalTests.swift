@@ -679,6 +679,45 @@ struct OpenFoodJournalTests {
         #expect(FoodBankBrandCatalog.matches(lower, filter: .all))
     }
 
+    @Test func foodBankSearchCandidatesAndBrandCountsPreserveExactFilterAndArchivePolicy() {
+        let active = savedFood(name: "Apple Oat Bar", brand: "Harbor Valley")
+        let archived = savedFood(name: "Oat Cereal", brand: "Harbor Valley")
+        archived.archiveForFoodBank()
+        let caseVariant = savedFood(name: "Oat Crackers", brand: "harbor valley")
+        let other = savedFood(name: "Oat Biscuits", brand: "Summit")
+        let unbranded = savedFood(name: "Harbor Oat Bread", brand: nil)
+        let foods = [active, archived, caseVariant, other, unbranded]
+        let query = FoodBankSearchQuery("oat harbor")
+
+        let candidates = foods.filter {
+            query.includes(isArchived: $0.isArchivedInFoodBank, in: .foodBank)
+                && query.matches(name: $0.name, brand: $0.brand)
+        }
+        #expect(candidates.map(\.id) == [active.id, archived.id, caseVariant.id, unbranded.id])
+
+        let options = FoodBankBrandCatalog.options(in: candidates, includeUnbranded: true)
+        #expect(options.contains { $0.filter == .brand("Harbor Valley") && $0.count == 2 })
+        #expect(options.contains { $0.filter == .brand("harbor valley") && $0.count == 1 })
+        #expect(options.contains { $0.filter == .unbranded && $0.count == 1 })
+        #expect(options.map(\.count).reduce(0, +) == candidates.count)
+
+        let filtered = candidates.filter { FoodBankBrandCatalog.matches($0, filter: .brand("Harbor Valley")) }
+        #expect(filtered.map(\.id) == [active.id, archived.id])
+        #expect(candidates.filter { FoodBankBrandCatalog.matches($0, filter: .brand("Summit")) }.isEmpty)
+
+        let archiveOnly = candidates.filter {
+            query.includes(isArchived: $0.isArchivedInFoodBank, in: .archive)
+        }
+        #expect(archiveOnly.map(\.id) == [archived.id])
+
+        let blank = FoodBankSearchQuery("  ")
+        let browse = foods.filter {
+            blank.includes(isArchived: $0.isArchivedInFoodBank, in: .foodBank)
+                && blank.matches(name: $0.name, brand: $0.brand)
+        }
+        #expect(browse.map(\.id) == [active.id, caseVariant.id, other.id, unbranded.id])
+    }
+
     @Test func foodBankBrandSortGroupsNamedBrandsBeforeUnbranded() throws {
         let foods = [
             savedFood(name: "Banana", brand: nil),

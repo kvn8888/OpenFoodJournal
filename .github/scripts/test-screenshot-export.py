@@ -56,6 +56,12 @@ class ScreenshotExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             screenshots.export_images(self.exported, self.output, ["journal"], "light")
 
+    def test_scope_limits_only_sheet_and_its_art(self):
+        sheet = "OpenFoodJournal/Views/Onboarding/WhatsNewSheet.swift"
+        self.assertEqual(screenshots.pr_screens([sheet, "docs/screenshots.md"]), "whats-new,whats-new-previous")
+        self.assertEqual(screenshots.pr_screens([sheet, "OpenFoodJournal/ContentView.swift"]), "all")
+        self.assertEqual(screenshots.pr_screens(["docs/screenshots.md"]), "all")
+
     def test_input_selection_rejects_unknown_and_duplicate_values(self):
         for value in ["", "journal,journal", "../secret", "journal; echo nope"]:
             with self.assertRaises(ValueError):

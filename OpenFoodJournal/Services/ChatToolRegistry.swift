@@ -237,7 +237,7 @@ nonisolated enum ChatToolRegistry {
         ),
         ChatToolSpec(
             name: "search_food_bank",
-            description: "Search the user's saved foods (Food Bank) by name or brand. Returns calories, macros, all stored micronutrients, serving information, and food IDs.",
+            description: "Search the user's saved foods by name or brand. Returns calories, macros, all stored micronutrients, serving information, and food IDs.",
             parameters: obj(["query": str("Search text matched against food name and brand")], required: ["query"]),
             isWrite: false
         ),
@@ -347,7 +347,7 @@ nonisolated enum ChatToolRegistry {
         ),
         ChatToolSpec(
             name: "save_food",
-            description: "Save a reusable food template, including any known micronutrients, to the user's Food Bank. Requires user approval.",
+            description: "Save a reusable food template, including any known micronutrients, to Saved Foods. Requires user approval.",
             parameters: obj([
                 "name": str("Food name"),
                 "calories": num("Calories per serving"),
@@ -365,7 +365,7 @@ nonisolated enum ChatToolRegistry {
         ),
         ChatToolSpec(
             name: "log_saved_food",
-            description: "Log an existing Food Bank item by food ID while preserving and proportionally scaling its macros and micronutrients. Requires user approval.",
+            description: "Log a saved food by food ID while preserving and proportionally scaling its macros and micronutrients. Requires user approval.",
             parameters: obj([
                 "food_id": str("Food UUID from search_food_bank"),
                 "quantity": num("Optional amount to log. Defaults to the saved serving quantity."),
@@ -377,7 +377,7 @@ nonisolated enum ChatToolRegistry {
         ),
         ChatToolSpec(
             name: "update_food",
-            description: "Update fields on an existing Food Bank item, including micronutrients. Requires user approval. Only include fields to change.",
+            description: "Update fields on a saved food, including micronutrients. Requires user approval. Only include fields to change.",
             parameters: obj([
                 "food_id": str("Food UUID from search_food_bank"),
                 "name": str("New food name"),
@@ -479,7 +479,7 @@ nonisolated enum ChatToolRegistry {
             let end = args["end_date"]?.stringValue ?? "?"
             return "Read journal: \(start) – \(end)"
         case "search_food_bank":
-            return "Searched Food Bank: “\(args["query"]?.stringValue ?? "")”"
+            return "Searched Saved Foods: “\(args["query"]?.stringValue ?? "")”"
         case "get_goals":
             return "Read goals"
         case "get_active_energy":
@@ -505,11 +505,11 @@ nonisolated enum ChatToolRegistry {
         case "delete_entry":
             return "Deleted journal entry"
         case "save_food":
-            return "Saved to Food Bank: \(args["name"]?.stringValue ?? "food")"
+            return "Saved food: \(args["name"]?.stringValue ?? "food")"
         case "log_saved_food":
             return "Logged saved food"
         case "update_food":
-            return "Updated Food Bank item"
+            return "Updated saved food"
         case "update_goals":
             return "Updated goals"
         case "create_calculator":

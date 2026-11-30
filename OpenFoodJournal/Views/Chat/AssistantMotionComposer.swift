@@ -82,7 +82,7 @@ nonisolated struct AssistantComposerControlsLayout: Layout {
 
 struct AssistantMotionComposer: View {
     @Binding var draft: String
-    var inputFocused: FocusState<Bool>.Binding
+    var inputFocused: Binding<Bool>
     let attachments: [ChatDraftAttachment]
     let scanContext: AssistantComposerScanContext?
     let isExpanded: Bool
@@ -97,6 +97,9 @@ struct AssistantMotionComposer: View {
     let transition: AssistantAttachmentTransitionCoordinator
     let images: AssistantComposerImageCache
     let frames: AssistantComposerFrameStore
+    let textController: AssistantComposerTextController
+    /// Nil hides Save as Prompt from the field's edit menu.
+    let onSavePrompt: ((String) -> Void)?
     let onAddButtonFrame: (CGRect) -> Void
     let onToggleMenu: () -> Void
     let onToggleModelMode: () -> Void
@@ -106,6 +109,7 @@ struct AssistantMotionComposer: View {
     let onCancelEdit: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ofjAccentTheme) private var accentTheme
 
     private typealias M = AssistantMotionComposerMetrics
 
@@ -154,8 +158,11 @@ struct AssistantMotionComposer: View {
         .contentShape(.rect(cornerRadius: isExpanded ? M.expandedRadius : M.compactRadius, style: .continuous))
         .onTapGesture {
             // Tapping the surface around the controls edits the message.
-            if !isStreaming { inputFocused.wrappedValue = true }
+            if !isStreaming && !inputFocused.wrappedValue { inputFocused.wrappedValue = true }
         }
+        // The attachment strip and its empty space belong to the editor too.
+        // Keep the window's outside-tap recognizer from ending this edit.
+        .ofjPreservesKeyboardFocus()
         .animation(surfaceAnimation, value: isExpanded)
         .animation(surfaceAnimation, value: showsPrimary)
         .animation(surfaceAnimation, value: attachments.map(\.id))
@@ -190,7 +197,6 @@ struct AssistantMotionComposer: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.06), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -210,9 +216,23 @@ struct AssistantMotionComposer: View {
     }
 
     private var textField: some View {
-        TextField("Ask about your nutrition…", text: $draft, axis: .vertical)
-            .lineLimit(1...5)
-            .focused(inputFocused)
+        AssistantComposerTextView(
+            text: $draft,
+            isFocused: inputFocused,
+            placeholder: "Ask about your nutrition…",
+            tint: UIColor(accentTheme.accentColor),
+            controller: textController,
+            onSavePrompt: onSavePrompt
+        )
+            .overlay(alignment: .topLeading) {
+                if draft.isEmpty {
+                    Text("Ask about your nutrition…")
+                        .foregroundStyle(Color(uiColor: .placeholderText))
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .named(AssistantComposerStage.coordinateSpace))
             } action: { frame in
@@ -224,26 +244,14 @@ struct AssistantMotionComposer: View {
     }
 
     private var modelChip: some View {
-        let highlighted = modelPreference == .smart || isModelPanelOpen
-        return Button(action: onToggleModelMode) {
-            HStack(spacing: OFJSpace.s4) {
-                Image(systemName: modelPreference.composerSymbol)
-                    .font(.caption2.weight(.semibold))
-                Text(modelPreference.displayName)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(highlighted ? Color.accentColor : .secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                (highlighted ? Color.accentColor : Color.secondary).opacity(isModelPanelOpen ? 0.20 : 0.12),
-                in: Capsule()
-            )
-            .contentShape(Capsule())
+        Button(action: onToggleModelMode) {
+            AssistantModeTriggerLabel(selection: modelPreference)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .opacity(isExpanded && !isStreaming ? 1 : 0)
+        .opacity(isExpanded && !isStreaming && !isModelPanelOpen ? 1 : 0)
         .allowsHitTesting(isExpanded && !isStreaming)
         .accessibilityHidden(!isExpanded || isStreaming)
         .ofjPreservesKeyboardFocus()
@@ -577,23 +585,16 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         set { progress = newValue }
     }
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         let rect = geometry.rect(at: progress)
         let radius = geometry.cornerRadius(at: progress)
-        let fill = geometry.fill(at: progress)
-        let lift = geometry.lift(at: progress)
         let interactive = AssistantAttachmentMorphGeometry.isInteractive(target: target, progress: progress)
         let glyphCenter = geometry.glyphCenter(at: progress)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         ZStack(alignment: .bottomLeading) {
-            // The control's own tint ramps into the panel's material.
-            shape.fill(Color.primary.opacity(0.06 * (1 - fill)))
-            shape.fill(.regularMaterial).opacity(fill)
-            shape.fill(Color(.systemBackground).opacity((colorScheme == .dark ? 0.18 : 0.55) * fill))
-
             // Laid out at final size, scaled from the anchor corner, and
             // kept from growing the surface's own layout box.
             panelContent
@@ -613,14 +614,20 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         }
         .frame(width: rect.width, height: rect.height, alignment: .bottomLeading)
         .clipShape(shape)
-        .overlay {
-            shape.strokeBorder(Color.primary.opacity(0.07 * lift), lineWidth: 1)
+        .background {
+            Group {
+                if reduceTransparency {
+                    shape.fill(Color(.secondarySystemBackground))
+                } else {
+                    Color.clear.glassEffect(.regular, in: shape)
+                }
+            }
+            .opacity(AssistantMorphCurve.menuGlassOpacity(at: progress))
         }
-        .shadow(color: .black.opacity(0.14 * lift), radius: 18 * lift, y: 12 * lift)
         .contentShape(shape)
         .onTapGesture { onSurfaceTap(progress) }
         .ofjPreservesKeyboardFocus()
-        .background { AssistantMenuDismissRegion(active: target == 1, dismiss: onDismiss) }
+        .background { AssistantMenuDismissRegion(cornerRadius: radius, active: target == 1, dismiss: onDismiss) }
         .position(x: rect.midX, y: rect.midY)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onDismiss)
@@ -632,12 +639,9 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                 row(option)
                     .opacity(geometry.rowOpacity(index: index, count: options.count, at: progress))
-                if index < options.count - 1 {
-                    Divider().opacity(0.4).padding(.leading, 53)
-                }
             }
         }
-        .padding(7)
+        .padding(14)
         .frame(width: geometry.contentSize.width, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGSize.self) { proxy in
@@ -651,14 +655,14 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
         Button {
             onSelect(option.action)
         } label: {
-            HStack(spacing: 11) {
+            HStack(spacing: 16) {
                 AssistantAttachmentBadge(symbol: option.systemImage, enabled: option.isEnabled)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.body.weight(.medium))
                         .foregroundStyle(option.isEnabled ? .primary : .secondary)
                     Text(option.subtitle)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -666,7 +670,7 @@ struct AssistantAttachmentMorphSurface: View, Animatable {
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 9)
-            .frame(minHeight: 52)
+            .frame(minHeight: 66)
             .contentShape(.rect(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -734,6 +738,7 @@ struct AssistantSentPhoto: View {
     let attachment: ChatAttachment
     let images: AssistantComposerImageCache?
 
+    @Environment(ChatService.self) private var service
     @Environment(\.displayScale) private var displayScale
     @State private var thumbnail: UIImage?
     @State private var pixelSize: CGSize?
@@ -770,9 +775,14 @@ struct AssistantSentPhoto: View {
         .accessibilityElement()
         .accessibilityLabel("Sent photo")
         .accessibilityAddTraits(.isImage)
-        .task(id: attachment.id) {
+        .modifier(AssistantPhotoViewer(attachment: attachment))
+        .task(id: attachment.photoOffloaded) {
             guard thumbnail == nil else { return }
-            let data = attachment.data
+            let data: Data
+            if let store = service.photoStore {
+                guard let preview = await store.thumbnail(attachment) else { return }
+                data = preview
+            } else { data = attachment.data }
             if pixelSize == nil { pixelSize = AssistantImageGeometry.pixelSize(of: data) }
             let cache = images ?? AssistantComposerImageCache(capacity: 1)
             if let entry = await cache.load(id: attachment.id, data: data, displayScale: displayScale) {

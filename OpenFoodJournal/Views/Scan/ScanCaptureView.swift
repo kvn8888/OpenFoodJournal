@@ -91,7 +91,12 @@ private struct LiveScanCaptureView: View {
     @StateObject private var camera = CameraController()
 
     // Barcode scanning state
-    @State private var barcodeProduct: OFFProduct?
+    private struct BarcodeReview: Identifiable {
+        let id: String
+        let product: OFFProduct?
+        let allowsContribution: Bool
+    }
+    @State private var barcodeReview: BarcodeReview?
     @State private var isLookingUpBarcode = false
 
     // Preview-lane Assistant handoff state
@@ -129,16 +134,17 @@ private struct LiveScanCaptureView: View {
 
     var body: some View {
         ZStack {
-            // Attach the preview layer immediately so the sheet is not waiting
-            // on startRunning(). Frames appear when the session queue finishes.
             if cameraPermissionDenied && !usesDemoCamera {
-                Color.black.ignoresSafeArea()
                 CameraPermissionView()
-            } else {
-                viewfinder
             }
 
             if usesLightboxReview && !capturedPhotos.isEmpty {
+                // The camera extends beneath the sheet's safe area, beyond the review mask.
+                Color.black
+                    .ignoresSafeArea(.container)
+                    .opacity(1 - cameraReveal)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 lightboxReview
                     .transition(.opacity)
 
@@ -207,6 +213,14 @@ private struct LiveScanCaptureView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if cameraPermissionDenied && !usesDemoCamera {
+                Color.black.ignoresSafeArea()
+            } else {
+                viewfinder
             }
         }
         .coordinateSpace(.named(ScanLightboxMetrics.coordinateSpace))
@@ -289,8 +303,9 @@ private struct LiveScanCaptureView: View {
             }
         }
         // Sheet for barcode lookup results — pre-fills ManualEntryView with OFF product data
-        .sheet(item: $barcodeProduct) { product in
-            ManualEntryView(defaultDate: logDate, prefillProduct: product)
+        .sheet(item: $barcodeReview) { review in
+            ManualEntryView(defaultDate: logDate, barcode: review.id, product: review.product,
+                            allowsContribution: review.allowsContribution)
         }
     }
 
@@ -306,7 +321,7 @@ private struct LiveScanCaptureView: View {
             torchOn: camera.torchOn,
             torchAvailable: camera.isTorchAvailable,
             // Retrying a previous scan would discard photos under review.
-            canRetry: lightboxCamera == nil && scanService.lastSubmittedScan != nil,
+            canRetry: !AssistantScanHandoffFeature.isEnabled() && scanService.lastSubmittedScan != nil,
             isBusy: scanService.isScanning || (usesLightboxReview && isCapturing) || !(usesDemoCamera || camera.isReady),
             onExit: exitCamera,
             onRetry: retryLastScan,
@@ -534,7 +549,6 @@ private struct LiveScanCaptureView: View {
             onAddAngle: { openLightboxCamera(.addAngle) },
             onLibrary: openLibrary,
             onAskAssistant: handOffToAssistant,
-            onQuickAnalyze: startLegacyAnalysis,
             onDismiss: { dismiss() },
             onHeroFrame: { heroFrame = $0 },
             onOriginFrames: { retake, addAngle in
@@ -785,7 +799,7 @@ private struct LiveScanCaptureView: View {
               !capturedPhotos.isEmpty
         else { return }
         guard capturedPhotos.count <= navigation.assistantRemainingImageSlots else {
-            assistantHandoffError = "The Assistant composer does not have room for all these photos. Remove a photo here, or use Quick Analyze Instead."
+            assistantHandoffError = "The Assistant composer does not have room for all these photos. Remove a photo here or free up space in the Assistant draft."
             return
         }
         let token = UUID()
@@ -1060,19 +1074,15 @@ private struct LiveScanCaptureView: View {
             return
         }
 
-        // Step 2: Look up the barcode on Open Food Facts
-        let product = try? await offService.lookupBarcode(barcodeValue)
-
-        guard let product else {
-            // lookupBarcode already sets errorMessage if not found
-            if offService.errorMessage == nil {
-                offService.errorMessage = "Product not found for barcode \(barcodeValue)"
-            }
-            return
+        do {
+            let product = try await offService.lookupBarcode(barcodeValue)
+            barcodeReview = BarcodeReview(id: barcodeValue, product: product,
+                allowsContribution: firstBarcode.symbology != .upce && OFFLabelUpload.isGTIN(barcodeValue))
+        } catch OFFLookupError.invalidBarcode {
+            offService.errorMessage = "Scan the numeric barcode on the package."
+        } catch {
+            offService.errorMessage = "Couldn’t reach Open Food Facts. Try scanning again."
         }
-
-        // Step 3: Open ManualEntryView pre-filled with the product
-        barcodeProduct = product
     }
 }
 

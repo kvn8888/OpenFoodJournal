@@ -260,7 +260,10 @@ final class NutritionStore {
     func entriesNeedingHealthSync() -> [NutritionEntry] {
         _ = changeCount
         return fetchAllEntries().filter { entry in
-            entry.healthKitSyncStatus != HealthKitSyncStatus.synced ||
+            #if PREVIEW
+            if PreviewSampleJournal.isSampleEntry(entry.id) { return false }
+            #endif
+            return entry.healthKitSyncStatus != HealthKitSyncStatus.synced ||
             entry.healthKitLastWriteHash != entry.healthKitWriteHash
         }
     }

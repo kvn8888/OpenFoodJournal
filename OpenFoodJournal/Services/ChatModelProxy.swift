@@ -11,6 +11,9 @@ nonisolated struct ChatModelAttachment: Equatable, Sendable {
     let data: Data
     let mimeType: String
     let filename: String
+    var cloudPhoto: AssistantPhotoReference? = nil
+    var photoDate: Date = .distantPast
+    var byteCount: Int { cloudPhoto?.count ?? data.count }
 }
 
 nonisolated struct ChatModelCall: Codable, Equatable, Sendable {
@@ -789,6 +792,21 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.completed)
             return ChatModelTurn(text: "not valid checkpoint json")
         }
+        if request.systemPrompt.contains("Create a specific title") {
+            // Deterministic local title from the opening user message.
+            let opening = request.messages.first { $0.role == .user }?.parts.compactMap { part -> String? in
+                if case .text(let text) = part { return text }
+                return nil
+            }.joined(separator: " ") ?? ""
+            let words = opening
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { $0.count > 3 }
+                .prefix(4)
+                .map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }
+            onEvent(.providerEvent(kind: "scripted.title"))
+            onEvent(.completed)
+            return ChatModelTurn(text: words.isEmpty ? "Nutrition Check-in" : words.joined(separator: " "))
+        }
         let shouldBlock = request.messages.contains { message in
             message.parts.contains { part in
                 if case .text(let text) = part { return text.contains("UI_TEST_BLOCK") }
@@ -806,13 +824,18 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.providerEvent(kind: "scripted.wait"))
             try await Task.sleep(for: AssistantComposerDemo.responseDelay)
         }
+        // Lets UI tests observe that Settings' custom instructions reached
+        // the real request without exposing the prompt text.
+        let reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
+            ? "UI test response with a durable source."
+            : "UI test response using custom instructions."
         onEvent(.providerEvent(kind: "scripted.text"))
-        onEvent(.visibleText("UI test response with a durable source."))
+        onEvent(.visibleText(reply))
         let usage = ChatTokenUsage(input: 1_234, output: 24, thinking: 5)
         onEvent(.usage(usage))
         onEvent(.completed)
         return ChatModelTurn(
-            text: "UI test response with a durable source.",
+            text: reply,
             textOrdinal: 0,
             citations: [ChatSourceCitation(
                 url: "https://example.com/ui-test-source",
@@ -920,11 +943,14 @@ extension URLSession: ChatURLFetching {}
 
 @MainActor
 protocol ChatGoalsProviding: AnyObject {
+    var micronutrientOverrides: [String: Double] { get }
     var dailyCalories: Double { get set }
     var dailyProtein: Double { get set }
     var dailyCarbs: Double { get set }
     var dailyFat: Double { get set }
 }
+
+extension ChatGoalsProviding { var micronutrientOverrides: [String: Double] { [:] } }
 
 extension UserGoals: ChatGoalsProviding {}
 

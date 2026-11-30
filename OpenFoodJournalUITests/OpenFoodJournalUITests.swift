@@ -24,9 +24,16 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()
 
-        let scanProvider = app.descendants(matching: .any)["settings.scan-provider"]
-        XCTAssertTrue(scrollToElement(scanProvider))
+        // Debug runs the Modular Hub: provider settings live under AI & models.
+        let aiModule = app.descendants(matching: .any)["settings.hub.ai"]
+        XCTAssertTrue(scrollToElement(aiModule))
+        aiModule.tap()
 
+        XCTAssertFalse(app.descendants(matching: .any)["settings.hub.scanning"].exists)
+
+        let assistant = app.descendants(matching: .any)["settings.hub.assistant"]
+        XCTAssertTrue(assistant.waitForExistence(timeout: 5))
+        assistant.tap()
         let assistantProvider = app.descendants(matching: .any)["settings.assistant-provider"]
         XCTAssertTrue(scrollToElement(assistantProvider))
         assistantProvider.tap()
@@ -70,7 +77,7 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(source.waitForExistence(timeout: 5))
         XCTAssertTrue(source.label.contains("Test source"))
 
-        let input = app.textFields["assistant.input"]
+        let input = app.textViews["assistant.input"]
         XCTAssertTrue(input.waitForExistence(timeout: 2))
         input.tap()
         input.typeText("UI_TEST_BLOCK")
@@ -80,6 +87,31 @@ final class OpenFoodJournalUITests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 3))
         stop.tap()
         XCTAssertTrue(app.staticTexts["The Assistant run was stopped."].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testLongPressOnSentPhotoOffersMessageActions() throws {
+        app.launchArguments = ["-ofj-composer-demo", "interactive"]
+        app.launch()
+        let attach = app.buttons["assistant.attach"]
+        XCTAssertTrue(attach.waitForExistence(timeout: 8))
+        attach.tap()
+        app.buttons["assistant.attach.library"].tap()
+        let input = app.descendants(matching: .any).matching(identifier: "assistant.input").firstMatch
+        input.tap()
+        input.typeText("Review this meal")
+        app.buttons["assistant.send"].tap()
+
+        XCTAssertTrue(app.staticTexts["UI test response with a durable source."].waitForExistence(timeout: 10))
+        let photo = app.buttons["Sent photo"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        photo.press(forDuration: 1.0)
+        let edit = app.buttons["Edit Message"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Copy"].exists)
+        edit.tap()
+        XCTAssertEqual(input.value as? String, "Review this meal")
+        XCTAssertEqual(app.state, .runningForeground)
     }
 
     @MainActor

@@ -1693,7 +1693,7 @@ struct ChatProviderAdapterContractTests {
 
     @MainActor
     @Test func openAIAdapterUsesTheSamePortableResponsesContract() throws {
-        let descriptor = ChatModelCatalog.openAIDescriptor(model: .terra, deployment: "gpt-5.6-terra")
+        let descriptor = ChatModelCatalog.openAIDescriptor(model: .legacyTerra, deployment: "gpt-5.6-terra")
         let continuation = ChatProviderContinuation(
             providerID: AssistantProvider.openAI.rawValue,
             modelTurnID: "response-openai",
@@ -1766,7 +1766,7 @@ struct ChatProviderAdapterContractTests {
         defer { StubChatURLProtocol.handler = nil }
         let proxy = OpenAIResponsesChatModelProxy(
             configuration: ChatProxyConfiguration(
-                descriptor: ChatModelCatalog.openAIDescriptor(model: .terra, deployment: "gpt-5.6-terra"),
+                descriptor: ChatModelCatalog.openAIDescriptor(model: .legacyTerra, deployment: "gpt-5.6-terra"),
                 apiKey: "openai-key",
                 endpoint: URL(string: "https://api.openai.com/v1")
             ),

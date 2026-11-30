@@ -226,6 +226,7 @@ final class ChatService {
 
     // MARK: Dependencies
 
+    @ObservationIgnored var photoStore: AssistantPhotoStore?
     @ObservationIgnored private let modelContext: ModelContext
     @ObservationIgnored private let nutritionStore: NutritionStore
     @ObservationIgnored private let userGoals: any ChatGoalsProviding
@@ -245,6 +246,7 @@ final class ChatService {
     @ObservationIgnored private let jitterUnitProvider: () -> Double
     @ObservationIgnored private let modelCatalog: RuntimeModelCatalog?
     @ObservationIgnored private let automaticallyGeneratesTitles: Bool
+    @ObservationIgnored private let customInstructionsProvider: () -> String?
 
     @ObservationIgnored
     private var permissionContinuation: CheckedContinuation<ChatPermissionDecision, Never>?
@@ -325,7 +327,8 @@ final class ChatService {
         jitterUnitProvider: (() -> Double)? = nil,
         permissionDecisionProvider: ((ChatPermissionRequest) async -> ChatPermissionDecision)? = nil,
         modelCatalog: RuntimeModelCatalog? = nil,
-        automaticallyGeneratesTitles: Bool = true
+        automaticallyGeneratesTitles: Bool = true,
+        customInstructionsProvider: (() -> String?)? = nil
     ) {
         let liveSession = session ?? Self.makeSession()
         self.modelContext = modelContext
@@ -359,6 +362,7 @@ final class ChatService {
         self.permissionDecisionProvider = permissionDecisionProvider
         self.modelCatalog = modelCatalog
         self.automaticallyGeneratesTitles = automaticallyGeneratesTitles
+        self.customInstructionsProvider = customInstructionsProvider ?? { AssistantCustomInstructions.activeOverride() }
         restoreInterruptedRuns()
     }
 
@@ -492,6 +496,7 @@ final class ChatService {
             return .persistenceFailed(error.localizedDescription)
         }
 
+        photoStore?.schedule()
         activeRun = run
         activeRunID = run.id
         activeThreadID = thread.id
@@ -584,6 +589,7 @@ final class ChatService {
             $0.originatingMessageID.map(removedMessageIDs.contains) == true
         }
 
+        photoStore?.queueDeletion(([message] + laterMessages).flatMap(\.safeAttachments))
         for later in laterMessages {
             modelContext.delete(later)
         }
@@ -668,6 +674,7 @@ final class ChatService {
             return .persistenceFailed(error.localizedDescription)
         }
 
+        photoStore?.schedule()
         activeRun = run
         activeRunID = run.id
         activeThreadID = thread.id
@@ -740,6 +747,13 @@ final class ChatService {
         return true
     }
 
+    func deleteConversation(_ thread: ChatThread) {
+        guard activeThreadID != thread.id else { return }
+        photoStore?.queueDeletion(thread.safeMessages.flatMap(\.safeAttachments))
+        modelContext.delete(thread)
+        if (try? modelContext.save()) != nil { photoStore?.schedule() }
+    }
+
     func repairTranscriptOrdering(in thread: ChatThread) {
         if repairMessageOrdering(in: thread) {
             try? modelContext.save()
@@ -803,6 +817,7 @@ final class ChatService {
         else { return }
 
         for message in thread.safeMessages where message.timestamp > lastUser.timestamp {
+            photoStore?.queueDeletion(message.safeAttachments)
             modelContext.delete(message)
         }
         await performStreamReply(in: thread, modelOverride: override)
@@ -1279,6 +1294,7 @@ final class ChatService {
                     mimeType: draftAttachment.mimeType,
                     filename: draftAttachment.filename
                 )
+                attachment.id = draftAttachment.id
                 attachment.message = existing
                 modelContext.insert(attachment)
                 existing.attachments?.append(attachment)
@@ -1289,6 +1305,7 @@ final class ChatService {
                 }
             }
             try? modelContext.save()
+            if draftAttachment?.isImage == true { photoStore?.schedule() }
             return
         }
         let toolMessage = ChatMessage(role: .tool, text: record.summary)
@@ -1303,6 +1320,7 @@ final class ChatService {
                 mimeType: draftAttachment.mimeType,
                 filename: draftAttachment.filename
             )
+            attachment.id = draftAttachment.id
             attachment.message = toolMessage
             modelContext.insert(attachment)
             toolMessage.attachments?.append(attachment)
@@ -1314,6 +1332,7 @@ final class ChatService {
         }
         thread.messages?.append(toolMessage)
         try? modelContext.save()
+        if draftAttachment?.isImage == true { photoStore?.schedule() }
     }
 
     private func persistQueuedToolCall(
@@ -1694,9 +1713,11 @@ final class ChatService {
             thread: thread
         )
         try Task.checkCancellation()
+        let providerMessages = try await hydrated(preparedMessages)
+        try Task.checkCancellation()
         let request = ChatModelRequest(
             systemPrompt: systemPrompt,
-            messages: preparedMessages,
+            messages: providerMessages,
             tools: tools,
             maximumOutputTokens: min(effectiveSelection.descriptor.capabilities.maximumOutputTokens,
                 max(1, (contextUsage?.selectedLimit ?? 50_000)
@@ -1855,6 +1876,44 @@ final class ChatService {
         }
     }
 
+    private func modelAttachment(_ attachment: ChatAttachment) -> ChatModelAttachment {
+        let data = attachment.data
+        var part = ChatModelAttachment(data: data, mimeType: attachment.mimeType, filename: attachment.filename)
+        if data.isEmpty, let reference = attachment.photoReference {
+            part.cloudPhoto = reference
+            part.photoDate = attachment.createdAt
+        }
+        return part
+    }
+
+    func photoBytes(_ attachment: ChatAttachment) async throws -> Data {
+        if !attachment.data.isEmpty { return attachment.data }
+        guard let photoStore else { throw AssistantPhotoError.unavailable }
+        return try await photoStore.original(attachment)
+    }
+
+    /// Hydrate only attachments admitted to this provider request after compaction.
+    func hydrated(_ messages: [ChatModelMessage]) async throws -> [ChatModelMessage] {
+        var result: [ChatModelMessage] = []
+        for message in messages {
+            var parts: [ChatModelPart] = []
+            for part in message.parts {
+                if case .attachment(let attachment) = part, let ref = attachment.cloudPhoto {
+                    try Task.checkCancellation()
+                    guard let photoStore else { throw AssistantPhotoError.unavailable }
+                    let bytes = try await photoStore.original(ref, date: attachment.photoDate)
+                    parts.append(.attachment(ChatModelAttachment(data: bytes, mimeType: attachment.mimeType, filename: attachment.filename)))
+                } else if case .attachment(let attachment) = part, attachment.mimeType.hasPrefix("image/"), attachment.data.isEmpty {
+                    throw AssistantPhotoError.unavailable
+                } else {
+                    parts.append(part)
+                }
+            }
+            result.append(ChatModelMessage(role: message.role, parts: parts))
+        }
+        return result
+    }
+
     /// Builds provider-neutral history once. Gemini/OpenRouter adapters only
     /// translate this representation, so all agent behavior and tests share
     /// the same transcript semantics.
@@ -1871,11 +1930,7 @@ final class ChatService {
                     parts.append(.text(message.text))
                 }
                 parts.append(contentsOf: message.safeAttachments.map {
-                    .attachment(ChatModelAttachment(
-                        data: $0.data,
-                        mimeType: $0.mimeType,
-                        filename: $0.filename
-                    ))
+                    .attachment(modelAttachment($0))
                 })
                 if !parts.isEmpty {
                     result.append(ChatModelMessage(role: .user, parts: parts))
@@ -1997,11 +2052,7 @@ final class ChatService {
                 if !attachments.isEmpty {
                     var parts: [ChatModelPart] = [.text("Content of the fetched document(s):")]
                     parts.append(contentsOf: attachments.map {
-                        .attachment(ChatModelAttachment(
-                            data: $0.data,
-                            mimeType: $0.mimeType,
-                            filename: $0.filename
-                        ))
+                        .attachment(modelAttachment($0))
                     })
                     result.append(ChatModelMessage(role: .user, parts: parts))
                 }
@@ -3212,7 +3263,7 @@ final class ChatService {
         case "get_calculator": return getCalculator(call.args)
         case "web_search": return try await webSearch(call.args)
         case "fetch_url": return try await fetchURL(call.args)
-        case "read_conversation_source": return readConversationSource(call.args, thread: thread)
+        case "read_conversation_source": return try await readConversationSource(call.args, thread: thread)
         case "get_nutrition_context": return await getNutritionContext(call.args)
         case "log_entry": return logEntry(call.args)
         case "update_entry": return updateEntry(call.args)
@@ -3427,12 +3478,19 @@ final class ChatService {
     }
 
     private var goalsValue: JSONValue {
-        .object([
+        var values: [String: JSONValue] = [
             "calories": .number(userGoals.dailyCalories),
             "protein": .number(userGoals.dailyProtein),
             "carbs": .number(userGoals.dailyCarbs),
             "fat": .number(userGoals.dailyFat),
-        ])
+        ]
+        let overrides = userGoals.micronutrientOverrides
+        if !overrides.isEmpty {
+            values["personal_micronutrient_targets"] = .object(Dictionary(uniqueKeysWithValues: overrides.compactMap { id, value in
+                KnownMicronutrients.byID[id].map { (id, JSONValue.object(["value": .number(value), "unit": .string($0.unit)])) }
+            }))
+        }
+        return .object(values)
     }
 
     private func getGoals() -> ToolOutcome {
@@ -3534,7 +3592,7 @@ final class ChatService {
         ]))
     }
 
-    private func readConversationSource(_ args: JSONValue, thread: ChatThread) -> ToolOutcome {
+    private func readConversationSource(_ args: JSONValue, thread: ChatThread) async throws -> ToolOutcome {
         guard let rawID = args["source_id"]?.stringValue,
               let sourceID = UUID(uuidString: rawID),
               let source = (thread.sourceArtifacts ?? []).first(where: { $0.id == sourceID })
@@ -3572,7 +3630,9 @@ final class ChatService {
                 predicate: #Predicate { $0.id == attachmentID }
             )
             descriptor.fetchLimit = 1
-            data = try? modelContext.fetch(descriptor).first?.data
+            if let attachment = try modelContext.fetch(descriptor).first {
+                data = try await photoBytes(attachment)
+            } else { data = nil }
         } else {
             data = nil
         }
@@ -4001,7 +4061,7 @@ final class ChatService {
 
     private func logSavedFood(_ args: JSONValue) -> ToolOutcome {
         guard let food = savedFood(fromIDArg: args["food_id"]) else {
-            return ToolOutcome(result: .object(["error": .string("Food Bank item not found")]), status: .failed)
+            return ToolOutcome(result: .object(["error": .string("Saved food not found")]), status: .failed)
         }
         guard food.kind != .calculator else {
             return ToolOutcome(
@@ -4065,7 +4125,7 @@ final class ChatService {
 
     private func updateFood(_ args: JSONValue) -> ToolOutcome {
         guard let food = savedFood(fromIDArg: args["food_id"]) else {
-            return ToolOutcome(result: .object(["error": .string("Food Bank item not found")]), status: .failed)
+            return ToolOutcome(result: .object(["error": .string("Saved food not found")]), status: .failed)
         }
         if let name = args["name"]?.stringValue { food.name = name }
         if let brand = args["brand"]?.stringValue { food.brand = brand }
@@ -4248,7 +4308,7 @@ final class ChatService {
             if let brand = args["brand"]?.stringValue { lines[0] += " (\(brand))" }
             lines.append(Self.macroLine(args))
             lines.append(contentsOf: Self.micronutrientPermissionLines(args["micronutrients"]))
-            return ChatPermissionRequest(toolName: call.name, title: "Save to Food Bank", detailLines: lines, calculatorDraft: nil)
+            return ChatPermissionRequest(toolName: call.name, title: "Save Food", detailLines: lines, calculatorDraft: nil)
 
         case "log_saved_food":
             var lines: [String] = []
@@ -4274,7 +4334,7 @@ final class ChatService {
             }
             lines.append(contentsOf: Self.micronutrientPermissionLines(args["micronutrients"]))
             lines.append(contentsOf: Self.removedMicronutrientPermissionLines(args["remove_micronutrients"]))
-            return ChatPermissionRequest(toolName: call.name, title: "Update Food Bank Item", detailLines: lines, calculatorDraft: nil)
+            return ChatPermissionRequest(toolName: call.name, title: "Update Saved Food", detailLines: lines, calculatorDraft: nil)
 
         case "update_goals":
             var lines: [String] = []
@@ -4802,10 +4862,15 @@ final class ChatService {
     - Keep answers grounded in tool results and the current-data snapshot below; do not invent logged foods.
     """
 
+    /// The shipped persona, tool guidance and rules, shown read-only in
+    /// Settings so a custom replacement can start from the real text.
+    static var defaultInstructions: String { systemInstructionPrefix }
+
     /// Builds the per-request system prompt: assistant persona, tool guidance,
     /// safety rules required for App Store health-content compliance, and a
     /// snapshot of today's intake vs. goals so common questions answer
-    /// without a tool round-trip.
+    /// without a tool round-trip. Custom instructions replace only the
+    /// persona/tool/rule block; app boundaries and the snapshot still follow.
     private func systemPrompt() -> String {
         let dateFormatter = DateFormatter()
         dateFormatter.dateStyle = .full
@@ -4821,8 +4886,10 @@ final class ChatService {
             .sorted { $0.timestamp < $1.timestamp }
             .map { "- \($0.mealType.rawValue): \($0.name) (\(Int($0.calories)) kcal, \(Int($0.protein))g protein, \(Int($0.carbs))g carbs, \(Int($0.fat))g fat)" }
         let entriesSection = entryLines.isEmpty ? "(nothing logged yet today)" : entryLines.joined(separator: "\n")
+        let instructions = customInstructionsProvider().map { $0 + AssistantCustomInstructions.appBoundaries }
+            ?? Self.systemInstructionPrefix
 
-        return Self.systemInstructionPrefix + """
+        return instructions + """
 
         ## Current data snapshot
         Today is \(today) (dates in tool calls use YYYY-MM-DD).

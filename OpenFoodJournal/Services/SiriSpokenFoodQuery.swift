@@ -80,7 +80,7 @@ struct SiriSpokenFoodQuery {
     }
 
     private mutating func removeFoodBankSource(from text: inout String) {
-        guard let match = text.firstMatch(of: #/(?i)\s+(?:from|in)\s+(?:my|the)\s+(?:food bank|saved foods?(?: list)?)$/#) else { return }
+        guard let match = text.firstMatch(of: #/(?i)\s+(?:from|in)\s+(?:(?:my|the)\s+)?(?:food bank|saved foods?(?: list)?)$/#) else { return }
         foodBankOnly = true
         text.removeSubrange(match.range)
     }

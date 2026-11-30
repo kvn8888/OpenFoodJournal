@@ -19,10 +19,10 @@ enum SiriFoodLoggingError: LocalizedError, Equatable {
         switch self {
         case .deviceLocked: "Unlock your device to log food in OpenFoodJournal."
         case .missingFood: "Tell me which food to log."
-        case .foodBankMatchNotFound: "I couldn't find that in your Food Bank. Try the saved food's name or brand."
-        case .savedFoodUnavailable: "This food is no longer available in your Food Bank."
+        case .foodBankMatchNotFound: "I couldn't find that in your saved foods. Try the saved food's name or brand."
+        case .savedFoodUnavailable: "This food is no longer available in your saved foods."
         case .invalidQuantity: "Enter an amount greater than zero."
-        case .calculatorRequiresIngredients: "Open this nutrition calculator in the Food Bank to choose ingredients."
+        case .calculatorRequiresIngredients: "Open this nutrition calculator in Saved Foods to choose ingredients."
         case .unsupportedUnit(let requested, let units):
             "This food doesn't support \(requested). Choose from \(units.formatted(.list(type: .or)))."
         case .invalidNutrition: "I couldn't calculate nutrition for this amount."

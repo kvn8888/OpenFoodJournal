@@ -61,7 +61,7 @@ struct RadialMenuDemo: View {
     /// The four radial menu items in the same order as the real app.
     /// Index 0 = 210° (lower-left), index 3 = 330° (lower-right).
     private let items: [DemoItem] = [
-        DemoItem(icon: "refrigerator", label: "Food Bank", color: .purple),
+        DemoItem(icon: "refrigerator", label: "Saved Foods", color: .purple),
         DemoItem(icon: "scalemass", label: "Containers", color: .orange),
         DemoItem(icon: "pencil", label: "Manual", color: .green),
         DemoItem(icon: "camera.fill", label: "Scan", color: .blue),

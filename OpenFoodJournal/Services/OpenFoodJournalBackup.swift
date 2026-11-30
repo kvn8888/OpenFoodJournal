@@ -59,7 +59,7 @@ struct BackupImportSummary {
         """
         Journal logs: \(insertedDailyLogs) added, \(updatedDailyLogs) updated
         Entries: \(insertedEntries) added, \(updatedEntries) updated
-        Food Bank: \(insertedSavedFoods) added, \(updatedSavedFoods) updated
+        Saved Foods: \(insertedSavedFoods) added, \(updatedSavedFoods) updated
         Containers: \(insertedContainers) added, \(updatedContainers) updated
         """
     }
@@ -642,7 +642,10 @@ struct UserGoalsRecord: Codable {
     var dailyCarbs: Double
     var dailyFat: Double
 
+    var micronutrientOverrides: [String: Double]?
+
     init(goals: UserGoals) {
+        micronutrientOverrides = goals.micronutrientOverrides
         dailyCalories = goals.dailyCalories
         dailyProtein = goals.dailyProtein
         dailyCarbs = goals.dailyCarbs
@@ -654,6 +657,7 @@ struct UserGoalsRecord: Codable {
         goals.dailyProtein = dailyProtein
         goals.dailyCarbs = dailyCarbs
         goals.dailyFat = dailyFat
+        if let micronutrientOverrides { goals.replaceMicronutrientOverrides(micronutrientOverrides) }
     }
 }
 
@@ -686,6 +690,7 @@ struct AppSettingsRecord: Codable {
     var openAICompatibleEmojiModel: String
     var openAICompatibleFastModel: String
     var openAICompatibleSmartModel: String
+    var openAIImageModel: String
     var openAICompatibleImageModel: String
     var foodIconImageProvider: String
     var chatContextBudget: String
@@ -697,6 +702,12 @@ struct AppSettingsRecord: Codable {
     var breakfastStartMinutes: Int
     var lunchStartMinutes: Int
     var dinnerStartMinutes: Int
+    /// Nil when a backup predates saved prompts, so restoring an older
+    /// backup leaves the current prompts and instructions untouched.
+    var assistantSavedPrompts: [AssistantSavedPrompt]?
+    var assistantStarterPromptsHidden: Bool?
+    var assistantCustomInstructionsEnabled: Bool?
+    var assistantCustomInstructions: String?
 
     init(
         accentTheme: String = OFJAccentTheme.defaultTheme.rawValue,
@@ -727,6 +738,7 @@ struct AppSettingsRecord: Codable {
         openAICompatibleEmojiModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAICompatibleFastModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
+        openAIImageModel: String = AIProviderSettings.defaultOpenAIImageModel,
         openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel,
         foodIconImageProvider: String = FoodIconImageProvider.gemini.rawValue,
         chatContextBudget: String = ChatContextBudget.balanced.rawValue,
@@ -737,7 +749,11 @@ struct AppSettingsRecord: Codable {
         offContributeEnabled: Bool,
         breakfastStartMinutes: Int = MealScheduleDefaults.breakfastStartMinutes,
         lunchStartMinutes: Int = MealScheduleDefaults.lunchStartMinutes,
-        dinnerStartMinutes: Int = MealScheduleDefaults.dinnerStartMinutes
+        dinnerStartMinutes: Int = MealScheduleDefaults.dinnerStartMinutes,
+        assistantSavedPrompts: [AssistantSavedPrompt]? = nil,
+        assistantStarterPromptsHidden: Bool? = nil,
+        assistantCustomInstructionsEnabled: Bool? = nil,
+        assistantCustomInstructions: String? = nil
     ) {
         self.accentTheme = OFJAccentTheme.resolved(from: accentTheme).rawValue
         self.aiProvider = aiProvider
@@ -767,6 +783,7 @@ struct AppSettingsRecord: Codable {
         self.openAICompatibleEmojiModel = openAICompatibleEmojiModel
         self.openAICompatibleFastModel = openAICompatibleFastModel
         self.openAICompatibleSmartModel = openAICompatibleSmartModel
+        self.openAIImageModel = openAIImageModel
         self.openAICompatibleImageModel = openAICompatibleImageModel
         self.foodIconImageProvider = foodIconImageProvider
         self.chatContextBudget = chatContextBudget
@@ -778,6 +795,10 @@ struct AppSettingsRecord: Codable {
         self.breakfastStartMinutes = breakfastStartMinutes
         self.lunchStartMinutes = lunchStartMinutes
         self.dinnerStartMinutes = dinnerStartMinutes
+        self.assistantSavedPrompts = assistantSavedPrompts
+        self.assistantStarterPromptsHidden = assistantStarterPromptsHidden
+        self.assistantCustomInstructionsEnabled = assistantCustomInstructionsEnabled
+        self.assistantCustomInstructions = assistantCustomInstructions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -809,6 +830,7 @@ struct AppSettingsRecord: Codable {
         case openAICompatibleEmojiModel
         case openAICompatibleFastModel
         case openAICompatibleSmartModel
+        case openAIImageModel
         case openAICompatibleImageModel
         case foodIconImageProvider
         case chatContextBudget
@@ -820,6 +842,10 @@ struct AppSettingsRecord: Codable {
         case breakfastStartMinutes
         case lunchStartMinutes
         case dinnerStartMinutes
+        case assistantSavedPrompts
+        case assistantStarterPromptsHidden
+        case assistantCustomInstructionsEnabled
+        case assistantCustomInstructions
     }
 
     init(from decoder: Decoder) throws {
@@ -855,6 +881,7 @@ struct AppSettingsRecord: Codable {
         openAICompatibleEmojiModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleEmojiModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAICompatibleFastModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleFastModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAICompatibleSmartModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleSmartModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
+        openAIImageModel = try container.decodeIfPresent(String.self, forKey: .openAIImageModel) ?? AIProviderSettings.defaultOpenAIImageModel
         openAICompatibleImageModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleImageModel) ?? AIProviderSettings.defaultOpenAICompatibleImageModel
         foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.gemini.rawValue
         chatContextBudget = try container.decodeIfPresent(String.self, forKey: .chatContextBudget) ?? ChatContextBudget.balanced.rawValue
@@ -868,5 +895,9 @@ struct AppSettingsRecord: Codable {
         breakfastStartMinutes = try container.decodeIfPresent(Int.self, forKey: .breakfastStartMinutes) ?? MealScheduleDefaults.breakfastStartMinutes
         lunchStartMinutes = try container.decodeIfPresent(Int.self, forKey: .lunchStartMinutes) ?? MealScheduleDefaults.lunchStartMinutes
         dinnerStartMinutes = try container.decodeIfPresent(Int.self, forKey: .dinnerStartMinutes) ?? MealScheduleDefaults.dinnerStartMinutes
+        assistantSavedPrompts = try container.decodeIfPresent([AssistantSavedPrompt].self, forKey: .assistantSavedPrompts)
+        assistantStarterPromptsHidden = try container.decodeIfPresent(Bool.self, forKey: .assistantStarterPromptsHidden)
+        assistantCustomInstructionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .assistantCustomInstructionsEnabled)
+        assistantCustomInstructions = try container.decodeIfPresent(String.self, forKey: .assistantCustomInstructions)
     }
 }

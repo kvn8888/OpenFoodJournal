@@ -47,6 +47,7 @@ struct SettingsView: View {
     @AppStorage(AIProviderSettings.openAICompatibleEmojiModelKey) private var openAICompatibleEmojiModel: String = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleFastModelKey) private var openAICompatibleFastModel: String = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAICompatibleSmartModelKey) private var openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel
+    @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) private var openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel
     @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var foodIconImageProviderRawValue: String = FoodIconImageProvider.gemini.rawValue
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var chatContextBudgetRawValue: String = ChatContextBudget.balanced.rawValue
@@ -94,6 +95,7 @@ struct SettingsView: View {
     @State private var exaConnectionInProgress = false
 
     @State private var showOnboarding = false
+    @State private var showWhatsNew = false
     /// Shown when the user tries to export but has logged no food yet.
     @State private var showNoDataAlert = false
     @State private var showNoGeminiLogsAlert = false
@@ -660,6 +662,14 @@ struct SettingsView: View {
                             }
                         }
 
+                        if selectedFoodIconImageProvider == .openAI {
+                            apiKeyRow(providerName: "OpenAI", placeholder: "Paste your OpenAI API key",
+                                      input: $openAIAPIKeyInput, hasKey: $hasOpenAIAPIKey,
+                                      account: KeychainService.openAIAPIKeyAccount)
+                            TextField("Image model", text: $openAIImageModel)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
                         if selectedFoodIconImageProvider == .openAICompatible {
                             openAICompatibleEndpointRows
 
@@ -705,7 +715,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Food Bank")
+                    Text("Saved Foods")
                 } footer: {
                     Text(foodBankFooterText)
                 }
@@ -822,8 +832,9 @@ struct SettingsView: View {
                     }
                     .disabled(!healthKitEnabled || isSyncingHealthKit)
 
+                    #if !PREVIEW || OFF_LABEL_UPLOAD
                     Toggle(isOn: $offContributeEnabled) {
-                        Label("Contribute to Open Food Facts", systemImage: "globe.americas")
+                        Label("Offer to share label photos", systemImage: "globe.americas")
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -832,10 +843,15 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(offContributionSuccessCount > 0 ? .green : .secondary)
                     }
+                    #endif
                 } header: {
                     Text("Integrations")
                 } footer: {
-                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. Successful Open Food Facts contributions are recorded on this device; if the count stays at zero, no upload has been confirmed.")
+                    #if PREVIEW && !OFF_LABEL_UPLOAD
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only.")
+                    #else
+                    Text("Apple Health repair rewrites nutrition data for existing entries without touching data from other apps. Apple Health does not support added sugars or trans fat, so those are tracked in OpenFoodJournal only. After a barcode scan, you can choose a package photo to share with Open Food Facts. Saving a meal doesn’t post it to Open Food Facts.")
+                    #endif
                 }
 
                 // MARK: Data
@@ -893,6 +909,10 @@ struct SettingsView: View {
 
                 // MARK: About
                 Section("About") {
+                    Button { showWhatsNew = true } label: {
+                        Label("What’s New", systemImage: "sparkles")
+                    }
+
                     Button {
                         showOnboarding = true
                     } label: {
@@ -949,6 +969,7 @@ struct SettingsView: View {
                 scanService.resumeQueuedFoodIconImageGeneration()
             }
         }
+        .sheet(isPresented: $showWhatsNew) { WhatsNewSheet() }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
         }
@@ -1428,6 +1449,7 @@ struct SettingsView: View {
     private var selectedFoodIconModeHasKey: Bool {
         guard useGeneratedFoodIconImages else { return selectedAIProviderHasKey }
         switch selectedFoodIconImageProvider {
+        case .openAI: return hasOpenAIAPIKey
         case .gemini: return hasAPIKey
         case .openAICompatible: return hasOpenAICompatibleAPIKey
         }
@@ -1440,8 +1462,10 @@ struct SettingsView: View {
     }
 
     private var foodBankFooterText: String {
-        let base = "When icon generation and generated images are enabled, each newly saved Food Bank item is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
+        let base = "When icon generation and generated images are enabled, each newly saved food is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
         switch selectedFoodIconImageProvider {
+        case .openAI:
+            return base + " OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
             return base + " Image mode uses Gemini 3.1 Flash Lite Image with your Gemini key and stores compact 160 px JPEG thumbnails."
         case .openAICompatible:
@@ -1563,9 +1587,7 @@ struct SettingsView: View {
 
     private var offContributionStatusText: String {
         guard offContributionSuccessCount > 0 else {
-            return offContributeEnabled
-                ? "Enabled, but no successful uploads have been recorded."
-                : "Disabled. No successful uploads have been recorded."
+            return "No confirmed uploads yet."
         }
 
         let countText = offContributionSuccessCount == 1
@@ -1673,6 +1695,7 @@ struct SettingsView: View {
                     openAICompatibleEmojiModel: openAICompatibleEmojiModel,
                     openAICompatibleFastModel: openAICompatibleFastModel,
                     openAICompatibleSmartModel: openAICompatibleSmartModel,
+                    openAIImageModel: openAIImageModel,
                     openAICompatibleImageModel: openAICompatibleImageModel,
                     foodIconImageProvider: foodIconImageProviderRawValue,
                     chatContextBudget: chatContextBudgetRawValue,
@@ -1751,6 +1774,7 @@ struct SettingsView: View {
             openAICompatibleEmojiModel = backup.appSettings.openAICompatibleEmojiModel
             openAICompatibleFastModel = backup.appSettings.openAICompatibleFastModel
             openAICompatibleSmartModel = backup.appSettings.openAICompatibleSmartModel
+            openAIImageModel = backup.appSettings.openAIImageModel
             openAICompatibleImageModel = backup.appSettings.openAICompatibleImageModel
             foodIconImageProviderRawValue = backup.appSettings.foodIconImageProvider
             chatContextBudgetRawValue = backup.appSettings.chatContextBudget

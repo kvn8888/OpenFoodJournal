@@ -141,13 +141,13 @@ struct SiriFoodLoggingTests {
         #expect(halfDraft.calories == 125)
     }
 
-    @Test
-    func explicitFoodBankMissNeverInvokesAssistant() async throws {
+    @Test(arguments: ["from my Food Bank", "from Saved Foods", "from my saved foods"])
+    func explicitFoodBankMissNeverInvokesAssistant(source: String) async throws {
         let fixture = try Fixture { _, _, _ in
             Issue.record("An explicit Food Bank request must stay local")
             return try Self.estimate()
         }
-        let request = try fixture.service.resolve("One serving of soup from my Food Bank for lunch today.")
+        let request = try fixture.service.resolve("One serving of soup \(source) for lunch today.")
         #expect(request.name == "soup")
         #expect(request.meal == .lunch)
         #expect(request.foodBankOnly)

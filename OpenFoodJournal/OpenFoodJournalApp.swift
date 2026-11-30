@@ -22,6 +22,7 @@ struct MacrosApp: App {
     @State private var mealTimeSettings: MealTimeSettings
     @State private var navigation: AppNavigationRouter
     @State private var offService = OpenFoodFactsService()
+    @State private var savedPrompts: AssistantSavedPromptStore
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue =
@@ -42,6 +43,8 @@ struct MacrosApp: App {
     }
 
     init() {
+        // Resolve once before onboarding can write a new, scan-only preference.
+        AssistantProvider.initializeSelection()
         let environment = ProcessInfo.processInfo.environment
         let isUITest = environment["OFJ_UI_TEST_MODE"] == "1"
         let isTest = environment["XCTestConfigurationFilePath"] != nil || isUITest
@@ -59,6 +62,14 @@ struct MacrosApp: App {
             defaults.set("https://uitest.openai.azure.com", forKey: AIProviderSettings.azureEndpointKey)
             defaults.set("ui-sol-deployment", forKey: AIProviderSettings.azureSolDeploymentKey)
             defaults.set("ui-terra-deployment", forKey: AIProviderSettings.azureTerraDeploymentKey)
+            // Saved prompts and instructions live in UserDefaults, which
+            // outlives each launch. Start clean unless a test checks persistence.
+            if !ProcessInfo.processInfo.arguments.contains("-ofj-keep-assistant-prompts") {
+                for key in [AssistantSavedPromptStore.promptsKey, AssistantSavedPromptStore.startersHiddenKey,
+                            AssistantCustomInstructions.enabledKey, AssistantCustomInstructions.textKey] {
+                    defaults.removeObject(forKey: key)
+                }
+            }
         }
         #endif
         let config: ModelConfiguration
@@ -77,7 +88,7 @@ struct MacrosApp: App {
         let container: ModelContainer
         do {
             container = try ModelContainer(
-                for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
+                for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, AssistantPhotoDeletion.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
                 configurations: config
             )
         } catch {
@@ -88,7 +99,7 @@ struct MacrosApp: App {
             print("[OFJ Dev] CloudKit ModelContainer unavailable, using in-memory store: \(error)")
             do {
                 container = try ModelContainer(
-                    for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
+                    for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, AssistantPhotoDeletion.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
                     configurations: ModelConfiguration(isStoredInMemoryOnly: true)
                 )
             } catch {
@@ -140,9 +151,11 @@ struct MacrosApp: App {
         _scanService = State(initialValue: scanService)
         let goals = UserGoals()
         _userGoals = State(initialValue: goals)
+        _savedPrompts = State(initialValue: AssistantSavedPromptStore())
         #if DEBUG
         if isUITest {
-            if !ScreenshotConfiguration.isEnabled {
+            if !ScreenshotConfiguration.isEnabled, !AssistantPhotoStorageFixture.isRequested,
+               AssistantComposerDemo.mode != .history {
                 let thread = ChatThread(title: "Interrupted research")
                 container.mainContext.insert(thread)
                 let base = Date(timeIntervalSince1970: 1_700_200_000)
@@ -204,6 +217,28 @@ struct MacrosApp: App {
         ))
         #endif
 
+        if !isTest && !container.configurations.contains(where: { $0.isStoredInMemoryOnly }) {
+            let root = URL.cachesDirectory.appendingPathComponent("AssistantPhotos", isDirectory: true)
+            _chatService.wrappedValue.photoStore = AssistantPhotoStore(
+                context: container.mainContext, cache: AssistantPhotoCache(root: root),
+                remote: AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier)
+            )
+        }
+
+        #if DEBUG
+        if AssistantPhotoStorageFixture.isRequested {
+            let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let fixtureStore = AssistantPhotoStore(
+                context: container.mainContext, cache: AssistantPhotoCache(root: root),
+                remote: AssistantFixturePhotoRemote()
+            )
+            _chatService.wrappedValue.photoStore = fixtureStore
+            if let thread = try? AssistantPhotoStorageFixture.seed(in: container.mainContext) {
+                Task { await AssistantPhotoStorageFixture.verify(thread: thread, context: container.mainContext, store: fixtureStore) }
+            }
+        }
+        #endif
+
         // Ensure the Preferences singleton exists in SwiftData
         _ = Preferences.current(in: container.mainContext)
         if !isTest {
@@ -254,7 +289,9 @@ struct MacrosApp: App {
                     .environment(userGoals)
                     .environment(mealTimeSettings)
                     .environment(offService)
+                    .environment(savedPrompts)
                     .task {
+                        chatService.photoStore?.schedule()
                         // Keep entry/day relationships healthy after CloudKit sync or app updates.
                         nutritionStore.repairDailyLogEntryRelationships()
                         await reconcilePendingHealthKitEntries()
@@ -278,6 +315,7 @@ struct MacrosApp: App {
                     }
                     .onChange(of: scenePhase) { _, phase in
                         if phase == .active {
+                            chatService.photoStore?.schedule()
                             chatService.applicationDidBecomeActive()
                             tursoMirrorService.scheduleMirror(reason: "app_foreground")
                             Task {
@@ -306,6 +344,7 @@ struct MacrosApp: App {
                     .environment(userGoals)
                     .environment(mealTimeSettings)
                     .environment(offService)
+                    .environment(savedPrompts)
             }
         }
         .onChange(of: scenePhase) { _, phase in

@@ -9,7 +9,10 @@ final class ScreenshotTests: XCTestCase {
             throw XCTSkip("Screenshot generation is an explicit CI action.")
         }
         continueAfterFailure = false
-        let supported: Set<String> = ["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"]
+        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai"]
+        let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
+        let supported = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
+            .union(hubScreens).union(whatsNewScreens)
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? supported : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -84,9 +87,9 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 10))
         }
         if screens.contains("food-bank") || screens.contains("log-food") {
-            tab("Food Bank")
+            tab("Saved Foods")
             let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
-            XCTAssertTrue(food.waitForExistence(timeout: 10), "Sample Food Bank was not seeded")
+            XCTAssertTrue(food.waitForExistence(timeout: 10), "Saved Foods fixtures were not seeded")
             if screens.contains("food-bank") { capture("food-bank") }
             if screens.contains("log-food") {
                 food.tap()
@@ -106,11 +109,77 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Today's nutrition"].waitForExistence(timeout: 10))
             capture("assistant")
         }
-        if screens.contains("settings") {
-            tab("Journal")
-            app.buttons["journal.settings"].tap()
-            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
-            capture("settings")
+        if screens.contains("settings") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
+            // iPad has no tab bar; the Journal is already showing after launch.
+            let settingsButton = app.buttons["journal.settings"]
+            if !(settingsButton.exists && settingsButton.isHittable) { tab("Journal") }
+            settingsButton.tap()
+            let hubSearch = app.descendants(matching: .any)["settings.hub.search"]
+            func settingsVisible() -> Bool {
+                app.navigationBars["Settings"].waitForExistence(timeout: 10) || hubSearch.waitForExistence(timeout: 5)
+            }
+            XCTAssertTrue(settingsVisible(), "Settings did not open")
+            if screens.contains("settings") { capture("settings") }
+
+            // Modular Hub pages (Debug and Preview builds).
+            func openHub(_ identifier: String, title: String, screen: String) {
+                let row = app.descendants(matching: .any)[identifier]
+                for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
+                XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing \(identifier)")
+                row.tap()
+                XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
+                capture(screen)
+                app.navigationBars[title].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+            }
+            if screens.contains("settings-ai") {
+                openHub("settings.hub.ai", title: "AI & Models", screen: "settings-ai")
+            }
+            if screens.contains("settings-goals") {
+                openHub("settings.hub.goals", title: "Goals & Meals", screen: "settings-goals")
+            }
+            if screens.contains("settings-appearance") {
+                openHub("settings.hub.appearance", title: "Appearance", screen: "settings-appearance")
+            }
+            // What's New, opened from Settings → About like a user would.
+            if !screens.isDisjoint(with: whatsNewScreens) {
+                let about = app.descendants(matching: .any)["settings.hub.about"]
+                for _ in 0..<6 where !(about.exists && about.isHittable) { app.swipeUp() }
+                XCTAssertTrue(about.waitForExistence(timeout: 10), "Missing settings.hub.about")
+                about.tap()
+                XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
+                let row = app.descendants(matching: .any)["settings.hub.about.whats-new"]
+                XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing What's New row")
+                row.tap()
+                let lead = app.descendants(matching: .any)["whats-new.highlight.background-assistant"]
+                XCTAssertTrue(lead.waitForExistence(timeout: 10), "What's New did not open on 1.6")
+                if screens.contains("whats-new") { capture("whats-new") }
+                if screens.contains("whats-new-previous") {
+                    let previous = app.buttons["1.5"]
+                    XCTAssertTrue(previous.waitForExistence(timeout: 10), "Missing 1.5 tab")
+                    previous.tap()
+                    let recap = app.descendants(matching: .any)["whats-new.highlight.journal-history"]
+                    XCTAssertTrue(recap.waitForExistence(timeout: 10), "1.5 recap did not appear")
+                    capture("whats-new-previous")
+                }
+                app.buttons["Done"].firstMatch.tap()
+                XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
+                app.navigationBars["About"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible(), "Settings did not return after What's New")
+                for _ in 0..<6 { app.swipeDown() }
+            }
+            if screens.contains("settings-bottom") {
+                for _ in 0..<3 { app.swipeUp() }
+                capture("settings-bottom")
+                for _ in 0..<3 { app.swipeDown() }
+            }
+            if screens.contains("settings-search") {
+                let search = app.descendants(matching: .any)["settings.hub.search"]
+                XCTAssertTrue(search.waitForExistence(timeout: 10))
+                search.tap()
+                search.typeText("food")
+                capture("settings-search")
+            }
         }
         app.terminate()
     }

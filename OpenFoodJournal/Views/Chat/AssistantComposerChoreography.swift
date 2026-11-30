@@ -14,12 +14,9 @@ import ImageIO
 
 // MARK: - Feature gate
 
-/// The motion composer (compact/expanded surface, morphing `+` panel, in-app
-/// camera, shared-element sends) ships to OFJ Dev and OFJ Preview first.
-/// Release keeps the established composer until the Preview lane signs off.
 enum AssistantComposerMotionFeature {
-    static func isEnabled(in environment: OFJBuildEnvironment? = nil) -> Bool {
-        (environment ?? .current) != .release
+    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
     }
 }
 
@@ -34,6 +31,11 @@ nonisolated enum AssistantMotionComposerMetrics {
     static let expandedAddSize: CGFloat = 38
     static let rowSpacing: CGFloat = 4
 
+    /// Space under the composer: roomier above the tab bar at rest, tight
+    /// above the keyboard so the field stays close to the keys.
+    static let restingBottomGap: CGFloat = 12
+    static let keyboardBottomGap: CGFloat = 4
+
     /// Draft tiles are portrait-first (3:4) because phone captures are.
     static let tileHeight: CGFloat = 136
     static let tileMinimumAspect: CGFloat = 0.75
@@ -46,8 +48,8 @@ nonisolated enum AssistantMotionComposerMetrics {
     static let sentPhotoMaximumWidth: CGFloat = 220
     static let sentPhotoRadius: CGFloat = 14
 
-    static let panelWidth: CGFloat = 248
-    static let panelRadius: CGFloat = 24
+    static let panelWidth: CGFloat = 274
+    static let panelRadius: CGFloat = 42
     static let cameraRadius: CGFloat = 34
 }
 
@@ -184,6 +186,12 @@ nonisolated enum AssistantMorphCurve {
         min(upper, max(lower, value))
     }
 
+    // At rest the trigger is ink on the composer's glass. The panel
+    // acquires its own material as it separates from that surface.
+    static func menuGlassOpacity(at progress: Double) -> Double {
+        smooth(0, 0.5, progress)
+    }
+
     static func lerp(_ a: Double, _ b: Double, _ t: Double) -> Double {
         a + (b - a) * t
     }
@@ -238,10 +246,6 @@ nonisolated struct AssistantAttachmentMorphGeometry: Equatable {
         let radius = AssistantMorphCurve.lerp(start, AssistantMotionComposerMetrics.panelRadius, AssistantMorphCurve.clamp(p))
         return min(radius, rect.width / 2, rect.height / 2)
     }
-
-    /// Surface treatment ramps from the control's tint to the panel's.
-    func fill(at p: Double) -> Double { AssistantMorphCurve.smooth(0, 0.55, AssistantMorphCurve.clamp(p)) }
-    func lift(at p: Double) -> Double { AssistantMorphCurve.smooth(0.05, 0.7, AssistantMorphCurve.clamp(p)) }
 
     /// The `+` glyph stays pinned where the button was, turns and dissolves
     /// as the panel grows around it.

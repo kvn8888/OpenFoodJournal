@@ -14,7 +14,7 @@ The release flow uses two protected branches:
 feature branch
     ↓ pull request + cloud CI
 testflight
-    ↓ compile, test, archive once, upload, distribute internally
+    ↓ reuse verified PR validation or revalidate, sign, upload, distribute internally
 immutable TestFlight build + release manifest
     ↓ promote the exact processed build
 app-store
@@ -47,6 +47,12 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 | Public submission | Manual | Still requires an explicit workflow input and protected-environment approval |
 
 ## Implemented workflows
+
+### Preview validation reuse pilot
+
+For pushes through December 6, 2026 UTC, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must have run the pinned Xcode check, release and isolation checks, both device builds, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
+
+The release summary links the reused run. A change to CI machinery, manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. The advisory Xcode Cloud checks continue during the pilot. Compare push-to-installable elapsed time and runner queue time separately.
 
 ### `.github/workflows/cloud-ci.yml`
 

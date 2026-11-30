@@ -128,7 +128,7 @@ final class OpenFoodFactsService {
 
     /// User-Agent string required by OFF API policy.
     /// Format: AppName/Version (ContactEmail)
-    private let userAgent = "OpenFoodJournal/1.0 (openfoodjournal@example.com)"
+    static let userAgent = "OpenFoodJournal/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "iOS") (+https://github.com/kvn8888/OpenFoodJournal)"
 
     /// Fields to request from the OFF API — limits response size and parse complexity.
     /// nutriments contains all nutrition data; serving_size/serving_quantity for portion math.
@@ -145,7 +145,7 @@ final class OpenFoodFactsService {
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.httpAdditionalHeaders = [
-            "User-Agent": "OpenFoodJournal/1.0 (openfoodjournal@example.com)"
+            "User-Agent": OpenFoodFactsService.userAgent
         ]
         // 15-second timeout prevents the UI from hanging on slow networks
         config.timeoutIntervalForRequest = 15
@@ -265,48 +265,21 @@ final class OpenFoodFactsService {
         errorMessage = nil
         defer { isLoading = false }
 
-        guard let product = await fetchProductByBarcode(barcode) else {
-            errorMessage = "Product not found or missing usable nutrition data"
-            return nil
+        let code = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty, code.count <= 32, code.utf8.allSatisfy({ (48...57).contains($0) }) else {
+            throw OFFLookupError.invalidBarcode
         }
-        return product
-    }
-
-    /// Internal barcode fetch — no UI state mutation.
-    /// Used by both the public lookupBarcode (for standalone use) and
-    /// the batch search flow (which manages its own loading state).
-    private func fetchProductByBarcode(_ barcode: String) async -> OFFProduct? {
-        let trimmed = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        // v2 barcode endpoint — cleaner JSON structure than v1
-        var components = URLComponents(string: "\(baseURL)/api/v2/product/\(trimmed)")!
-        components.queryItems = [
-            URLQueryItem(name: "fields", value: requestFields)
-        ]
-
-        guard let url = components.url else { return nil }
-
-        do {
-            let (data, response) = try await session.data(from: url)
-
-            if let httpResponse = response as? HTTPURLResponse,
-               !(200...299).contains(httpResponse.statusCode) {
-                return nil
-            }
-
-            let productResponse = try JSONDecoder().decode(OFFProductResponse.self, from: data)
-
-            // OFF returns status=0 when product isn't found (even with 200 HTTP status)
-            guard productResponse.status == 1,
-                  let rawProduct = productResponse.product else {
-                return nil
-            }
-
-            return parseProduct(rawProduct)
-        } catch {
-            return nil
-        }
+        var components = URLComponents(string: baseURL)!
+        components.path = "/api/v2/product/\(code).json"
+        components.queryItems = [URLQueryItem(name: "fields", value: requestFields)]
+        let (data, response) = try await session.data(from: components.url!)
+        guard let http = response as? HTTPURLResponse else { throw OFFLookupError.unavailable }
+        if http.statusCode == 404 { return nil }
+        guard (200..<300).contains(http.statusCode) else { throw OFFLookupError.unavailable }
+        let envelope = try JSONDecoder().decode(OFFProductResponse.self, from: data)
+        if envelope.status == 0 { return nil }
+        guard envelope.status == 1, let product = envelope.product else { throw OFFLookupError.unavailable }
+        return parseProduct(product)
     }
 
     // MARK: - Product → NutritionEntry Conversion
@@ -579,3 +552,5 @@ private enum AnyCodableValue: Codable {
         }
     }
 }
+
+enum OFFLookupError: Error { case invalidBarcode, unavailable }

@@ -84,6 +84,7 @@ assert_setting "${release_settings}" PRODUCT_BUNDLE_IDENTIFIER k3vnc.OpenFoodJou
 assert_setting "${release_settings}" CODE_SIGN_ENTITLEMENTS OpenFoodJournal/OpenFoodJournal.entitlements
 assert_setting "${release_settings}" APP_DISPLAY_NAME OpenFoodJournal
 assert_setting "${release_settings}" ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+assert_setting "${release_settings}" TARGETED_DEVICE_FAMILY "1,2"
 assert_flag_absent "${release_settings}" SWIFT_ACTIVE_COMPILATION_CONDITIONS DEBUG
 assert_flag_absent "${release_settings}" SWIFT_ACTIVE_COMPILATION_CONDITIONS PREVIEW
 

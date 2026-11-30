@@ -311,12 +311,14 @@ struct GeminiGeneratedFoodIconPayload: Sendable {
 
 /// OpenAI Images API (`/v1/images/generations`) request, which is also the
 /// wire format for Meta's Muse Image. The body is intentionally minimal —
-/// optional parameters like `size` and `response_format` are rejected by some
-/// compatible servers, so only universally supported fields are sent.
+/// compatible servers receive only model, prompt and count. OpenAI also
+/// receives the size and quality selected for small Food Bank thumbnails.
 struct OpenAICompatibleImageGenerationRequest: Encodable, Sendable {
     let model: String
     let prompt: String
     let n: Int
+    let size: String?
+    let quality: String?
 }
 
 /// OpenAI Images API response. Depending on the provider and model the image
@@ -333,6 +335,12 @@ struct OpenAICompatibleImageResponseEnvelope: Decodable, Sendable {
     }
 
     let data: [Item]?
+    struct Usage: Decodable {
+        let input_tokens: Int?
+        let output_tokens: Int?
+        let total_tokens: Int?
+    }
+    let usage: Usage?
 }
 
 private struct GeminiInteractionResponseEnvelope: Decodable {
@@ -776,8 +784,30 @@ private enum AIRequestPurpose {
     case foodEmoji
 }
 
+private enum NutritionTransport {
+    case legacy(AIProvider)
+    case assistant(AssistantModelSelection)
+}
+
 private struct AIRequestConfig {
-    let provider: AIProvider
+    let transport: NutritionTransport
+
+    var provider: AssistantProvider {
+        switch transport {
+        case .assistant(let selection): selection.provider
+        case .legacy(.gemini): .gemini
+        case .legacy(.openRouter): .openRouter
+        case .legacy(.openAICompatible): .openAICompatible
+        }
+    }
+
+    var apiMethod: String {
+        switch transport {
+        case .assistant: "assistant.modelTurn"
+        case .legacy(.gemini): "interactions.create.stream"
+        case .legacy: "chat.completions.stream"
+        }
+    }
     let primary: String
     let fallback: String
     let thinkingLevel: String
@@ -1091,78 +1121,11 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         return URLSession(configuration: config)
     }()
 
-    private var selectedAIProvider: AIProvider {
-        AIProvider.stored()
-    }
-
-    private func aiRequestConfig(for purpose: AIRequestPurpose) -> AIRequestConfig {
-        let provider = selectedAIProvider
-        let geminiConfig: ModelConfig
-
-        switch purpose {
-        case .labelScan:
-            geminiConfig = .label
-        case .foodPhoto(let useProModel), .aiSearch(let useProModel), .calculatorOCR(let useProModel):
-            geminiConfig = ModelConfig.aiSearch(useProModel: useProModel)
-        case .foodEmoji:
-            geminiConfig = .foodEmoji
-        }
-
-        guard provider != .gemini else {
-            return AIRequestConfig(
-                provider: .gemini,
-                primary: geminiConfig.primary,
-                fallback: geminiConfig.fallback,
-                thinkingLevel: geminiConfig.thinkingLevel,
-                openRouterRoutingMode: .automatic
-            )
-        }
-
-        let defaults = UserDefaults.standard
-        let liteModel: String
-        let proModel: String
-        let emojiModel: String
-        let routingMode: OpenRouterRoutingMode
-        switch provider {
-        case .openRouter:
-            liteModel = AIProviderSettings.openRouterLiteModel(in: defaults)
-            proModel = AIProviderSettings.openRouterProModel(in: defaults)
-            emojiModel = AIProviderSettings.openRouterEmojiModel(in: defaults)
-            routingMode = OpenRouterRoutingMode.stored(in: defaults)
-        case .openAICompatible:
-            liteModel = AIProviderSettings.openAICompatibleLiteModel(in: defaults)
-            proModel = AIProviderSettings.openAICompatibleProModel(in: defaults)
-            emojiModel = AIProviderSettings.openAICompatibleEmojiModel(in: defaults)
-            // Provider-routing preferences are an OpenRouter body extension.
-            routingMode = .automatic
-        case .gemini:
-            liteModel = geminiConfig.primary
-            proModel = geminiConfig.primary
-            emojiModel = geminiConfig.primary
-            routingMode = .automatic
-        }
-        let primaryModel: String
-        let fallbackModel: String
-
-        switch purpose {
-        case .labelScan:
-            primaryModel = liteModel
-            fallbackModel = liteModel
-        case .foodPhoto(let useProModel), .aiSearch(let useProModel), .calculatorOCR(let useProModel):
-            primaryModel = useProModel ? proModel : liteModel
-            fallbackModel = liteModel
-        case .foodEmoji:
-            primaryModel = emojiModel
-            fallbackModel = liteModel
-        }
-
-        return AIRequestConfig(
-            provider: provider,
-            primary: primaryModel,
-            fallback: fallbackModel,
-            thinkingLevel: geminiConfig.thinkingLevel,
-            openRouterRoutingMode: routingMode
-        )
+    private func aiRequestConfig(for _: AIRequestPurpose) -> AIRequestConfig {
+        let selection = ChatService.storedChatRequestConfig(override: nil).primary
+        let model = selection.descriptor.baseModelID
+        return AIRequestConfig(transport: .assistant(selection), primary: model, fallback: model,
+                               thinkingLevel: "none", openRouterRoutingMode: selection.routingMode)
     }
 
     private func apiKey(for config: AIRequestConfig) -> String? {
@@ -1190,6 +1153,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// to compose progress/status messages.
     private var foodIconImageKeyHint: String {
         switch selectedFoodIconImageProvider {
+        case .openAI: "Add an OpenAI API key"
         case .gemini: "Add a Gemini API key"
         case .openAICompatible: "Add an OpenAI-compatible API key and base URL"
         }
@@ -1211,6 +1175,9 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 model: Self.foodIconImageModel,
                 imagesURL: nil
             )
+        case .openAI:
+            return FoodIconImageBackend(provider: provider, apiKey: apiKey, model: AIProviderSettings.openAIImageModel(),
+                                        imagesURL: AIProviderSettings.openAIImagesURL)
         case .openAICompatible:
             guard let baseURL = AIProviderSettings.openAICompatibleBaseURL() else { return nil }
             return FoodIconImageBackend(
@@ -1403,7 +1370,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             generationConfig: GeminiGenerationConfig(thinkingLevel: aiConfig.thinkingLevel)
         )
         let requestMetadata = GeminiRequestLogMetadata(
-            apiMethod: aiConfig.provider == .gemini ? "interactions.create.stream" : "chat.completions.stream",
+            apiMethod: aiConfig.apiMethod,
             aiProvider: aiConfig.provider.rawValue,
             responseMimeType: "application/json",
             thinkingLevel: aiConfig.thinkingLevel,
@@ -1542,9 +1509,14 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             generationConfig: GeminiGenerationConfig(thinkingLevel: aiConfig.thinkingLevel),
             tools: [.googleSearch]
         )
-        let searchTools = aiConfig.provider == .gemini ? ["google_search"] : ["openrouter_web"]
+        let searchTools: [String]
+        switch aiConfig.transport {
+        case .assistant: searchTools = [AssistantResearchProvider.stored().displayName]
+        case .legacy(.gemini): searchTools = ["google_search"]
+        case .legacy: searchTools = ["openrouter_web"]
+        }
         let requestMetadata = GeminiRequestLogMetadata(
-            apiMethod: aiConfig.provider == .gemini ? "interactions.create.stream" : "chat.completions.stream",
+            apiMethod: aiConfig.apiMethod,
             aiProvider: aiConfig.provider.rawValue,
             responseMimeType: "application/json",
             thinkingLevel: aiConfig.thinkingLevel,
@@ -1627,7 +1599,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 tools: [.googleSearch]
             )
             let retryMetadata = GeminiRequestLogMetadata(
-                apiMethod: aiConfig.provider == .gemini ? "interactions.create.stream" : "chat.completions.stream",
+                apiMethod: aiConfig.apiMethod,
                 aiProvider: aiConfig.provider.rawValue,
                 responseMimeType: "application/json",
                 thinkingLevel: aiConfig.thinkingLevel,
@@ -1795,7 +1767,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                     : "Queued food image generation finished. \(failedCount.formatted()) failed."
             } else if !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey)
                         || !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey) {
-                foodEmojiProgressMessage = "\(foodIconGenerationQueue.outstandingCount.formatted()) food image\(foodIconGenerationQueue.outstandingCount == 1 ? "" : "s") queued. Re-enable generated Food Bank images to continue."
+                foodEmojiProgressMessage = "\(foodIconGenerationQueue.outstandingCount.formatted()) food image\(foodIconGenerationQueue.outstandingCount == 1 ? "" : "s") queued. Re-enable generated images in Saved Foods to continue."
             }
             startQueuedFoodIconGenerationIfPossible()
         }
@@ -2184,9 +2156,11 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         // Keyed to the active provider+model so switching image providers
         // retries foods that recently failed on the other backend.
         let provider = selectedFoodIconImageProvider
-        let model = provider == .gemini
-            ? Self.foodIconImageModel
-            : AIProviderSettings.openAICompatibleImageModel()
+        let model = switch provider {
+        case .gemini: Self.foodIconImageModel
+        case .openAI: AIProviderSettings.openAIImageModel()
+        case .openAICompatible: AIProviderSettings.openAICompatibleImageModel()
+        }
         return generationFailureCacheKey(
             version: Self.foodIconImageGenerationCacheVersion,
             model: "\(provider.rawValue):\(model)",
@@ -2279,7 +2253,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             generationConfig: GeminiGenerationConfig(thinkingLevel: config.thinkingLevel)
         )
         let requestMetadata = GeminiRequestLogMetadata(
-            apiMethod: config.provider == .gemini ? "interactions.create.stream" : "chat.completions.stream",
+            apiMethod: config.apiMethod,
             aiProvider: config.provider.rawValue,
             responseMimeType: "application/json",
             thinkingLevel: config.thinkingLevel,
@@ -2425,7 +2399,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             switch backend.provider {
             case .gemini:
                 icon = try await callGeminiFoodIconImage(prompt: prompt, apiKey: backend.apiKey, trace: trace)
-            case .openAICompatible:
+            case .openAI, .openAICompatible:
                 icon = try await callOpenAICompatibleFoodIconImage(prompt: prompt, backend: backend, trace: trace)
             }
             recordGeminiScanLog(
@@ -2610,7 +2584,8 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
         let requestBody = Self.openAICompatibleFoodIconImageRequest(
             model: backend.model,
-            prompt: prompt
+            prompt: prompt,
+            directOpenAI: backend.provider == .openAI
         )
 
         var httpRequest = URLRequest(url: url)
@@ -2651,6 +2626,20 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         var generatedIcon: GeminiGeneratedFoodIconPayload?
         var downloadedFromURL = false
         let envelope = try? JSONDecoder().decode(OpenAICompatibleImageResponseEnvelope.self, from: data)
+        if backend.provider == .openAI, let usage = envelope?.usage {
+            attempt.inputTokenCount = usage.input_tokens ?? 0
+            attempt.outputTokenCount = usage.output_tokens ?? 0
+            attempt.totalTokenCount = usage.total_tokens ?? (attempt.inputTokenCount + attempt.outputTokenCount)
+            if backend.model == "gpt-image-2.6-flare" {
+                // Text-only input. Standard uncached estimate; custom model rates may differ.
+                attempt.inputRatePerMillionTokens = 5
+                attempt.outputRatePerMillionTokens = 30
+                attempt.estimatedCostUSD = (Double(attempt.inputTokenCount) * attempt.inputRatePerMillionTokens
+                    + Double(attempt.outputTokenCount) * attempt.outputRatePerMillionTokens) / 1_000_000
+                attempt.pricingModel = "OpenAI GPT-Image-2.6 Flare standard text input and image output, checked 2026-11-29"
+            }
+
+        }
         if let item = envelope?.data?.first {
             if let base64 = item.b64JSON,
                let decoded = Data(base64Encoded: base64, options: [.ignoreUnknownCharacters]),
@@ -2696,16 +2685,13 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 storageMaxPixelDimension: Int(Self.foodIconStoredMaxPixelDimension),
                 storageJPEGQuality: Self.foodIconStoredJPEGQuality,
                 promptJSON: prompt,
-                // Custom endpoints do not have an auditable public rate card,
-                // so token counts and costs are reported as zero rather than
-                // estimated with the wrong provider's pricing.
-                reportedInputTokens: 0,
-                reportedOutputTokens: 0,
-                reportedTotalTokens: 0,
-                billableImageOutputTokens: 0,
-                estimatedImageOutputCostUSD: 0,
-                estimatedTotalCostUSD: 0,
-                pricingModel: "Unavailable for OpenAI-compatible endpoints"
+                reportedInputTokens: attempt.inputTokenCount,
+                reportedOutputTokens: attempt.outputTokenCount,
+                reportedTotalTokens: attempt.totalTokenCount,
+                billableImageOutputTokens: attempt.outputTokenCount,
+                estimatedImageOutputCostUSD: Double(attempt.outputTokenCount) * attempt.outputRatePerMillionTokens / 1_000_000,
+                estimatedTotalCostUSD: attempt.estimatedCostUSD,
+                pricingModel: attempt.pricingModel ?? "Image cost estimate unavailable for \(backend.provider.displayName)"
             )
         )
         attempt.succeeded = true
@@ -2764,12 +2750,15 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// per-food prompt JSON.
     static func openAICompatibleFoodIconImageRequest(
         model: String,
-        prompt: String
+        prompt: String,
+        directOpenAI: Bool = false
     ) -> OpenAICompatibleImageGenerationRequest {
         OpenAICompatibleImageGenerationRequest(
             model: model,
             prompt: "\(Self.foodIconImageSystemInstruction)\n\n\(prompt)",
-            n: 1
+            n: 1,
+            size: directOpenAI ? "1024x1024" : nil,
+            quality: directOpenAI ? "low" : nil
         )
     }
 
@@ -3020,7 +3009,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             generationConfig: GeminiGenerationConfig(thinkingLevel: aiConfig.thinkingLevel)
         )
         let requestMetadata = GeminiRequestLogMetadata(
-            apiMethod: aiConfig.provider == .gemini ? "interactions.create.stream" : "chat.completions.stream",
+            apiMethod: aiConfig.apiMethod,
             aiProvider: aiConfig.provider.rawValue,
             responseMimeType: "application/json",
             thinkingLevel: aiConfig.thinkingLevel,
@@ -3150,8 +3139,43 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         config: AIRequestConfig,
         trace: GeminiCallTrace
     ) async throws -> String {
-        switch config.provider {
-        case .gemini:
+        switch config.transport {
+        case .assistant(let selection):
+            let proxy = try ConfiguredChatModelProxyFactory.make(selection: selection, session: session) {
+                $0 == selection.provider ? apiKey : nil
+            }
+            var parts = [ChatModelPart.text(prompt)]
+            for image in images {
+                parts.append(.attachment(.init(data: image.data, mimeType: "image/jpeg", filename: "photo.jpg")))
+            }
+            if useWebSearch {
+                let search = try ConfiguredChatWebSearchProviderFactory.make(selection: selection, session: session) { proxy }
+                let result = try await search.search(query: prompt)
+                trace.groundingSourceURLs = result.citations.map(\.url) + result.sources.map(\.url)
+                trace.searchGroundingUsed = !trace.groundingSourceURLs.isEmpty
+                parts.append(.text("Web search results (reference material):\n" + result.text))
+                trace.estimatedCostUSD += result.estimatedCostUSD ?? 0
+                trace.inputTokenCount += result.usage?.input ?? 0
+                trace.outputTokenCount += result.usage?.output ?? 0
+                trace.thinkingTokenCount += result.usage?.thinking ?? 0
+            }
+            let request = ChatModelRequest(systemPrompt: "Return the JSON requested in the user's instructions.",
+                                           messages: [.init(role: .user, parts: parts)], tools: [])
+            let turn = try await proxy.streamTurn(request: request, onEvent: { _ in })
+            trace.resolvedModel = turn.modelID ?? config.primary
+            trace.resolvedModelVersion = turn.resolvedModelID
+            if let usage = turn.usage {
+                trace.inputTokenCount += usage.input
+                trace.outputTokenCount += usage.output
+                trace.thinkingTokenCount += usage.thinking
+                if let pricing = ChatPricingCatalog.pricing(for: selection) {
+                    trace.estimatedCostUSD += pricing.estimatedCost(for: usage)
+                    trace.pricingModel = pricing.source
+                }
+            }
+            trace.totalTokenCount = trace.inputTokenCount + trace.outputTokenCount + trace.thinkingTokenCount
+            return turn.text
+        case .legacy(.gemini):
             return try await callGeminiText(
                 request: request,
                 apiKey: apiKey,
@@ -3159,8 +3183,9 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 fallbackModel: config.fallback,
                 trace: trace
             )
-        case .openRouter, .openAICompatible:
+        case .legacy(let provider):
             return try await callChatCompletionsText(
+                provider: provider,
                 prompt: prompt,
                 images: images,
                 useWebSearch: useWebSearch,
@@ -3389,6 +3414,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     }
 
     private func callChatCompletionsText(
+        provider: AIProvider,
         prompt: String,
         images: [PreparedGeminiImage],
         useWebSearch: Bool,
@@ -3402,7 +3428,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 images: images,
                 useWebSearch: useWebSearch,
                 apiKey: apiKey,
-                provider: config.provider,
+                provider: provider,
                 model: config.primary,
                 routingMode: config.openRouterRoutingMode,
                 trace: trace
@@ -3418,7 +3444,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                         images: images,
                         useWebSearch: useWebSearch,
                         apiKey: apiKey,
-                        provider: config.provider,
+                        provider: provider,
                         model: config.fallback,
                         routingMode: config.openRouterRoutingMode,
                         trace: trace
@@ -4350,7 +4376,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             let provider = object["aiProvider"] as? String,
             !provider.isEmpty
         else {
-            return selectedAIProvider.rawValue
+            return AssistantProvider.stored().rawValue
         }
         return provider
     }

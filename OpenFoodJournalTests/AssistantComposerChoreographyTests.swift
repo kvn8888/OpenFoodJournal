@@ -11,11 +11,11 @@ import UIKit
 struct AssistantComposerChoreographyTests {
     // MARK: Feature gate
 
-    @Test("motion composer ships to Debug and Preview, not Release")
+    @Test("motion composer is available in all builds")
     func featureGate() {
         #expect(AssistantComposerMotionFeature.isEnabled(in: .debug))
         #expect(AssistantComposerMotionFeature.isEnabled(in: .preview))
-        #expect(!AssistantComposerMotionFeature.isEnabled(in: .release))
+        #expect(AssistantComposerMotionFeature.isEnabled(in: .release))
     }
 
     // MARK: Send path
@@ -187,6 +187,12 @@ struct AssistantComposerChoreographyTests {
         // Overshoot never shrinks the surface below the control.
         let undershoot = geometry.rect(at: -0.1)
         #expect(undershoot.width >= add.width && undershoot.height >= add.height)
+
+        // The panel has no glass at the bare trigger, including spring undershoot.
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: -0.1) == 0)
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: 0) == 0)
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: 0.25) == 0.5)
+        #expect(AssistantMorphCurve.menuGlassOpacity(at: 1.1) == 1)
 
         // The glyph is pinned at the control and gone by a third of the way.
         let center = geometry.glyphCenter(at: 0.5)

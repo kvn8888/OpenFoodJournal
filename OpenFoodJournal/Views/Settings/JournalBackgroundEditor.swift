@@ -159,18 +159,6 @@ struct JournalBackgroundEditor: View {
 
     private var previewControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 5) {
-                Image(systemName: "eye")
-                Text("Preview only").textCase(.uppercase).tracking(0.6)
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 9)
-            .background(Color(.quaternarySystemFill), in: .capsule)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Preview only. These choices aren't saved.")
-
             VStack(alignment: .leading, spacing: 6) {
                 fieldLabel("Appearance")
                 Picker("Preview appearance", selection: Binding(get: { scheme }, set: { selectedScheme = $0 })) {

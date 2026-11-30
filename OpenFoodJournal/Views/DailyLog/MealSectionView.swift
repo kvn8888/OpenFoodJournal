@@ -8,6 +8,8 @@ struct MealSectionView: View {
     @State private var foodBankMessage: String?
     let mealType: MealType
     let entries: [NutritionEntry]
+    /// Briefly true after the iPad overview jumps to this meal.
+    var isHighlighted = false
     let onSelect: (NutritionEntry) -> Void
     let onDelete: (NutritionEntry) -> Void
 
@@ -43,7 +45,7 @@ struct MealSectionView: View {
                         Button {
                             saveToFoodBank(entry)
                         } label: {
-                            Label("Save to Food Bank", systemImage: "tray.and.arrow.down")
+                            Label("Save Food", systemImage: "tray.and.arrow.down")
                         }
                         .tint(.green)
                     }
@@ -54,7 +56,7 @@ struct MealSectionView: View {
                     Label(mealType.rawValue, systemImage: mealType.systemImage)
                         .font(.headline)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isHighlighted ? Color.accentColor : .secondary)
                         .textCase(nil)
                     Spacer()
                     Text("\(Int(totalCalories)) kcal")
@@ -63,8 +65,16 @@ struct MealSectionView: View {
                         .textCase(nil)
                         .ofjNumericTextTransition(value: totalCalories)
                 }
+                .padding(.vertical, isHighlighted ? OFJSpace.s4 : 0)
+                .padding(.horizontal, isHighlighted ? OFJSpace.s8 : 0)
+                .background {
+                    if isHighlighted {
+                        Capsule().fill(Color.accentColor.opacity(0.12))
+                    }
+                }
+                .accessibilityAddTraits(.isHeader)
             }
-            .alert("Food Bank", isPresented: Binding(
+            .alert("Saved Foods", isPresented: Binding(
                 get: { foodBankMessage != nil },
                 set: { if !$0 { foodBankMessage = nil } }
             )) {
@@ -109,18 +119,18 @@ struct JournalEntryButton: View {
             Button { onSelect(entry) } label: { Label("Edit", systemImage: "pencil") }
             Button {
                 switch nutritionStore.saveJournalEntryToFoodBank(entry) {
-                case .saved(let food): foodBankMessage = "Saved \(food.name) to Food Bank."
+                case .saved(let food): foodBankMessage = "Saved \(food.name) to Saved Foods."
                 case .alreadySaved(let food): foodBankMessage = "\(food.name) is already saved. No duplicate was created."
                 case .failed: foodBankMessage = "Could not save this food. Please try again."
                 }
-            } label: { Label("Save to Food Bank", systemImage: "tray.and.arrow.down") }
+            } label: { Label("Save Food", systemImage: "tray.and.arrow.down") }
             Button {} label: {
                 Label("\(Int(entry.calories)) kcal • P\(Int(entry.protein))g C\(Int(entry.carbs))g F\(Int(entry.fat))g", systemImage: "info.circle")
             }.disabled(true)
             Divider()
             Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
         } preview: { EntryContextMenuPreview(entry: entry) }
-        .alert("Food Bank", isPresented: Binding(
+        .alert("Saved Foods", isPresented: Binding(
             get: { foodBankMessage != nil }, set: { if !$0 { foodBankMessage = nil } }
         )) {
             Button("OK", role: .cancel) { foodBankMessage = nil }

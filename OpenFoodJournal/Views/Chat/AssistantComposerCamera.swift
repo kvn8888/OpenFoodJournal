@@ -218,23 +218,6 @@ struct AssistantComposerCameraSurface: View {
 
     private var controls: some View {
         VStack {
-            HStack {
-                HStack(spacing: OFJSpace.s6) {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 6, height: 6)
-                    Text(request.usesSample ? "Sample camera" : "Camera")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .background(.black.opacity(0.45), in: Capsule())
-                Spacer()
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 15)
-
             Spacer()
 
             HStack {

@@ -5,7 +5,7 @@
 // analyzed: one large, rounded, full-bleed photo on a dark stage; a
 // horizontally swipeable hero with an angle strip (up to four photos); an
 // optional context field for food photos; a plain-text "Ask Assistant"
-// primary action and "Quick analyze instead". The only exit is the sheet's
+// primary action. The only exit is the sheet's
 // own swipe-down, signposted by a small centered grip — there is no close
 // button. Photos are displayed aspect-filled; the captured image data itself
 // is never re-cropped. Nothing here analyzes, sends, or journals.
@@ -36,7 +36,6 @@ struct ScanLightboxReview: View {
     let onAddAngle: () -> Void
     let onLibrary: () -> Void
     let onAskAssistant: () -> Void
-    let onQuickAnalyze: () -> Void
     let onDismiss: () -> Void
     let onHeroFrame: (CGRect) -> Void
     let onOriginFrames: (_ retake: CGRect, _ addAngle: CGRect) -> Void
@@ -66,9 +65,7 @@ struct ScanLightboxReview: View {
     }
 
     var body: some View {
-        ZStack {
-            ambientBackdrop
-
+        Group {
             if verticalSizeClass == .compact {
                 HStack(spacing: M.sideInset) {
                     VStack(spacing: 0) {
@@ -99,6 +96,10 @@ struct ScanLightboxReview: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A fill-cropped photo may extend beyond the sheet. It must never
+        // enlarge the foreground layout or move the grabber above its edge.
+        .background { ambientBackdrop }
         .environment(\.colorScheme, .dark)
         .foregroundStyle(.white)
         .onChange(of: retakeFrame) { reportOrigins() }
@@ -342,20 +343,6 @@ struct ScanLightboxReview: View {
             .accessibilityHint("Adds these photos to a new Assistant message for review. Nothing is sent automatically.")
             .accessibilityIdentifier("scan.ask-assistant")
 
-            Button {
-                hideUndo()
-                onQuickAnalyze()
-            } label: {
-                Text(ScanLightboxRules.quickAnalyzeTitle(count: photos.count))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.64))
-                    .frame(maxWidth: .infinity, minHeight: OFJLayout.minimumHitTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(isPreparingHandoff || isLoadingLibrary)
-            .padding(.top, 2)
-            .accessibilityIdentifier("scan.quick-analyze")
         }
     }
 

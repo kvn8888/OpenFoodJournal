@@ -65,7 +65,7 @@ enum DailyLogSheet: Identifiable {
 
 ### FoodBankView (`Views/FoodBank/FoodBankView.swift`)
 - **Default list**: active foods only; foods auto-hide when `SavedFood.lastUsedAt` is older than 14 days or `archivedAt != nil`
-- **Search**: non-empty search filters all saved foods, so archived foods remain discoverable
+- **Search**: `FoodBankSearchQuery` matches every normalized word against the name or brand (case/accent/width-insensitive, order-independent, partial-word matching, punctuation as separators except apostrophes). No searchable words means normal browsing; searches include archived foods. The result list and brand-option counts use the same candidates before the existing exact brand filter; the selected sort is unchanged. An empty filtered result offers a Clear Brand Filter action. Search-result rows allow two lines for both name and brand.
 - **Plus menu**: Composite Food, Nutrition Calculator, Search Open Food Facts, Manual Entry, Archive, Manage Brands. AI Search is retired.
 - **Rows**: tap or leading swipe opens `LogFoodSheet` for single/composite foods or `NutritionCalculatorBuildView` for calculators; trailing swipe archives/unarchives or opens `EditFoodSheet`, `CompositeFoodBuilderView`, or `NutritionCalculatorEditorView` by food kind
 - **Shelf Suggestions**: each expanded recommendation row has a trailing Remove from Shelf swipe action that saves `isOnShelf = false` and schedules the Turso mirror
@@ -85,13 +85,19 @@ enum DailyLogSheet: Identifiable {
 
 ### FoodBankArchiveView (`Views/FoodBank/FoodBankArchiveView.swift`)
 - **Purpose**: browse foods hidden from the active Food Bank list
-- **Actions**: search archived foods, log, edit, or unarchive
+- **Actions**: search archived foods with the same `FoodBankSearchQuery`, log, edit, or unarchive; search never includes active foods
 - **Unarchive behavior**: clears `archivedAt` and refreshes `lastUsedAt` so the food appears in the active list
 
 ### HistoryView / MacroChartView (`Views/History/`)
 - MacroChartView: segmented picker (cal/protein/carbs/fat), stat pills (avg, goal, vs goal %), bar marks with goal RuleMark
 
-### SettingsView (`Views/Settings/SettingsView.swift`)
+### SettingsHubView (`Views/Settings/Hub/`, Preview and Debug)
+- Modular Hub redesign: root search + Environment + Daily targets macro bar + AI readiness + category module; `SettingsHubRoute` destinations are registered once on the root with `navigationDestination(for:)`.
+- Pages: Build Environment, Appearance (accent, Journal background, Show food images), Goals & Meals (inline targets saved as typed, meal start times), AI & Models (Assistant, Web Research, API Keys, per-key page), Usage & Cost, Food Bank (Shelf, Food Icons), Health & Connections (Apple Health with Preview guard, Sync & repair, Open Food Facts, Turso), Data & Backup, Privacy & Safety, About.
+- Backup export/import uses `SettingsHubBackupSettings`, whose AppStorage keys and defaults mirror `SettingsView`; keep the two in step until the production form is retired. Saved prompts and custom instructions are optional backup fields: an older backup without them leaves current values untouched.
+- Assistant page → Instructions & prompts: `SettingsHubAssistantInstructionsPage` (switch, editor, Start from Default, Clear, Restore Default, read-only real default, list of context the app still supplies) and `AssistantSavedPromptsManager`.
+
+### SettingsView (`Views/Settings/SettingsView.swift`, Release)
 - **Data exports**: spreadsheet CSV via `NutritionStore.exportCSV()`, restore-grade JSON backup via `NutritionStore.exportBackup(...)`, and redacted Turso diagnostics CSV via `TursoMirrorService.exportDiagnosticCSV()`
 - **AI logs**: export flushes the bounded delivery outbox and reads scan, AI Search, icon-generation, Assistant, and research diagnostics from Turso's 14-day append-only event table; empty/missing-configuration state shows a "No AI logs" alert
 - **Assistant web research**: separate Model Provider/Tavily/Parallel picker. Tavily exposes Keychain-backed save/remove, fast/balanced/deep depth, a zero-search `/usage` connection test, and key-management link. Parallel exposes its own Keychain key, Turbo/Basic/Advanced mode, and an explicitly billed Turbo Test Search because no free credential-health endpoint is documented.
@@ -104,6 +110,10 @@ enum DailyLogSheet: Identifiable {
 - The live glass run card shows persisted phase, elapsed time, real reasoning summaries, grouped tools, Stop, Retry, and suspended Continue. It never displays fabricated chain-of-thought, percentages, or synthetic progress.
 - The context panel shows a frozen next-request estimate while streaming, selected cap, output/tool reserves, provider-reported input/cached input, and compaction/pruning/cache-reconciliation notes.
 - Completed-run disclosures expose rounds, TTFT, tool duration, usage/cost, retries, and request IDs. Other tabs show a compact global Assistant banner; the Assistant tab and originating conversation retain an active marker.
+- **Saved prompts (Preview/Debug, `AssistantSavedPromptsFeature`)**: the motion composer's field is `AssistantComposerTextView`, a `UITextView` bridge, because SwiftUI `TextField` exposes neither the edit menu nor UTF-16 selection. Its delegate `textView(_:editMenuForTextInRanges:suggestedActions:)` (iOS 26; the single-range variant is deprecated) prepends **Save as Prompt** for a non-blank selection. VoiceOver gets "Save Selection/Message as Prompt" custom actions. Focus is a plain `Binding<Bool>` (`ChatView.inputFocused`); Release's `TextField` mirrors it through `legacyInputFocused`. Never overwrite the view's text while `markedTextRange` is set.
+- `AssistantSavedPromptsBar` sits directly above the composer, newest first. Chips use `Menu(primaryAction:)` (tap fills the draft, hold opens Use/Edit/Rename/Icon/Move Earlier/Move Later/Manage/Delete) with matching accessibility actions; `contextMenu` does not present in a horizontal glass scroller. Filling inserts at the caret through `AssistantComposerTextController` (joins UIKit undo) and never replaces typed text or sends. The bar hides in compact-height while the keyboard is up.
+- Built-in starters come from `AssistantStarterPrompt.defaults`; holding one offers Save as Prompt or Hide Suggestions. Scan suggestion trays are unchanged. `AssistantSavedPromptsManager` (sheet from the bar, Settings → Assistant → Saved prompts) reorders, deletes, edits, and toggles the starters.
+- The resting composer has a 12 pt bottom gap above the tab bar and 4 pt above the keyboard (`AssistantMotionComposerMetrics.restingBottomGap/keyboardBottomGap`), driven by keyboard will-show/hide notifications. The transcript's bottom safe-area bar measures the whole stack, so scroll clearance follows.
 
 ### Shared Components
 | Component | File | Purpose |
@@ -117,3 +127,15 @@ enum DailyLogSheet: Identifiable {
 | `ScanLightboxMotion` | `Views/Scan/ScanLightboxMotion.swift` | Pure Lightbox metrics, capture flight, camera reveal, rules, Debug demo gate |
 | `AssistantMomentumLanding` | `Views/Chat/AssistantMomentumLanding.swift` | Analytic springs + measured-launch momentum landing for scan → composer flights |
 | `GoalsEditorView` | `Views/Settings/GoalsEditorView.swift` | 4 goal inputs with derived calorie sanity check |
+
+### First Log onboarding and Food Bank shelf status
+
+Debug and Preview use First Log at first launch and Settings → About → Show onboarding. Practice entries live only in the view. Completing reviewed targets saves them; skipping targets preserves existing goals. These builds omit Apple Health authorization from this flow. The Debug and Preview app targets support both iPhone and iPad. Release retains its existing onboarding and device family.
+
+SavedFoodRowView renders “(on shelf)” as a secondary text run after the food name. The macro summary stays at the trailing edge. Shelf status never changes the stored name.
+
+In Preview and Debug, onboarding and Settings configure the same Assistant provider. Food and label photos are staged for sending in Assistant. Calculator OCR, nutrition lookup, and text emojis reuse the Assistant model adapters and Keychain credential. Generated Food Bank images have an independent image backend. Release retains its existing scan flow.
+
+The Assistant message context menu renders a separate preview of the bubble. Its root supplies the transcript’s ChatService explicitly so photo thumbnail and viewer dependencies resolve when UIKit measures the detached preview.
+
+The What’s New sheet defaults to the 1.6 tab and keeps a 1.5 recap. Both Settings About screens can reopen it (hub row `settings.hub.about.whats-new`). `WhatsNewContent.highlights(for:environment:isPad:)` is the single, unit-tested list: iPad support appears only on iPad, and the scan handoff, composer, saved prompts and nutrient-goals rows follow their feature gates. The App Store’s longer version-specific copy lives in metadata/releases/1.6/en-US/whats-new.txt.

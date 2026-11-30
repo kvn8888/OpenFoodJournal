@@ -50,11 +50,11 @@ struct AssistantScanHandoffTests {
 
     // MARK: Gate and sources
 
-    @Test("handoff ships to Preview and Debug only; Release keeps the legacy scan")
+    @Test("handoff is available in all builds")
     func featureGate() {
         #expect(AssistantScanHandoffFeature.isEnabled(in: .preview))
         #expect(AssistantScanHandoffFeature.isEnabled(in: .debug))
-        #expect(!AssistantScanHandoffFeature.isEnabled(in: .release))
+        #expect(AssistantScanHandoffFeature.isEnabled(in: .release))
     }
 
     @Test("only Scan Food and Food Label reach the Assistant; barcode stays on Open Food Facts")
@@ -129,12 +129,13 @@ struct AssistantScanHandoffTests {
         #expect(router.takeAssistantPrompt() == "Log a bowl of soup")
     }
 
-    @Test("Release builds and empty payloads never stage a photo handoff")
-    func routerRejectsReleaseAndEmpty() {
+    @Test("Release stages a photo handoff and rejects empty payloads")
+    func releaseRouterValidatesPhotos() {
         let router = AppNavigationRouter()
-        router.openAssistant(withPhotos: Self.handoff(), environment: .release)
-        #expect(router.pendingAssistantPhotoHandoff == nil)
-        router.openAssistant(withPhotos: Self.handoff(attachments: []), environment: .preview)
+        let handoff = Self.handoff()
+        #expect(router.openAssistant(withPhotos: handoff, environment: .release))
+        #expect(router.takeAssistantPhotoHandoff()?.id == handoff.id)
+        #expect(!router.openAssistant(withPhotos: Self.handoff(attachments: []), environment: .release))
         #expect(router.pendingAssistantPhotoHandoff == nil)
     }
 

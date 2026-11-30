@@ -11,12 +11,9 @@ import UIKit
 
 // MARK: - Feature gate
 
-/// The scan → Assistant handoff ships to the isolated Preview (UAT) lane
-/// first. Debug keeps it on so unit tests and `OFJ Dev` can exercise the same
-/// code; Release keeps the legacy one-tap Gemini scan path untouched.
 enum AssistantScanHandoffFeature {
-    static func isEnabled(in environment: OFJBuildEnvironment? = nil) -> Bool {
-        (environment ?? .current) != .release
+    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
     }
 }
 
