@@ -182,6 +182,9 @@ struct WhatsNewSheet: View {
                 }
             }
         }
+        // On iPad a page-sized sheet leaves room for the two-column layout;
+        // on iPhone it matches the standard sheet.
+        .presentationSizing(.page)
     }
 
     private var versionPicker: some View {
@@ -284,11 +287,11 @@ private struct WhatsNewIconFan: View {
                 let offset = CGFloat(index) - CGFloat(highlights.count - 1) / 2
                 WhatsNewIconTile(highlight: highlight, size: tile, solid: true)
                     .rotationEffect(.degrees(Double(offset) * 11))
-                    .offset(x: offset * tile * 0.58, y: abs(offset) * 6)
+                    .offset(x: offset * tile * 0.8, y: abs(offset) * 6)
                     .zIndex(Double(highlights.count - index))
             }
         }
-        .frame(width: tile * 2.3, height: tile * 1.4)
+        .frame(width: tile * 2.75, height: tile * 1.4)
         .accessibilityHidden(true)
     }
 }
@@ -392,10 +395,10 @@ private struct WhatsNewBackdrop: View {
             Color(.systemGroupedBackground)
             LinearGradient(
                 colors: [colors[0].opacity(strength), colors[1].opacity(strength * 0.5), .clear],
-                startPoint: .topLeading,
+                startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 420)
+            .frame(height: 460)
         }
         .ignoresSafeArea()
     }
