@@ -53,7 +53,7 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["assistant.saved-prompt.1"].waitForExistence(timeout: 4))
         XCTAssertEqual(app.buttons["assistant.saved-prompt.0"].label, "Plan a high-protein dinner")
         clear(input)
-        dismissKeyboard()
+        dismissAssistantKeyboard()
 
         // Rename from the long-press menu.
         openMenu(on: app.buttons["assistant.saved-prompt.1"])
@@ -247,6 +247,20 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 3))
         element.press(forDuration: 1.0)
         XCTAssertTrue(app.buttons["Move Earlier"].waitForExistence(timeout: 3), "Prompt menu did not open")
+        // Let the menu finish presenting before tapping a row.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+    }
+
+    /// Taps empty transcript space; the app-root recognizer ends editing.
+    /// (The iPad navigation bar center holds the tab control.)
+    private func dismissAssistantKeyboard() {
+        guard app.keyboards.firstMatch.exists else { return }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        if !app.keyboards.firstMatch.waitForNonExistence(timeout: 3) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
+        }
     }
 
     private func dismissKeyboard() {
