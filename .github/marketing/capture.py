@@ -22,7 +22,7 @@ import sys
 
 DEVICES = {"phone": "iPhone 17 Pro Max", "pad": "iPad Pro 13-inch (M5)"}
 # Fixture presentation date. The status bar override shows it on iPad.
-STATUS_TIME = "2026-08-12T09:41:00Z"
+STATUS_TIMES = ["2026-08-12T09:41:00+00:00", "2026-08-12T09:41:00.000Z", "2026-08-12 09:41:00 +0000", "9:41"]
 
 
 def main():
@@ -53,7 +53,7 @@ def main():
         "configuration": "Debug", "buildSettingOverrides": {"APP_DISPLAY_NAME": "OpenFoodJournal"},
         "fixture": "Debug in-memory screenshot fixture, presentation date 2026-08-12 (UTC), OFJ_FIXTURE_SHELF=1",
         "locale": "en_US", "dynamicType": "Large (UICTContentSizeCategoryL)", "appearance": "light",
-        "statusBar": {"time": STATUS_TIME, "operatorName": "", "battery": "100% discharging", "wifiBars": 3},
+        "statusBar": {"time": None, "operatorName": "", "battery": "100% discharging", "wifiBars": 3},
         "device": device_name, "kind": kind,
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "run": {k: os.environ.get(k) for k in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "GITHUB_REF_NAME")},
@@ -72,10 +72,18 @@ def main():
         run("boot", ["xcrun", "simctl", "boot", udid])
         run("bootstatus", ["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=900)
         run("appearance", ["xcrun", "simctl", "ui", udid, "appearance", "light"])
-        run("status-bar", ["xcrun", "simctl", "status_bar", udid, "override", "--time", STATUS_TIME,
-                           "--operatorName", "", "--dataNetwork", "wifi", "--wifiMode", "active",
-                           "--wifiBars", "3", "--cellularMode", "notSupported",
-                           "--batteryState", "discharging", "--batteryLevel", "100"])
+        # simctl rejects some ISO spellings; try the date-bearing forms first and
+        # record the one accepted. "9:41" alone keeps the real date on iPad.
+        for index, value in enumerate(STATUS_TIMES):
+            code, _ = run(f"status-bar-{index}", ["xcrun", "simctl", "status_bar", udid, "override", "--time", value,
+                          "--operatorName", "", "--dataNetwork", "wifi", "--wifiMode", "active",
+                          "--wifiBars", "3", "--cellularMode", "notSupported",
+                          "--batteryState", "discharging", "--batteryLevel", "100"], check=False)
+            if code == 0:
+                manifest["statusBar"]["time"] = value
+                break
+        else:
+            raise RuntimeError("status bar override failed")
         common = ["xcodebuild", "-project", "OpenFoodJournal.xcodeproj", "-scheme", "OpenFoodJournalScreenshots",
                   "-configuration", "Debug",
                   "-destination", f"platform=iOS Simulator,id={udid},arch=arm64",
