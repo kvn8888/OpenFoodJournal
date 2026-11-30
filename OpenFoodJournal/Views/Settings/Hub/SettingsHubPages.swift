@@ -846,12 +846,16 @@ struct SettingsHubSafetyPage: View {
 
 struct SettingsHubAboutPage: View {
     @State private var showOnboarding = false
+    @State private var showWhatsNew = false
 
     var body: some View {
         SettingsHubPage(title: "About") {
             SettingsHubModule {
                 SettingsHubActionRow(icon: .about, title: "Show onboarding", tone: .standard) {
                     showOnboarding = true
+                }
+                SettingsHubActionRow(icon: .info, title: "What’s New", tone: .standard) {
+                    showWhatsNew = true
                 }
                 SettingsHubValueRow(icon: .info, title: "Version", value: SettingsHubAppInfo.version)
             }
@@ -860,6 +864,7 @@ struct SettingsHubAboutPage: View {
                 SettingsHubLinkRow(icon: .diagnostics, title: "Report a bug", destination: URL(string: "https://github.com/kvn8888/OpenFoodJournal/issues")!)
             }
         }
+        .sheet(isPresented: $showWhatsNew) { WhatsNewSheet() }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
         }

@@ -137,3 +137,5 @@ SavedFoodRowView renders “(on shelf)” as a secondary text run after the food
 In Preview and Debug, onboarding and Settings configure the same Assistant provider. Food and label photos are staged for sending in Assistant. Calculator OCR, nutrition lookup, and text emojis reuse the Assistant model adapters and Keychain credential. Generated Food Bank images have an independent image backend. Release retains its existing scan flow.
 
 The Assistant message context menu renders a separate preview of the bubble. Its root supplies the transcript’s ChatService explicitly so photo thumbnail and viewer dependencies resolve when UIKit measures the detached preview.
+
+The What’s New sheet defaults to the 1.6 tab and keeps a 1.5 recap. Both Settings About screens can reopen it. The App Store’s longer version-specific copy lives in metadata/releases/1.6/en-US/whats-new.txt.

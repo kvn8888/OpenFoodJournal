@@ -1,4 +1,4 @@
-// OpenFoodJournal — What's New Sheet (v1.3)
+// OpenFoodJournal — What's New Sheet
 // Shown once after updating to a new version. Highlights new features
 // so users discover what's changed. Dismissed with a single button.
 // AGPL-3.0 License
@@ -11,96 +11,71 @@ import SwiftUI
 struct WhatsNewSheet: View {
     @Environment(\.dismiss) private var dismiss
 
+    private enum Version: String, CaseIterable {
+        case current = "1.6"
+        case previous = "1.5"
+    }
+
+    @State private var version = Version.current
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 32) {
-                    // Header section — version badge + welcome text
-                    headerSection
-
-                    // Feature list — one FeatureRow per new capability
-                    VStack(spacing: 24) {
-                        FeatureRow(
-                            icon: "sparkles",
-                            color: .indigo,
-                            title: "Meet the Assistant",
-                            description: "A new tab for AI chat over your nutrition data. It reads your journal, logs food with your approval, searches the web, and builds calculators from menus and PDFs."
-                        )
-
-                        FeatureRow(
-                            icon: "refrigerator",
-                            color: .green,
-                            title: "More Saved Foods Tools",
-                            description: "Create composite foods, build restaurant-style calculators, organize brands, and keep older foods in the archive."
-                        )
-
-                        FeatureRow(
-                            icon: "sparkles",
-                            color: .purple,
-                            title: "Better Scans",
-                            description: "Scan multiple angles and watch clearer progress while nutrition results are prepared."
-                        )
-
-                        FeatureRow(
-                            icon: "heart.text.square",
-                            color: .red,
-                            title: "Apple Health Repair",
-                            description: "Nutrition sync now avoids duplicate samples, writes more nutrients, and can repair older OpenFoodJournal entries."
-                        )
-
-                        FeatureRow(
-                            icon: "externaldrive.badge.checkmark",
-                            color: .blue,
-                            title: "Backups and Diagnostics",
-                            description: "Export full backups, restore them safely, and review recent Gemini usage, costs, and diagnostic logs."
-                        )
-
-                        FeatureRow(
-                            icon: "clock",
-                            color: .orange,
-                            title: "Custom Meal Times",
-                            description: "Set your Breakfast, Lunch, and Dinner windows so late logs match your local schedule."
-                        )
+            VStack(spacing: 0) {
+                Picker("Release version", selection: $version) {
+                    ForEach(Version.allCases, id: \.self) { version in
+                        Text(verbatim: version.rawValue).tag(version)
                     }
-                    .padding(.horizontal, 24)
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 32)
-            }
-            .toolbar {
-                // Dismiss button in the top-right corner
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
+                .pickerStyle(.segmented)
+                .padding()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if version == .current { currentHighlights } else { previousHighlights }
                     }
+                    .padding(24)
+                }
+                .id(version)
+            }
+            .navigationTitle("What’s New")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
                 }
             }
         }
     }
 
-    // MARK: - Header
-
-    /// Version badge and introductory text at the top of the sheet
-    private var headerSection: some View {
-        VStack(spacing: 12) {
-            // Version pill — shows the current release number from Info.plist
-            Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3")")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-                .background(.ultraThinMaterial, in: Capsule())
-
-            // Title
-            Text("What's New")
-                .font(.largeTitle.bold())
-
-            // Subtitle
-            Text("Here's what we've been working on")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+    @ViewBuilder private var currentHighlights: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            FeatureRow(icon: "ipad", color: .indigo, title: "Your day on iPad",
+                       description: "See meals beside your remaining goals. In Saved Foods, select a food to see what a serving would add.")
         }
-        .padding(.top, 20)
+        FeatureRow(icon: "magnifyingglass", color: .green, title: "Food Bank is now Saved Foods",
+                   description: "Search by brand and food together. Try the words in either order, even in the archive.")
+        if AssistantScanHandoffFeature.isEnabled() {
+            FeatureRow(icon: "camera", color: .blue, title: "Ask about a meal or label",
+                       description: "Review your photos, add another angle, then send them to an Assistant draft. Add a question before you hit Send.")
+        }
+        if AssistantSavedPromptsFeature.isEnabled() {
+            FeatureRow(icon: "text.badge.plus", color: .purple, title: "Keep a prompt you use often",
+                       description: "Select text in the composer and choose Save as Prompt. Tap it to use it again, or touch and hold to rename or reorder it.")
+        }
+        if SettingsHubFeature.isEnabled() {
+            FeatureRow(icon: "slider.horizontal.3", color: .orange, title: "Set your own nutrient goals",
+                       description: "Open Goals & Meals in Settings to set daily targets for nutrients such as sodium. In Appearance, choose the colors for your Journal and calendar rings.")
+        }
+        FeatureRow(icon: "waveform", color: .teal, title: "Log a serving with Siri",
+                   description: "Tell Siri the saved food and how much you ate. You can continue in the Assistant if Siri can’t find the food.")
+    }
+
+    @ViewBuilder private var previousHighlights: some View {
+        FeatureRow(icon: "calendar", color: .orange, title: "Journal and History",
+                   description: "The Journal gained calorie-aware backgrounds and food photos. History added daily, weekly, and monthly trends with pinned nutrients.")
+        FeatureRow(icon: "bubble.left", color: .indigo, title: "Nutrition conversations",
+                   description: "The Assistant gained saved conversations, multiple AI providers, web research, and support for photos and PDFs.")
+        FeatureRow(icon: "fork.knife", color: .green, title: "Food logging",
+                   description: "Shelf suggestions, container tracking, serving conversions, and reusable calculators made it easier to log repeat meals.")
     }
 }
 
