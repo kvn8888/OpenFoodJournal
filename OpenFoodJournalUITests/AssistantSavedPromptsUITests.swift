@@ -53,12 +53,17 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["assistant.saved-prompt.1"].waitForExistence(timeout: 4))
         XCTAssertEqual(app.buttons["assistant.saved-prompt.0"].label, "Plan a high-protein dinner")
         clear(input)
-        dismissAssistantKeyboard()
+
+        // Relaunch: prompts persist, and the menus below start without a
+        // keyboard that would move the composer while a menu is open.
+        relaunchKeepingPrompts()
+        XCTAssertTrue(app.buttons["assistant.saved-prompt.1"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["assistant.saved-prompt.1"].label, flattenedSample)
 
         // Rename from the long-press menu.
         openMenu(on: app.buttons["assistant.saved-prompt.1"])
         capture("05-prompt-long-press-menu")
-        app.buttons["Rename…"].tap()
+        menuRow("Rename…").tap()
         let alert = app.alerts["Rename Prompt"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         let renameField = alert.textFields.firstMatch
@@ -69,20 +74,20 @@ final class AssistantSavedPromptsUITests: XCTestCase {
 
         // Icon from the long-press menu.
         openMenu(on: app.buttons["assistant.saved-prompt.1"])
-        app.buttons["Icon"].tap()
+        menuRow("Icon").tap()
         let avocado = app.buttons["🥑"]
         XCTAssertTrue(avocado.waitForExistence(timeout: 3))
         avocado.tap()
 
         // Reorder: move it to the front.
         openMenu(on: app.buttons["assistant.saved-prompt.1"])
-        app.buttons["Move Earlier"].tap()
+        menuRow("Move Earlier").tap()
         XCTAssertTrue(waitForLabel(app.buttons["assistant.saved-prompt.0"], "Avocado log"))
         capture("06-renamed-icon-reordered")
 
         // Edit sheet: change the label.
         openMenu(on: app.buttons["assistant.saved-prompt.0"])
-        app.buttons["Edit Prompt…"].tap()
+        menuRow("Edit Prompt…").tap()
         let title = app.textFields["assistant.saved-prompt.editor.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 3))
         clear(title)
@@ -104,9 +109,7 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         capture("09-sent-after-edit")
 
         // Persistence: identities, order, label and icon survive relaunch.
-        app.terminate()
-        app.launchArguments = ["-ofj-composer-demo", "interactive", "-ofj-keep-assistant-prompts"]
-        app.launch()
+        relaunchKeepingPrompts()
         let restored = app.buttons["assistant.saved-prompt.0"]
         XCTAssertTrue(restored.waitForExistence(timeout: 10))
         XCTAssertEqual(restored.label, "Avocado + oat")
@@ -243,24 +246,26 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         return nil
     }
 
+    private func relaunchKeepingPrompts() {
+        app.terminate()
+        app.launchArguments = ["-ofj-composer-demo", "interactive", "-ofj-keep-assistant-prompts"]
+        app.launch()
+    }
+
+    /// A menu row once it is hittable at its settled position.
+    private func menuRow(_ label: String) -> XCUIElement {
+        let row = app.buttons[label].firstMatch
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: row)
+        _ = XCTWaiter().wait(for: [hittable], timeout: 3)
+        return row
+    }
+
     private func openMenu(on element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 3))
         element.press(forDuration: 1.0)
         XCTAssertTrue(app.buttons["Move Earlier"].waitForExistence(timeout: 3), "Prompt menu did not open")
         // Let the menu finish presenting before tapping a row.
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
-    }
-
-    /// Taps empty transcript space; the app-root recognizer ends editing.
-    /// (The iPad navigation bar center holds the tab control.)
-    private func dismissAssistantKeyboard() {
-        guard app.keyboards.firstMatch.exists else { return }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        if !app.keyboards.firstMatch.waitForNonExistence(timeout: 3) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
-            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
-        }
     }
 
     private func dismissKeyboard() {
