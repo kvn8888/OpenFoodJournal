@@ -136,7 +136,7 @@ struct AssistantSavedPromptsTests {
 
     // MARK: Custom instructions
 
-    @Test func customInstructionsFallBackToTheDefaultWhenOffEmptyOrRelease() throws {
+    @Test func customInstructionsRespectOptInAndIgnoreEmptyText() throws {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(" Be terse. ", forKey: AssistantCustomInstructions.textKey)
@@ -144,7 +144,7 @@ struct AssistantSavedPromptsTests {
         defaults.set(true, forKey: AssistantCustomInstructions.enabledKey)
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == "Be terse.")
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .debug) == "Be terse.")
-        #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .release) == nil)
+        #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .release) == "Be terse.")
         defaults.set(" \n ", forKey: AssistantCustomInstructions.textKey)
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == nil)
     }

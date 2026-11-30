@@ -1,4 +1,4 @@
-// OpenFoodJournal — First Log onboarding (Debug and Preview)
+// OpenFoodJournal — First Log onboarding
 // AGPL-3.0 License
 //
 // Learn by doing. The person logs one sample food with the Journal's real
@@ -6,10 +6,10 @@
 // targets and the optional connections one at a time. Practice entries live
 // only in view state and are never written to the journal.
 
-#if DEBUG || PREVIEW
 import SwiftUI
 
 struct FirstLogOnboardingFlow: View {
+    @Environment(HealthKitService.self) private var healthKit
     @Environment(UserGoals.self) private var userGoals
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
@@ -23,6 +23,7 @@ struct FirstLogOnboardingFlow: View {
     @State private var path: [Step] = []
     @State private var goals = OnboardingGoalDraft(calories: 2000, protein: 150, carbs: 200, fat: 65)
     @State private var goalsLoaded = false
+    @State private var enableHealth = false
     @State private var reviewedGoals = false
     @State private var savedProviders: Set<AssistantProvider> = []
 
@@ -105,6 +106,13 @@ struct FirstLogOnboardingFlow: View {
                 case .assistantSetup:
                     Form {
                         OnboardingAIKeySections(savedProviders: $savedProviders)
+                        if OFJBuildEnvironment.current == .release {
+                            Section {
+                                Toggle("Sync with Apple Health", isOn: $enableHealth)
+                            } footer: {
+                                Text("If you enable sync, you can choose which nutrition data to share when you finish.")
+                            }
+                        }
                     }
                     .navigationTitle("Assistant")
                     .safeAreaInset(edge: .bottom) {
@@ -119,6 +127,10 @@ struct FirstLogOnboardingFlow: View {
 
     private func finish() {
         if reviewedGoals { goals.write(to: userGoals) }
+        if enableHealth && OFJBuildEnvironment.current == .release {
+            UserDefaults.standard.set(true, forKey: "healthkit.enabled")
+            Task { await healthKit.requestAuthorization() }
+        }
         withAnimation(OFJMotion.standardFade) {
             hasCompletedOnboarding = true
         }
@@ -756,4 +768,3 @@ struct OnboardingGoalDraft: Equatable {
         goals.dailyFat = fat
     }
 }
-#endif

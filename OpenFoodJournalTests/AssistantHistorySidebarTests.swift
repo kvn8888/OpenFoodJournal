@@ -27,11 +27,11 @@ struct AssistantHistorySidebarTests {
 
     // MARK: Feature gate
 
-    @Test("history sidebar ships to Debug and Preview, not Release")
+    @Test("history sidebar is available in all builds")
     func featureGate() {
         #expect(AssistantHistoryFeature.isEnabled(in: .debug))
         #expect(AssistantHistoryFeature.isEnabled(in: .preview))
-        #expect(!AssistantHistoryFeature.isEnabled(in: .release))
+        #expect(AssistantHistoryFeature.isEnabled(in: .release))
     }
 
     // MARK: Day headers

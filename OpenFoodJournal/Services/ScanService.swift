@@ -1121,85 +1121,11 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         return URLSession(configuration: config)
     }()
 
-    private var selectedAIProvider: AIProvider {
-        AIProvider.stored()
-    }
-
-    private func aiRequestConfig(for purpose: AIRequestPurpose) -> AIRequestConfig {
-        #if DEBUG || PREVIEW
+    private func aiRequestConfig(for _: AIRequestPurpose) -> AIRequestConfig {
         let selection = ChatService.storedChatRequestConfig(override: nil).primary
         let model = selection.descriptor.baseModelID
         return AIRequestConfig(transport: .assistant(selection), primary: model, fallback: model,
                                thinkingLevel: "none", openRouterRoutingMode: selection.routingMode)
-        #else
-        let provider = selectedAIProvider
-        let geminiConfig: ModelConfig
-
-        switch purpose {
-        case .labelScan:
-            geminiConfig = .label
-        case .foodPhoto(let useProModel), .aiSearch(let useProModel), .calculatorOCR(let useProModel):
-            geminiConfig = ModelConfig.aiSearch(useProModel: useProModel)
-        case .foodEmoji:
-            geminiConfig = .foodEmoji
-        }
-
-        guard provider != .gemini else {
-            return AIRequestConfig(
-                transport: .legacy(.gemini),
-                primary: geminiConfig.primary,
-                fallback: geminiConfig.fallback,
-                thinkingLevel: geminiConfig.thinkingLevel,
-                openRouterRoutingMode: .automatic
-            )
-        }
-
-        let defaults = UserDefaults.standard
-        let liteModel: String
-        let proModel: String
-        let emojiModel: String
-        let routingMode: OpenRouterRoutingMode
-        switch provider {
-        case .openRouter:
-            liteModel = AIProviderSettings.openRouterLiteModel(in: defaults)
-            proModel = AIProviderSettings.openRouterProModel(in: defaults)
-            emojiModel = AIProviderSettings.openRouterEmojiModel(in: defaults)
-            routingMode = OpenRouterRoutingMode.stored(in: defaults)
-        case .openAICompatible:
-            liteModel = AIProviderSettings.openAICompatibleLiteModel(in: defaults)
-            proModel = AIProviderSettings.openAICompatibleProModel(in: defaults)
-            emojiModel = AIProviderSettings.openAICompatibleEmojiModel(in: defaults)
-            // Provider-routing preferences are an OpenRouter body extension.
-            routingMode = .automatic
-        case .gemini:
-            liteModel = geminiConfig.primary
-            proModel = geminiConfig.primary
-            emojiModel = geminiConfig.primary
-            routingMode = .automatic
-        }
-        let primaryModel: String
-        let fallbackModel: String
-
-        switch purpose {
-        case .labelScan:
-            primaryModel = liteModel
-            fallbackModel = liteModel
-        case .foodPhoto(let useProModel), .aiSearch(let useProModel), .calculatorOCR(let useProModel):
-            primaryModel = useProModel ? proModel : liteModel
-            fallbackModel = liteModel
-        case .foodEmoji:
-            primaryModel = emojiModel
-            fallbackModel = liteModel
-        }
-
-        return AIRequestConfig(
-            transport: .legacy(provider),
-            primary: primaryModel,
-            fallback: fallbackModel,
-            thinkingLevel: geminiConfig.thinkingLevel,
-            openRouterRoutingMode: routingMode
-        )
-        #endif
     }
 
     private func apiKey(for config: AIRequestConfig) -> String? {
@@ -4450,11 +4376,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             let provider = object["aiProvider"] as? String,
             !provider.isEmpty
         else {
-            #if DEBUG || PREVIEW
             return AssistantProvider.stored().rawValue
-            #else
-            return selectedAIProvider.rawValue
-            #endif
         }
         return provider
     }

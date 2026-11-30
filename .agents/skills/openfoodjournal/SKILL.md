@@ -36,11 +36,7 @@ MacrosApp (creates ModelContainer w/ CloudKit + @Observable services)
        └─ Assistant tab → ChatView (streaming AI chat over nutrition data, persistent CloudKit-synced threads)
 
 Journal's top-right Settings toolbar control pushes Settings on the Journal
-`NavigationStack`. Settings is intentionally not a persistent root tab. Release
-pushes `SettingsView`; Preview and Debug push the Modular Hub `SettingsHubView`
-(`Views/Settings/Hub/`, gated by `SettingsHubFeature`). Both read and write the
-same AppStorage keys, Keychain accounts, and services, so switching lanes keeps
-saved values.
+`NavigationStack`. Settings is intentionally not a persistent root tab. All builds use the Modular Hub in `Views/Settings/Hub/`. Diagnostic routes and sample journal seeding retain their own environment restrictions.
 ```
 
 **Radial FAB**: DailyLogView uses `RadialMenuButton` — a "+" icon at bottom center that fans out Scan / Manual / Containers / Food Bank in an upper semicircle (210°–330°). Supports tap-to-toggle and drag-to-action. Containers are accessed from here instead of a separate tab.
@@ -154,7 +150,7 @@ User taps Scan → CameraController (AVCaptureSession) → 1-4 photos
   → Camera view uses exactly three non-glass zoom steps: 0.5×, 1×, and 2×
   → CameraController starts only the physical wide lens; 0.5× swaps to a single ultra-wide input, while 1×/2× share the wide input and 2× applies a 2.0 device factor; never use a virtual multi-camera input
   → Prompt overlay: review thumbnails, optionally add another angle or library photos
-    (Preview/Debug Scan Food / Food Label use the Lightbox review instead; see the handoff section)
+    (Scan Food / Food Label use the Lightbox review instead; see the handoff section)
   → Food photo shows text input, label scan skips prompt
   → ScanService.scan(images, mode) → loads the selected provider API key from KeychainService
   → Resizes/JPEG-encodes each image and builds either Gemini Interactions image blocks or OpenRouter chat-completion image_url content parts
@@ -176,19 +172,19 @@ User taps Scan → CameraController (AVCaptureSession) → 1-4 photos
 
 ## iPad Design A — Journal and nutrition overview
 
-Approved tablet layout for the Preview UAT lane. Debug and Preview set `TARGETED_DEVICE_FAMILY = "1,2"`; Release stays iPhone-only (`1`).
+Version 1.6 supports iPhone and iPad in Debug, Preview and Release.
 
 - **Layout resolver**: `OFJTabletLayout.resolve(width:horizontalSizeClass:idiom:)` in `Views/Shared/OFJTabletLayout.swift` → `.compact` (iPhone, including Plus/Max landscape, and iPad windows < 640 pt), `.stacked` (640–899 pt), `.split` (≥ 900 pt). Views read it through `OFJTabletLayoutReader`, which measures the container, so the tab sidebar, Split View and Stage Manager all fall back the same way. `.compact` is the unchanged iPhone path.
 - **Shell**: `ContentView` uses `.tabViewStyle(.sidebarAdaptable)` (top tab bar/sidebar on iPad, unchanged bottom tab bar on iPhone). Still four roots; Settings stays a Journal push.
 - **Journal** (`DailyLogView`): split = week strip + meal list (radial `+` at the bottom of the meal column) beside `JournalDayOverviewColumn` (remaining calories, tracked ring-slot nutrients with "N left", per-meal breakdown for the focused nutrient that scrolls/highlights the meal, Shelf fits, All nutrients link). Stacked = `JournalGoalBand` one-row tiles above meals, breakdown + Shelf cards after the meals. iPad toolbar adds a labeled Add menu (⌘N Manual, ⇧⌘N Scan, ⇧⌘F Saved Foods) and ⌘T Today. Shelf fits open `LogFoodSheet` via `DailyLogSheet.logSuggestion`.
 - **Shelf**: `ShelfSuggestionProvider` is the single SwiftData → `ShelfRecommendationEngine` mapping used by Saved Foods and the Journal overview.
 - **Saved Foods** split: row tap selects; `FoodBankPreviewPane` previews nutrition against the log day (eaten → after logging) with explicit Log to Journal / Edit / Shelf buttons. Compact/stacked keep tap-to-log.
-- **History** split: calendar + selected-day summary beside range picker + trend card. **Assistant**: transcript/composer capped at 720 pt on iPad; ≥ 900 pt (same as split) shows `AssistantThreadColumn` (open/new/search/regenerate title/delete) and disables the swipe-in history sidebar. **Settings Hub**: pages capped at 720 pt. **Onboarding**: First Log (Debug/Preview, from PR #163) gets a back-only progress rail on iPad (`FirstLogProgressRail`); the flow keeps one structural identity across layouts so rotation keeps practice entries and goal drafts. `FoodBankPreviewPane` puts “(on shelf)” inline after the name in the same text run.
+- **History** split: calendar + selected-day summary beside range picker + trend card. **Assistant**: transcript/composer capped at 720 pt on iPad; ≥ 900 pt (same as split) shows `AssistantThreadColumn` (open/new/search/regenerate title/delete) and disables the swipe-in history sidebar. **Settings Hub**: pages capped at 720 pt. **Onboarding**: First Log gets a back-only progress rail on iPad (`FirstLogProgressRail`); the flow keeps one structural identity across layouts so rotation keeps practice entries and goal drafts. `FoodBankPreviewPane` puts “(on shelf)” inline after the name in the same text run.
 - **Review harness (Debug only)**: `OFJ_RECORD_MOTION=1` keeps animations in screenshot mode, `OFJ_FIXTURE_SHELF=1` enables Shelf in the fixture, `OFJ_IPAD_NARROW_HARNESS=1` confines the app to a 390 pt compact canvas (approximation of a narrow window, not real multitasking). `.github/workflows/ipad-design-review.yml` on the frozen experiment branch records `IPadDesignReviewTests` segments with `simctl io recordVideo`.
 
-## Scan → Assistant Composer Handoff (Preview/Debug only)
+## Scan → Assistant Composer Handoff
 
-Gated by `AssistantScanHandoffFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the legacy Analyze path above unchanged; barcode keeps its legacy overlay in every build.
+Scan Food and Food Label stage editable Assistant drafts in all builds. Barcode keeps its dedicated overlay.
 
 ```
 Scan Food / Food Label capture or library pick → Lightbox review (ScanLightboxReview)
@@ -211,14 +207,12 @@ Scan Food / Food Label capture or library pick → Lightbox review (ScanLightbox
 - **Exit**: no close button. The scan sheet's own interactive swipe-down is the exit (a short pull springs back; the horizontal pager never dismisses), signposted by a centered 36×5 grip that is also a VoiceOver dismiss action; `accessibilityAction(.escape)` dismisses too. Swipe-down is held (`ScanLightboxRules.allowsInteractiveDismiss`) during a capture flight, handoff preparation, or while the camera is open over existing photos.
 - **Add angle / Retake** open the real camera through a hole growing from the tapped control (`ScanLightboxCameraReveal`, 440 ms drawer curve) with a chip ("Angle 2 of 4", "Replaces all 3 photos"). X folds the camera back without touching photos; Retake only replaces photos and context when the shutter fires (or a library pick arrives). Mode changes still reset the scan.
 - **Momentum landing** (`AssistantMomentumLanding`): the copy follows `AssistantSendPath` replayed over 500 ms until 125 ms (x = 0.8037, y = 0.3542), then hands that exact position *and* tangent velocity (≈6.24/s, ≈7.13/s) to a critically damped X spring (response 0.175 s) and an underdamped Y spring (response 0.40 s, damping 0.77). Size, crop and radius follow clamped X. The springs set the duration (≈630 ms; settled within 0.2 pt and 3 pt/s). The rebound (≈7 pt over a 295 pt drop, crossing at ≈254 pt/s) is momentum, never an appended bounce. Keyframes are sampled at 120 Hz and played linearly on the render server.
-- A rejected or failed handoff retains the scan review photos and context, and nothing is concealed. An existing unsent edit becomes a regular draft without changing the original message. The enlarged attachment strip is Preview/Debug only; Release retains its established composer layout.
+- A rejected or failed handoff retains the scan review photos and context, and nothing is concealed. An existing unsent edit becomes a regular draft without changing the original message.
 - Reduce Motion, missing anchors, partially visible or never-settling tiles, timeouts, tab switches, backgrounding, and window resizes/rotation all fall back to showing tiles without a flight; attachments are staged before any animation.
 - Debug fixtures: `-ofj-fixture-scan-handoff food|label` (composer landing only). For the full Lightbox on a cloud simulator: `OFJ_UI_TEST_MODE=1` plus `-ofj-scan-review-demo [interactive|autoplay]` (or `OFJ_SCAN_REVIEW_DEMO=1|autoplay`). The Journal opens the real scan sheet on a synthetic camera (generated sample meals; the still is exactly the aspect-filled viewfinder crop); Library adds samples; no network, camera, Photos, or user data. Autoplay: capture → add angle → library → select first → type context → Ask Assistant.
 - Tests: `OpenFoodJournalTests/AssistantScanHandoffTests.swift`, `OpenFoodJournalTests/ScanLightboxMotionTests.swift` (spring analytics, hand-off position/velocity continuity, momentum rebound/settle, capture no-overshoot, camera reveal, review rules, per-photo snapshots, multi-photo coordinator fallbacks).
 
-## Assistant Motion Composer (Preview/Debug only)
-
-Gated by `AssistantComposerMotionFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the established composer, `UIImagePickerController` camera, and in-bubble photos unchanged.
+## Assistant Motion Composer
 
 - **Surface**: `AssistantMotionComposer` — compact pill at rest; expands (focus, text, attachments, editing) into a text row plus an action row (`+`, Fast/Smart chip, send/stop). One custom `AssistantComposerControlsLayout` arranges the controls so the `TextField` keeps a single identity (focus/cursor never drop). Portrait-aware tiles (136 pt high, 3:4…1:1, 15 pt radius, 44 pt remove targets). Four-image cap is unchanged.
 - **`+` → panel**: `AssistantAttachmentMorphSurface` is one surface whose rect/radius/fill/glyph/content are pure functions of a spring value (`AssistantAttachmentMorphGeometry`; open `spring(response: 0.34, dampingFraction: 0.78)`, close `spring(response: 0.27, dampingFraction: 1)`). Retargeting mid-flight reverses with velocity; it folds back to the `+` wherever the composer moved. Keyboard focus is preserved while the panel is open. Reduce Motion crossfades.
@@ -227,9 +221,7 @@ Gated by `AssistantComposerMotionFeature.isEnabled()` (`OFJBuildEnvironment != .
 - **Debug demo** (`AssistantComposerDemo`, compiled only into Debug): requires `OFJ_UI_TEST_MODE=1` (in-memory store + `AssistantUITestModelProxy`, no provider request), plus launch argument `-ofj-composer-demo [interactive|autoplay]` or env `OFJ_COMPOSER_DEMO=1|autoplay`. Opens the Assistant on a fresh thread; Take Photo uses the real camera surface fed by generated 3:4 sample images; Photo Library stages a sample; the proxy waits 1.6 s so Stop is visible; screenshot mode keeps UIKit animations on. Autoplay presses the same handlers: camera capture → second photo → photos+text send → text-only send → image-only send. Interactive mode also includes a temporary toolbar play button on an empty thread: start simulator recording, then tap play to capture the entire sequence without relaunching.
 - Tests: `OpenFoodJournalTests/AssistantComposerChoreographyTests.swift` (send path, morph geometry, camera reveal/contraction plan, tile/sent-photo sizing, image cache, flight coordinator, demo gating).
 
-## Assistant Saved Prompts & Custom Instructions (Preview/Debug only)
-
-Gated by `AssistantSavedPromptsFeature.isEnabled()` (`!= .release`).
+## Assistant Saved Prompts & Custom Instructions
 
 - **Save**: the motion composer field is a `UITextView` bridge (`AssistantComposerTextView`). Its native edit menu leads with **Save as Prompt** for the exact selected range (UTF-16 → `String` range, emoji/marked text safe). Saving never changes the draft; the prompt appears immediately in `AssistantSavedPromptsBar` above the composer, with no naming dialog.
 - **Use**: tapping a prompt inserts it at the caret (undoable) or fills an empty draft. It never sends and never replaces typed text. Holding a prompt offers edit text, rename, icon (text only, an initial, or one emoji), move earlier/later, manage, and delete; the same actions exist for VoiceOver.
@@ -239,13 +231,11 @@ Gated by `AssistantSavedPromptsFeature.isEnabled()` (`!= .release`).
 - **Composer gap**: 12 pt above the tab bar at rest, 4 pt above the keyboard.
 - Tests: `OpenFoodJournalTests/AssistantSavedPromptsTests.swift` and `OpenFoodJournalUITests/AssistantSavedPromptsUITests.swift` (selection → save → rename/icon/reorder/edit → reuse → relaunch; custom instructions across requests, then restore).
 
-## Soft Scroll Edges (Preview/Debug only)
+## Soft Scroll Edges
 
-`ContentView` applies `.ofjScrollEdges()` (soft, all edges) once at the tab root; SwiftUI documents the style as hierarchy-wide, so it reaches lists, forms, and sheets. `OFJScrollEdges.usesSoftEdges()` keeps Release on the automatic style. Pinned bottom actions use `.ofjBottomBar` (a `safeAreaBar`, so content softens beneath it) instead of an opaque `safeAreaInset`; Log Food is the converted case. Camera, scan review, and photo viewers have no scroll view under a pinned bar, so their rendering is unchanged.
+`ContentView` applies `.ofjScrollEdges()` (soft, all edges) once at the tab root; SwiftUI documents the style as hierarchy-wide, so it reaches lists, forms, and sheets. Pinned bottom actions use `.ofjBottomBar` (a `safeAreaBar`, so content softens beneath it) instead of an opaque `safeAreaInset`; Log Food is the converted case. Camera, scan review, and photo viewers have no scroll view under a pinned bar, so their rendering is unchanged.
 
-## Assistant History Sidebar (Preview/Debug only)
-
-Gated by `AssistantHistoryFeature.isEnabled()` (`OFJBuildEnvironment != .release`). Release keeps the Conversations sheet (`ChatThreadListView`) and the established transcript; nothing below is attached in Release (`AssistantOptionalGesture` and the `body` branch are build constants).
+## Assistant History Sidebar
 
 - **Surface** (`Views/Chat/AssistantHistorySidebar.swift`): a full-screen overlay above the Assistant `NavigationStack`, opened by the leading toolbar button (`assistant.sidebar.open`). One progress value drives everything (`AssistantSidebarMotion`): the chat blurs (0→20 pt) and fades to a ~26% ghost in place under a system-background frost; the sidebar content rises out of a 10 pt blur from 26 pt toward leading; the bottom bar lands last. Sampled from the owner's 3.55 s reference (~250 ms ease). Reduce Motion keeps the crossfade and blur but drops translation, content blur, and scale. The tab bar stays visible; switching tabs closes the sidebar instantly.
 - **Content**: real SwiftData threads with messages (empty threads hidden), grouped Today / Yesterday / Previous 7 Days / Previous 30 Days / month (year when not current) in the device calendar and time zone; a 12-item Photos & Files strip that opens the containing conversation; New Chat (accent glass capsule; disabled while streaming) and Search (title and user/model message text, case/diacritic-insensitive, excerpt for body matches; rows are keyed by thread + excerpt because a `LazyVStack` otherwise keeps the excerpt-less row). Long press (and VoiceOver actions) on a row: Rename (alert; empty titles rejected, 80-character cap; a non-empty title is never overwritten by automatic titling), Regenerate Title (`ChatService.regenerateTitle`), Delete with a confirmation dialog (disabled for the thread a run is writing into). The sidebar is `.isModal`, supports the escape gesture, and hides the chat from VoiceOver while open.

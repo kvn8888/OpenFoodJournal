@@ -135,7 +135,7 @@ Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `Na
 
 ### Modular Hub Settings (Preview and Debug)
 
-`SettingsHubFeature.isEnabled()` routes OFJ Preview and OFJ Dev to `SettingsHubView` (`Views/Settings/Hub/`); Release keeps `SettingsView` until Preview signs off. The owner-approved source is the 2026-11-28 "Modular Hub" prototype (`redesign-2.html`), chosen over "Quiet Index". Provider pages explain the settings users need to enter. Key management and Privacy & Safety carry the Keychain disclosures. The Assistant starters (Plan my next meal, Review my week, Log a meal) focus an editable draft.
+`SettingsHubFeature.isEnabled()` routes all builds to `SettingsHubView` (`Views/Settings/Hub/`). The owner-approved source is the 2026-11-28 "Modular Hub" prototype (`redesign-2.html`), chosen over "Quiet Index". Provider pages explain the settings users need to enter. Key management and Privacy & Safety carry the Keychain disclosures. The Assistant starters (Plan my next meal, Review my week, Log a meal) focus an editable draft.
 
 - **Root order:** native collapsing large title, an in-content search field (about 20 indexed settings; every typed word must match title, breadcrumb, or keywords), the Environment module (non-Release only, PREVIEW/DEV badge), Daily targets, the AI & models readiness module, one category module (Appearance, Goals & meals, Food Bank, Usage & cost, Health & connections, Data & backup, Privacy & safety, About), and a quiet footer.
 - **Visual language:** `SettingsHubColor` tokens (canvas `#F2F2F4`/black, modules white/`#151517`, hairline border), 28 pt continuous module radius, 56 pt rows with 18 pt padding, 22 pt icons, separators inset 56 pt (18 pt in icon-less modules), uppercase 13 pt module headers, 18 pt gaps. Do not mix `Form`/`List` rows into hub pages; reuse `SettingsHubModule` and the row components. Controls stay native (`Toggle`, menu `Picker`, `DatePicker`, `Link`, segmented `Picker`).
@@ -189,7 +189,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 
 ### Scan Lightbox Review (Preview/Debug)
 
-- Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Release and barcode keep the legacy prompt overlay; do not restyle them as part of Lightbox work.
+- Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Barcode has its own overlay.
 - Dark, photo-first: black stage plus a 30%-opacity, 56 pt-blurred glow of the selected photo *behind* the card. Inside the card there is only the photo — aspect-filled, full-bleed, 34 pt continuous corners. Never add blurred fill, gradient, or letterbox strips inside the card, and never re-crop the stored photo.
 - The only exit is the sheet's interactive swipe-down with a centered 36×5 grip (white 42%). Do not add an X/close button. The grip is a VoiceOver dismiss action; tapping it does nothing.
 - Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. Food and nutrition-label photos use the same Assistant handoff. Retake/Start over is the only top-bar control.
@@ -201,7 +201,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The Assistant composer attachment menu keeps distinct actions for Take Photo, Photo Library, and Attach PDF.
 - Take Photo uses `AssistantCameraPicker` only as a one-image UIKit camera bridge; the result must pass through the same downscaled JPEG and `ChatDraftAttachment` pipeline as library images.
 
-### Assistant History Sidebar (Preview/Debug)
+### Assistant History Sidebar
 
 - Opens over the whole Assistant (not a sheet, not a push). The chat stays in place and blurs/fades to a ghost; sidebar content comes out of a blur from a short leading offset; the bottom New Chat capsule (accent-tinted interactive glass, white label) and the circular Search button land last. One progress value drives all of it so it can be scrubbed by a finger.
 - Destinations must be real and working: previous threads, New Chat, Search, Photos & Files, and per-thread Rename / Regenerate Title / Delete (with confirmation). Do not add decorative or unsupported navigation items.
@@ -216,7 +216,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Composer add/send/stop controls and the prompt pill use the shared `OFJLayout.assistantComposerRestingHeight` metric. Apply raw interactive `glassEffect` to the already-sized circular controls instead of `.buttonStyle(.glass)`/`.glassProminent`, whose control insets make a 48-point label render taller than the prompt. Editing a user message reloads its text and attachment pills into this same composer; a visible editing state must offer Cancel.
 - Attach context menus to the visible chat bubble rather than its full-width alignment row. Conversation history starts with a horizontal library of persisted chat images/files and exposes a per-thread Regenerate Title action.
 - Camera capture is full-screen, cancels without mutating the draft, and remains disabled on devices without a camera or when the shared four-image staging limit is full.
-- Preview/Debug saved prompts: glass capsule chips (40 pt high, max 240 pt wide, one line, optional leading glyph in secondary color) in a horizontal `GlassEffectContainer` row directly above the motion composer. Use `Menu(primaryAction:)`, not `contextMenu`, for chips in horizontal glass scrollers. The default label is the full prompt on one line; never show a naming dialog when saving.
+- Saved prompts: glass capsule chips (40 pt high, max 240 pt wide, one line, optional leading glyph in secondary color) in a horizontal `GlassEffectContainer` row directly above the motion composer. Use `Menu(primaryAction:)`, not `contextMenu`, for chips in horizontal glass scrollers. The default label is the full prompt on one line; never show a naming dialog when saving.
 - The motion composer's resting bottom gap is 12 pt above the tab bar and 4 pt above the keyboard. Keep the transcript's bottom `safeAreaBar` measuring the whole composer stack.
 
 ### Scroll Edges

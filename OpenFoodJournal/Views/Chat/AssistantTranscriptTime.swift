@@ -19,12 +19,9 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// The Assistant previous-chats sidebar, day headers, and send-time peek
-/// ship to Debug and OFJ Preview only until approved for Release. Release
-/// keeps the Conversations sheet and the established transcript.
 enum AssistantHistoryFeature {
-    static func isEnabled(in environment: OFJBuildEnvironment? = nil) -> Bool {
-        (environment ?? .current) != .release
+    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
+        true
     }
 }
 
