@@ -87,15 +87,7 @@ struct AssistantComposerTextView: UIViewRepresentable {
         context.coordinator.refreshAccessibilityActions(on: view)
         context.coordinator.updateScrolling(view, maximumLines: maximumLines)
 
-        // UIKit owns first responder; bring it in line with the binding on
-        // the next turn so it never fights an in-flight SwiftUI update.
-        if isFocused != view.isFirstResponder {
-            let wantsFocus = isFocused
-            DispatchQueue.main.async { [weak view] in
-                guard let view, view.window != nil, wantsFocus != view.isFirstResponder else { return }
-                if wantsFocus { view.becomeFirstResponder() } else { view.resignFirstResponder() }
-            }
-        }
+        context.coordinator.applyFocusRequest(to: view)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
@@ -127,6 +119,24 @@ struct AssistantComposerTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: AssistantComposerTextView
 
+        // UIKit can resign the field before SwiftUI has rendered the outside
+        // tap. An unrelated render must not turn that dismissal into a request
+        // to focus the field again.
+        private var lastFocus: Bool?
+
+        func applyFocusRequest(to view: UITextView) {
+            let requested = parent.isFocused
+            guard lastFocus != requested else { return }
+            lastFocus = requested
+            guard view.isFirstResponder != requested else { return }
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, view.window != nil,
+                      self.lastFocus == requested, self.parent.isFocused == requested,
+                      view.isFirstResponder != requested else { return }
+                if requested { view.becomeFirstResponder() } else { view.resignFirstResponder() }
+            }
+        }
+
         init(parent: AssistantComposerTextView) {
             self.parent = parent
         }
@@ -145,10 +155,12 @@ struct AssistantComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            lastFocus = true
             if !parent.isFocused { parent.isFocused = true }
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            lastFocus = false
             if parent.isFocused { parent.isFocused = false }
         }
 
