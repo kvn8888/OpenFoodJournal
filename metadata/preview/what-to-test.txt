@@ -1,14 +1,9 @@
-Home Screen widgets — retired all existing designs
-Where: iOS Home Screen → Edit → Add Widget; OFJ Preview → Journal → Settings → About.
-Test: Update OFJ Preview to this build. Check the widget picker for OFJ Preview and the About screen. If you had an OFJ Preview Home Screen widget placed, check what iOS does to that existing placement. Open Journal and Saved Foods normally.
-Expected: OFJ Preview offers no Home Screen widgets or Widget Gallery. Existing widget placements may disappear or need to be removed from the Home Screen by iOS or the user. The app still opens normally, and journal, saved foods, iCloud, and Assistant data remain unchanged.
+Choose a style for generated food icons
+Where: Journal → Settings → AI & Models → Assistant → Instructions.
+Test: Expand Food icon style under Default instructions to read the built-in prompt. Turn on Use custom instructions and expand the Food icon style editor. Tap Start from Default or enter your own style, such as “Paint the food in watercolor.” Leave the Assistant instructions empty, leave Settings, and return to check your edit. Turn the switch off and on again to check that your text is retained.
+Expected: You can customize either field independently. An empty field uses its own default. Turning the switch off uses both defaults and keeps your edits. Restore Default asks before clearing both fields.
 
-Containers — refreshed native sheet and shared food rows
-Where: Journal → bottom + menu → Containers.
-Test: Open the sheet with a completed and an active container. Inspect the top handle/title and scroll the list. Tap Weigh on an active row (then Cancel), tap a completed row to start tracking another container of that food (then Cancel), and tap Start Tracking at the bottom to open Pick a Food. Change the accent color in Settings → Appearance, then return to Containers. Also check the empty sheet, if you have no tracked containers.
-Expected: The native drag indicator is visible without custom top padding; no top-right plus. One full-width Start Tracking pill stays accessible at the bottom and follows the selected accent color (blue is only the default). Completed rows use the same Saved Foods icon/brand/name and three colored macro-pill layout with consumed grams and calories from the container snapshot, including after changes to the saved food. Active rows show starting weight and Weigh instead of inventing consumption. Existing actions and tracking calculations stay unchanged.
-
-Start Tracking — separate weight sheet over Pick a Food
-Where: Journal → bottom + menu → Containers → Start Tracking → pick a saved food.
-Test: Tap a food, check the compact header, then tap X. The prior Pick a Food list/search should still be available. Choose a food again; inspect both Enter Weight and Use Tare. Check the lighter fields and serving weight. If you normally track a container, verify that completing the form closes both sheets.
-Expected: A new native sheet opens above Pick a Food rather than replacing it, with an X instead of Change. The shared icon and calories, brand/name, and known serving grams appear across one row. Unknown gram weights remain blank/editable instead of guessed. The existing weight methods, measurements, meal choice, and logging behavior stay the same; direct retracking still opens the form immediately.
+Generate an icon using your style
+Where: With food image generation enabled and your image provider configured, long-press a food in Saved Foods → Generate Image or Regenerate Image.
+Test: Generate an image for one food with your custom style. If you use direct OpenAI, select GPT-Image-2.6 Flare or Sunburst and check the icon in light and dark appearances. With Gemini Lite, try a pale food such as rice or a dark food such as a blackberry. Regenerating an image uses your provider account.
+Expected: The next generation uses your style, food name and brand. Supported OpenAI models return a cutout that can sit on either appearance. For the other generators the app requests a contrasting backdrop and uses subject lifting. Changing the style by itself leaves existing icons in place.

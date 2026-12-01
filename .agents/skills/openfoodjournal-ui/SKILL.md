@@ -559,3 +559,5 @@ Use the `FoodCollectionName` environment for collection and navigation labels (d
 On iPad, use the approved day-overview layout: meals and daily targets share wide windows, with stacked goal tiles in medium windows. Keep selection and unsaved edits across rotation. Wide Assistant retains the send-time peek alongside its persistent conversation column. Saved Foods detail uses the same secondary “(on shelf)” suffix as the list.
 
 The native Assistant text view applies focus when the request changes. Begin/end editing callbacks acknowledge UIKit focus changes, including transcript taps after saving selected text as a prompt.
+
+On the Instructions page, one switch enables independent Assistant instructions and Food icon style editors. Each has a matching read-only default disclosure and can start from its own default. Restore Default clears both after confirmation.

@@ -51,6 +51,7 @@ struct SettingsHubBackupSettings: DynamicProperty {
     @AppStorage("off.contributeEnabled") var offContributeEnabled = false
     @AppStorage(AssistantCustomInstructions.enabledKey) var assistantCustomInstructionsEnabled = false
     @AppStorage(AssistantCustomInstructions.textKey) var assistantCustomInstructions = ""
+    @AppStorage(FoodIconInstructions.textKey) var foodIconStyle = ""
     @Environment(AssistantSavedPromptStore.self) var savedPrompts
 
     func record(mealTimes: MealTimeSettings) -> AppSettingsRecord {
@@ -98,7 +99,8 @@ struct SettingsHubBackupSettings: DynamicProperty {
             assistantSavedPrompts: savedPrompts.prompts,
             assistantStarterPromptsHidden: savedPrompts.startersHidden,
             assistantCustomInstructionsEnabled: assistantCustomInstructionsEnabled,
-            assistantCustomInstructions: assistantCustomInstructions
+            assistantCustomInstructions: assistantCustomInstructions,
+            foodIconStyle: foodIconStyle
         )
     }
 
@@ -148,6 +150,7 @@ struct SettingsHubBackupSettings: DynamicProperty {
         }
         if let enabled = settings.assistantCustomInstructionsEnabled { assistantCustomInstructionsEnabled = enabled }
         if let text = settings.assistantCustomInstructions { assistantCustomInstructions = text }
+        if let style = settings.foodIconStyle { foodIconStyle = style }
     }
 }
 

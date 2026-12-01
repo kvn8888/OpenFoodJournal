@@ -88,7 +88,7 @@ private struct GeminiFoodEmojiResponse: Codable {
 private struct FoodIconImagePrompt: Encodable {
     let brand: String?
     let item: String
-    let backgroundPolicy = "automatic opposite luminance"
+    let backgroundPolicy: String?
 
     enum CodingKeys: String, CodingKey {
         case brand = "Brand"
@@ -100,7 +100,7 @@ private struct FoodIconImagePrompt: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(item, forKey: .item)
         try container.encodeIfPresent(brand, forKey: .brand)
-        try container.encode(backgroundPolicy, forKey: .backgroundPolicy)
+        try container.encodeIfPresent(backgroundPolicy, forKey: .backgroundPolicy)
     }
 }
 
@@ -303,6 +303,7 @@ struct GeminiImageResponseFormat: Encodable, Sendable {
 }
 
 struct GeminiGeneratedFoodIconPayload: Sendable {
+    var subjectPrompt: String? = nil
     var originalPNG: Data? = nil
     let data: Data
     let mimeType: String
@@ -320,6 +321,13 @@ struct OpenAICompatibleImageGenerationRequest: Encodable, Sendable {
     let n: Int
     let size: String?
     let quality: String?
+    let background: String?
+    let outputFormat: String?
+
+    enum CodingKeys: String, CodingKey {
+        case model, prompt, n, size, quality, background
+        case outputFormat = "output_format"
+    }
 }
 
 /// OpenAI Images API response. Depending on the provider and model the image
@@ -1025,17 +1033,6 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     // Image generation currently uses this concrete Gemini image endpoint; the
     // "latest alias only" rule above still applies to text scan/emoji models.
     static let foodIconImageModel = "models/gemini-3.1-flash-lite-image"
-    static let foodIconImageSystemInstruction = """
-    Create one simple centered 3D emoji-style food icon with no text.
-
-    Judge the dominant food object's brightness before rendering:
-    - For a dark food, use a uniform warm off-white background.
-    - For a light food, use a uniform charcoal background.
-
-    Use exactly one flat background color. No gradient, texture, horizon,
-    vignette, props, plate, outline, reflection, ambient glow, or cast shadow.
-    Keep clear margin around the complete food silhouette.
-    """
     // Public Gemini API Standard paid-tier pricing checked 2026-06-30. AI Studio
     // may show a lower studio/free estimate; persisted app estimates use the
     // documented paid API rates so the Settings total stays auditable.
@@ -1145,6 +1142,10 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         /// `{base}/images/generations` for the OpenAI-compatible provider;
         /// nil for Gemini, which uses the fixed Interactions endpoint.
         let imagesURL: URL?
+
+        var supportsTransparency: Bool {
+            FoodIconInstructions.supportsTransparency(provider: provider, model: model)
+        }
     }
 
     private var selectedFoodIconImageProvider: FoodIconImageProvider {
@@ -1795,7 +1796,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             }
 
             foodEmojiProgressMessage = "Generating \(completedCount + 1) of \(foodEmojiTotalCount): \(foodDisplayName(food))"
-            let cacheKey = foodIconImageFailureCacheKey(for: food)
+            let cacheKey = foodIconImageFailureCacheKey(for: food, backend: backend)
             if hasRecentGenerationFailure(
                 storageKey: Self.foodIconImageFailureCacheStorageKey,
                 cacheKey: cacheKey
@@ -1975,7 +1976,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         let targets = missingFoods.filter { food in
             !hasRecentGenerationFailure(
                 storageKey: Self.foodIconImageFailureCacheStorageKey,
-                cacheKey: foodIconImageFailureCacheKey(for: food)
+                cacheKey: foodIconImageFailureCacheKey(for: food, backend: backend)
             )
         }
         let skippedRecentlyFailedCount = missingFoods.count - targets.count
@@ -2026,7 +2027,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
             let displayName = food.name.trimmingCharacters(in: .whitespacesAndNewlines)
             foodEmojiProgressMessage = "Generating \(index + 1) of \(targets.count): \(displayName.isEmpty ? "Saved food" : displayName)"
-            let cacheKey = foodIconImageFailureCacheKey(for: food)
+            let cacheKey = foodIconImageFailureCacheKey(for: food, backend: backend)
 
             do {
                 let icon = try await generateFoodIconImagePayload(for: food, backend: backend)
@@ -2100,7 +2101,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             foodEmojiProgressMessage = "\(foodIconImageKeyHint) to generate food images."
             return
         }
-        let cacheKey = foodIconImageFailureCacheKey(for: food)
+        let cacheKey = foodIconImageFailureCacheKey(for: food, backend: backend)
         if !force,
            hasRecentGenerationFailure(storageKey: Self.foodIconImageFailureCacheStorageKey, cacheKey: cacheKey) {
             foodEmojiProgressMessage = Self.skippedRecentFailuresMessage(1, noun: "food image")
@@ -2142,7 +2143,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         food.generatedIconImageData = icon.data
         food.generatedIconImageMimeType = icon.mimeType
         food.generatedIconImageUpdatedAt = .now
-        food.generatedIconImagePrompt = Self.foodIconImagePrompt(name: food.name, brand: food.brand)
+        if let subject = icon.subjectPrompt { food.generatedIconImagePrompt = subject }
     }
 
     private func foodEmojiFailureCacheKey(for food: SavedFood, config: AIRequestConfig) -> String {
@@ -2159,21 +2160,17 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         )
     }
 
-    private func foodIconImageFailureCacheKey(for food: SavedFood) -> String {
-        let prompt = Self.foodIconImagePrompt(name: food.name, brand: food.brand)
-        // Keyed to the active provider+model so switching image providers
-        // retries foods that recently failed on the other backend.
-        let provider = selectedFoodIconImageProvider
-        let model = switch provider {
-        case .gemini: Self.foodIconImageModel
-        case .openAI: AIProviderSettings.openAIImageModel()
-        case .openAICompatible: AIProviderSettings.openAICompatibleImageModel()
-        }
+    private func foodIconImageFailureCacheKey(for food: SavedFood, backend: FoodIconImageBackend) -> String {
+        let subject = Self.foodIconImagePrompt(name: food.name, brand: food.brand, transparent: backend.supportsTransparency)
+        let instructions = FoodIconInstructions.instructions(
+            style: AssistantCustomInstructions.activeOverride(for: FoodIconInstructions.textKey),
+            transparent: backend.supportsTransparency
+        )
         return generationFailureCacheKey(
             version: Self.foodIconImageGenerationCacheVersion,
-            model: "\(provider.rawValue):\(model)",
+            model: "\(backend.provider.rawValue):\(backend.model)",
             foodID: food.id,
-            prompt: prompt
+            prompt: ChatService.sha256(Data((instructions + "\n" + subject).utf8))
         )
     }
 
@@ -2376,7 +2373,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         backend: FoodIconImageBackend
     ) async throws -> GeminiGeneratedFoodIconPayload {
         let start = ContinuousClock.now
-        let prompt = Self.foodIconImagePrompt(name: food.name, brand: food.brand)
+        let prompt = Self.foodIconImagePrompt(name: food.name, brand: food.brand, transparent: backend.supportsTransparency)
         let requestMetadata = GeminiRequestLogMetadata(
             apiMethod: backend.provider == .gemini ? "interactions.create" : "images.generations",
             aiProvider: backend.provider.rawValue,
@@ -2403,7 +2400,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         do {
-            let icon: GeminiGeneratedFoodIconPayload
+            var icon: GeminiGeneratedFoodIconPayload
             switch backend.provider {
             case .gemini:
                 icon = try await callGeminiFoodIconImage(prompt: prompt, apiKey: backend.apiKey, trace: trace)
@@ -2422,6 +2419,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 debugTrace: trace,
                 persistImmediately: false
             )
+            icon.subjectPrompt = prompt
             return icon
         } catch {
             let visibleError = visibleError(from: error)
@@ -2468,7 +2466,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             try fail(ScanError.invalidResponse, stage: "build_url")
         }
 
-        let requestBody = Self.foodIconImageRequest(prompt: prompt)
+        let requestBody = Self.foodIconImageRequest(prompt: prompt, style: AssistantCustomInstructions.activeOverride(for: FoodIconInstructions.textKey))
 
         var httpRequest = URLRequest(url: url)
         httpRequest.httpMethod = "POST"
@@ -2514,15 +2512,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             let rawText = String(data: data, encoding: .utf8) ?? "<binary response>"
             try fail(ScanError.invalidGeneratedImageResponse(Self.clippedForLog(rawText)), stage: "image_parse")
         }
-        let semanticMaskData = await foodIconForegroundMasker.transparentPNG(
-            from: generatedIcon.data,
-            maximumPixelDimension: .greatestFiniteMagnitude
-        )
-        let semanticMaskApplied = semanticMaskData != nil
-        let icon = Self.storedFoodIconPayload(
-            from: generatedIcon,
-            semanticMaskData: semanticMaskData
-        )
+        let (icon, maskMethod) = await prepareFoodIcon(generatedIcon)
 
         let imagePricing = applyFoodIconImagePricing(from: data, to: &attempt)
         attempt.rawResponseJSON = encodedJSONString(
@@ -2530,8 +2520,8 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 originalGeneratedImageBytes: generatedIcon.data.count,
                 storedImageBytes: icon.data.count,
                 storedImageMimeType: icon.mimeType,
-                foregroundMaskMethod: "vision_foreground_instance",
-                foregroundMaskApplied: semanticMaskApplied,
+                foregroundMaskMethod: maskMethod,
+                foregroundMaskApplied: maskMethod == "vision_foreground_instance",
                 storageMaxPixelDimension: Int(Self.foodIconStoredMaxPixelDimension),
                 storageJPEGQuality: Self.foodIconStoredJPEGQuality,
                 promptJSON: prompt,
@@ -2593,7 +2583,8 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         let requestBody = Self.openAICompatibleFoodIconImageRequest(
             model: backend.model,
             prompt: prompt,
-            directOpenAI: backend.provider == .openAI
+            directOpenAI: backend.provider == .openAI,
+            style: AssistantCustomInstructions.activeOverride(for: FoodIconInstructions.textKey)
         )
 
         var httpRequest = URLRequest(url: url)
@@ -2673,23 +2664,15 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             try fail(ScanError.invalidGeneratedImageResponse(Self.clippedForLog(rawText)), stage: "image_parse")
         }
 
-        let semanticMaskData = await foodIconForegroundMasker.transparentPNG(
-            from: generatedIcon.data,
-            maximumPixelDimension: .greatestFiniteMagnitude
-        )
-        let semanticMaskApplied = semanticMaskData != nil
-        let icon = Self.storedFoodIconPayload(
-            from: generatedIcon,
-            semanticMaskData: semanticMaskData
-        )
+        let (icon, maskMethod) = await prepareFoodIcon(generatedIcon)
 
         attempt.rawResponseJSON = encodedJSONString(
             GeminiGeneratedFoodIconLogMetadata(
                 originalGeneratedImageBytes: generatedIcon.data.count,
                 storedImageBytes: icon.data.count,
                 storedImageMimeType: icon.mimeType,
-                foregroundMaskMethod: "vision_foreground_instance",
-                foregroundMaskApplied: semanticMaskApplied,
+                foregroundMaskMethod: maskMethod,
+                foregroundMaskApplied: maskMethod == "vision_foreground_instance",
                 storageMaxPixelDimension: Int(Self.foodIconStoredMaxPixelDimension),
                 storageJPEGQuality: Self.foodIconStoredJPEGQuality,
                 promptJSON: prompt,
@@ -2712,6 +2695,28 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         #endif
 
         return icon
+    }
+
+    private func prepareFoodIcon(_ generated: GeminiGeneratedFoodIconPayload) async -> (GeminiGeneratedFoodIconPayload, String) {
+        if generated.mimeType == Self.foodIconTransparentMimeType,
+           Self.hasVisibleTransparency(in: generated.data) {
+            return (Self.storedFoodIconPayload(from: generated, semanticMaskData: generated.data), "provider_alpha")
+        }
+        let mask = await foodIconForegroundMasker.transparentPNG(from: generated.data, maximumPixelDimension: .greatestFiniteMagnitude)
+        return (Self.storedFoodIconPayload(from: generated, semanticMaskData: mask), mask == nil ? "none" : "vision_foreground_instance")
+    }
+
+    /// An RGBA PNG may still have a completely opaque background. Sample its alpha plane
+    /// before deciding whether the provider has already isolated the subject.
+    static func hasVisibleTransparency(in data: Data) -> Bool {
+        guard let image = UIImage(data: data), imageHasAlpha(image), let cgImage = image.cgImage,
+              let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8,
+                                      bytesPerRow: 64, space: nil, bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue),
+              let buffer = context.data else { return false }
+        context.setBlendMode(.copy)
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+        let samples = UnsafeBufferPointer(start: buffer.assumingMemoryBound(to: UInt8.self), count: 64 * 64)
+        return samples.contains { $0 < 255 } && samples.contains { $0 > 0 }
     }
 
     /// Vision failure must never discard a successfully generated icon or cause
@@ -2737,11 +2742,11 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// Builds the exact production payload used by both the app and the live
     /// TestFlight contract test. Keeping one builder prevents CI from validating
     /// a hand-written request that can drift away from the shipped request.
-    static func foodIconImageRequest(prompt: String) -> GeminiImageGenerationRequest {
+    static func foodIconImageRequest(prompt: String, style: String? = nil) -> GeminiImageGenerationRequest {
         GeminiImageGenerationRequest(
             model: Self.foodIconImageModel,
             input: prompt,
-            systemInstruction: Self.foodIconImageSystemInstruction,
+            systemInstruction: FoodIconInstructions.instructions(style: style, transparent: false),
             generationConfig: GeminiImageGenerationConfig(
                 temperature: 1,
                 topP: 0.95,
@@ -2763,14 +2768,19 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     static func openAICompatibleFoodIconImageRequest(
         model: String,
         prompt: String,
-        directOpenAI: Bool = false
+        directOpenAI: Bool = false,
+        style: String? = nil
     ) -> OpenAICompatibleImageGenerationRequest {
-        OpenAICompatibleImageGenerationRequest(
+        let transparent = FoodIconInstructions.supportsTransparency(provider: directOpenAI ? .openAI : .openAICompatible, model: model)
+        let instructions = FoodIconInstructions.instructions(style: style, transparent: transparent)
+        return OpenAICompatibleImageGenerationRequest(
             model: model,
-            prompt: "\(Self.foodIconImageSystemInstruction)\n\n\(prompt)",
+            prompt: "\(instructions)\n\n\(prompt)",
             n: 1,
             size: directOpenAI ? "1024x1024" : nil,
-            quality: directOpenAI ? "low" : nil
+            quality: directOpenAI ? "low" : nil,
+            background: transparent ? "transparent" : nil,
+            outputFormat: transparent ? "png" : nil
         )
     }
 
@@ -4518,14 +4528,14 @@ extension ScanService {
         """
     }
 
-    static func foodIconImagePrompt(name: String, brand: String?) -> String {
+    static func foodIconImagePrompt(name: String, brand: String?, transparent: Bool = false) -> String {
         let trimmedName = name
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nilIfEmpty ?? "Saved food"
         let trimmedBrand = brand?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nilIfEmpty
-        let prompt = FoodIconImagePrompt(brand: trimmedBrand, item: trimmedName)
+        let prompt = FoodIconImagePrompt(brand: trimmedBrand, item: trimmedName, backgroundPolicy: transparent ? nil : "automatic opposite luminance")
         return encodedPromptJSON(prompt) ?? #"{"item":"\#(trimmedName)"}"#
     }
 

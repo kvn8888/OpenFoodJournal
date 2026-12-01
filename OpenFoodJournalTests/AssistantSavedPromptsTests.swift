@@ -121,17 +121,20 @@ struct AssistantSavedPromptsTests {
             assistantSavedPrompts: [prompt],
             assistantStarterPromptsHidden: true,
             assistantCustomInstructionsEnabled: true,
-            assistantCustomInstructions: "Be brief."
+            assistantCustomInstructions: "Be brief.",
+            foodIconStyle: "Watercolor"
         )
         let decoded = try JSONDecoder().decode(AppSettingsRecord.self, from: JSONEncoder().encode(record))
         #expect(decoded.assistantSavedPrompts == [prompt])
         #expect(decoded.assistantStarterPromptsHidden == true)
         #expect(decoded.assistantCustomInstructionsEnabled == true)
         #expect(decoded.assistantCustomInstructions == "Be brief.")
+        #expect(decoded.foodIconStyle == "Watercolor")
 
         let legacy = try JSONDecoder().decode(AppSettingsRecord.self, from: Data("{}".utf8))
         #expect(legacy.assistantSavedPrompts == nil)
         #expect(legacy.assistantCustomInstructions == nil)
+        #expect(legacy.foodIconStyle == nil)
     }
 
     // MARK: Custom instructions
@@ -140,12 +143,15 @@ struct AssistantSavedPromptsTests {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(" Be terse. ", forKey: AssistantCustomInstructions.textKey)
+        defaults.set(" Watercolor ", forKey: FoodIconInstructions.textKey)
+        #expect(AssistantCustomInstructions.activeOverride(for: FoodIconInstructions.textKey, in: defaults) == nil)
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == nil)
         defaults.set(true, forKey: AssistantCustomInstructions.enabledKey)
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == "Be terse.")
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .debug) == "Be terse.")
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .release) == "Be terse.")
         defaults.set(" \n ", forKey: AssistantCustomInstructions.textKey)
+        #expect(AssistantCustomInstructions.activeOverride(for: FoodIconInstructions.textKey, in: defaults) == "Watercolor")
         #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == nil)
     }
 
