@@ -34,6 +34,9 @@ final class NutritionStore {
     private let isHealthSyncEnabled: () -> Bool
     @ObservationIgnored
     private weak var foodImageGenerationQueue: (any SavedFoodImageGenerationQueuing)?
+    /// Narrow persistence seam for deterministic saved-food edit failure tests.
+    /// The app always uses ModelContext.save via the canonical save boundary.
+    @ObservationIgnored var savedFoodEditSaveHandler: ((ModelContext) throws -> Void)?
     /// Bumped on every write so SwiftUI views that read it re-evaluate their computed properties
     private(set) var changeCount = 0
 
@@ -64,6 +67,15 @@ final class NutritionStore {
         guard save(mirrorReason: mirrorReason) else { return false }
         foodImageGenerationQueue?.enqueueFoodIconImageGeneration(for: food.id)
         return true
+    }
+
+    /// Commit a value-staged food edit using the normal persistence/mirror
+    /// boundary. A failed save restores only the edited food's previous state.
+    @discardableResult
+    func updateSavedFood(_ food: SavedFood, with state: SavedFoodEditState, mirrorReason: String = "saved_food_updated") -> Bool {
+        state.commit(to: food) {
+            save(mirrorReason: mirrorReason, using: savedFoodEditSaveHandler)
+        }
     }
 
     /// Copy exactly the logged portion, not the original template's baseline.
@@ -928,9 +940,13 @@ final class NutritionStore {
     }
 
     @discardableResult
-    private func save(mirrorReason: String = "nutrition_store_save") -> Bool {
+    private func save(
+        mirrorReason: String = "nutrition_store_save",
+        using saveHandler: ((ModelContext) throws -> Void)? = nil
+    ) -> Bool {
         do {
-            try modelContext.save()
+            if let saveHandler { try saveHandler(modelContext) }
+            else { try modelContext.save() }
             tursoMirror?.scheduleMirror(reason: mirrorReason)
             changeCount += 1
             return true
