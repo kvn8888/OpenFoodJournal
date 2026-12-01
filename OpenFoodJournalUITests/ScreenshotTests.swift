@@ -23,6 +23,9 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
         app.launchEnvironment["OFJ_SCREENSHOT_MODE"] = "1"
+        if environment["OFJ_SCREENSHOT_RECORD_VIDEO"] == "1" {
+            app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
+        }
         app.launchEnvironment["TZ"] = "UTC"
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]

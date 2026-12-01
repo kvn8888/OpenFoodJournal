@@ -26,11 +26,12 @@ Inputs are:
 | --- | --- | --- |
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous` | `all` |
 | Appearance | `both`, `light`, `dark` | `both` |
+| Record | native simulator recording during each selected appearance | `false` |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings and What’s New routes) | `iPhone 17 Pro` |
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
-  -f screens=journal,food-bank,log-food -f appearance=dark -f 'device=iPhone 17 Pro'
+  -f screens=journal,food-bank,log-food -f appearance=dark -f 'device=iPhone 17 Pro' -f record=true
 ```
 
 The source branch must contain the screenshot scheme, fixture support, and scripts.
@@ -41,7 +42,11 @@ PR runs capture GitHub's PR merge checkout, and the artifact records its exact S
 Download `screenshots-RUN_ID` from the workflow's Artifacts section, unzip it, and
 open `index.html`. Each image has a stable name such as `journal-light.png`.
 `manifest.json` records the source SHA, selected device/runtime, fixture date,
-appearance, pixel dimensions, PNG hashes, and screenshot-test outcomes.
+appearance, pixel dimensions, PNG hashes, and screenshot-test outcomes. Optional
+`record=true` invokes CoreSimulator screen recording around the real XCUITest
+interaction; the gallery exposes each native MP4 and its source hash. The same
+synthetic store and no-provider constraints apply. Recording keeps normal motion
+enabled; a still image is not treated as proof of a transition.
 
 A successful run must have every requested image and exactly one passing,
 non-skipped screenshot test per appearance. Missing or duplicated images,
