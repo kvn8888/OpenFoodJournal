@@ -13,11 +13,15 @@ identify the mode. Optional in-place About details explain provider retention,
 billing and text-only constraints. The existing ScrollView, glass transcript
 bubbles, AssistantMotionComposer UITextView and send/stop control are reused.
 The normal draft, staged attachments, editing identity and selected thread stay
-independent; the text binding rejects stale callbacks across mode changes.
-Attachments and reasoning-model switches are visibly unavailable during the
-session; saved prompts are hidden and cannot save temporary text. The phone
-history sidebar and iPad column retain ordinary New Chat actions, and opening
-normal history exits temporary mode. Temporary Chat is exclusive with the normal run
+independent. The temporary session owns its draft; the text binding rejects
+stale callbacks across mode changes. One composer capability value controls
+attachments, model selection, saved prompts and persistent context. The
+session-identity observer is the single mode presentation cleanup path.
+The isolated `AssistantTemporaryTranscript` shares normal bubble text/glass and
+the per-piece native context menu, limited to Copy and native text selection.
+There is one About control. The phone history sidebar (toolbar or swipe) and
+iPad column retain ordinary New Chat actions; selecting normal history or
+starting a new chat exits temporary mode. Temporary Chat is exclusive with the normal run
 gate, uses the configured provider/model at entry, and makes no tool calls
 (no personal data reads, research or writes), title requests, diagnostics or
 usage aggregate updates. It does not use saved prompts/custom instructions.
@@ -32,10 +36,13 @@ Normal run persistence, approval mechanisms, and provider behavior are unchanged
 Unit coverage: `AssistantTemporaryChatTests` uses the injected scripted proxy
 and an isolated in-memory SwiftData fixture to verify no durable graph or
 diagnostic writes, no tool access, normal run exclusion, cancellation/background
-cleanup and a fresh subsequent session. It does not prove a provider's retention
+cleanup, session-owned rejected/unsent drafts, late draft callbacks and a fresh
+subsequent session. Composer reducer coverage verifies text-only capabilities
+deny both overlays without dropping input. It does not prove a provider's retention
 policy. The existing native UI test proves inline toggling, a separate empty
 draft, text-only send/reply, restoration of the normal draft and generated
-sample attachment, reopening empty and leaving the tab. UI checks use the
+sample attachment, reopening empty and leaving the tab. A second UI test covers
+background cancellation and history selection. UI checks use the
 scripted, network-free fixture only.
 
 ## Native composer menu comparison

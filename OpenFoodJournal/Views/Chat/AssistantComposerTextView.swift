@@ -64,7 +64,6 @@ struct AssistantComposerTextView: UIViewRepresentable {
         view.isScrollEnabled = false
         view.alwaysBounceVertical = false
         view.keyboardDismissMode = .none
-        view.autocorrectionType = conversationIdentity == nil ? .default : .no
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.text = text
@@ -82,7 +81,6 @@ struct AssistantComposerTextView: UIViewRepresentable {
             view.resignFirstResponder()
             view.text = text
             view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
-            view.autocorrectionType = conversationIdentity == nil ? .default : .no
         }
         context.coordinator.parent = self
         // Never overwrite text while the keyboard is composing marked text

@@ -16,6 +16,7 @@ final class AssistantTemporarySession: Identifiable {
 
     let providerName: String
     let modelName: String
+    private(set) var draft = ""
     private(set) var messages: [Message] = []
     private(set) var streamingText = ""
     private(set) var isStreaming = false
@@ -46,6 +47,19 @@ final class AssistantTemporarySession: Identifiable {
         self.modelName = modelName
         self.proxy = proxy
         self.transport = transport
+    }
+
+    /// UIKit callbacks belong to this object, never the ordinary draft.
+    func updateDraft(_ value: String) {
+        guard !isEnded else { return }
+        draft = value
+    }
+
+    @discardableResult
+    func sendDraft() -> Bool {
+        guard send(draft) else { return false }
+        draft = ""
+        return true
     }
 
     /// Deliberately refuses oversized history rather than secretly saving,
@@ -136,6 +150,7 @@ final class AssistantTemporarySession: Identifiable {
         history.removeAll()
         historyBytes = 0
         messages.removeAll()
+        draft = ""
         streamingText = ""
         errorMessage = nil
         isStreaming = false
