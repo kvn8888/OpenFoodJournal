@@ -512,6 +512,10 @@ Before merging any new view:
 
 The native Containers sheet retains its system title spacing and shows the native drag indicator. The toolbar plus is replaced by one pinned, text-only Start Tracking pill, reusing the Ask Assistant primary pill style (explicitly reading the selected accent theme) and the standard bottom safe-area bar. Use `FoodSummaryRowView` for Saved Foods and container rows: completed entries show snapshot brand/name, linked food icon (or neutral placeholder), consumed grams, actual consumed calories, and `FoodMacroPill`. Active rows show the starting weight and tracking duration with Weigh, not unmeasured consumption. Keep native List sections, deletion, and existing completion/retracking paths unchanged.
 
+### Start Tracking
+
+Pick a Food presents a separate Start Tracking sheet above the picker, with a native X dismissal; the picker stays mounted with its previous search/scroll state. Successful tracking/logging dismisses the child then the picker. Direct preselected entry points (completed container or scan) open the form without an intermediate picker. The compact header reuses the shared food summary row: icon/calories on the left, brand/name in the middle, known editable serving weight on the right; no divider, shelf suffix, serving subheading, or Change button. Unknown mass stays blank/unknown (no 1:1 guess). The existing form, weight methods and validation remain, with lighter native system fill for the numeric fields.
+
 ### Containers picker
 
 Pick a Food retains its two native List sections. Recently Used is the unique top eight by latest container activity (start or completion); All Foods uses global Saved Foods Last Used order, including newly created items. Search shows one list in the same global order. A Recent shortcut can also appear at its naturally ranked position in the complete library. Do not broaden search or change archive/eligibility policy as part of ordering.

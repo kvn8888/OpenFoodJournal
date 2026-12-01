@@ -13,7 +13,7 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "container-list", "container-list-accent", "assistant-serving-error",
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "container-list", "container-list-accent", "container-start", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -29,10 +29,10 @@ final class ScreenshotTests: XCTestCase {
             app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         }
         app.launchEnvironment["TZ"] = "UTC"
-        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-list-accent") {
+        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-list-accent") || screens.contains("container-start") {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_PICKER"] = "1"
         }
-        if screens.contains("container-list") || screens.contains("container-list-accent") {
+        if screens.contains("container-list") || screens.contains("container-list-accent") || screens.contains("container-start") {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_LIST"] = "1"
         }
         if screens.contains("assistant-serving-error") {
@@ -116,7 +116,7 @@ final class ScreenshotTests: XCTestCase {
             return start
         }
 
-        if screens.contains("container-picker") || screens.contains("container-list") {
+        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-start") {
             let start = openContainers()
             if screens.contains("container-list") {
                 let weigh = app.buttons["container.weigh.00000000-0000-4000-8000-000000003000"]
@@ -130,7 +130,7 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(start.waitForExistence(timeout: 10))
                 completed.tap()
                 XCTAssertTrue(app.navigationBars["Start Tracking"].waitForExistence(timeout: 10))
-                app.buttons["Cancel"].tap()
+                app.buttons["container.tracking.close"].tap()
                 XCTAssertTrue(start.waitForExistence(timeout: 10))
             }
             start.tap()
@@ -140,6 +140,26 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(recent.waitForExistence(timeout: 10))
             XCTAssertTrue(firstAll.waitForExistence(timeout: 10))
             if screens.contains("container-picker") { capture("container-picker") }
+            if screens.contains("container-start") {
+                recent.tap()
+                XCTAssertTrue(app.navigationBars["Start Tracking"].waitForExistence(timeout: 10))
+                XCTAssertFalse(app.buttons["Change"].exists)
+                XCTAssertTrue(app.descendants(matching: .any)["container.tracking.serving-weight"].waitForExistence(timeout: 10))
+                let close = app.buttons["container.tracking.close"]
+                XCTAssertTrue(close.waitForExistence(timeout: 10))
+                capture("container-start")
+                close.tap()
+                XCTAssertTrue(app.navigationBars["Pick a Food"].waitForExistence(timeout: 10))
+                XCTAssertTrue(recent.waitForExistence(timeout: 10), "Closing Start Tracking must return to the same picker.")
+                recent.tap()
+                XCTAssertTrue(app.navigationBars["Start Tracking"].waitForExistence(timeout: 10))
+                let submit = app.buttons["container.tracking.submit"]
+                XCTAssertTrue(submit.waitForExistence(timeout: 10))
+                XCTAssertTrue(submit.isEnabled, "Known serving and last end weight should prefill the synthetic form.")
+                submit.tap()
+                XCTAssertTrue(app.navigationBars["Containers"].waitForExistence(timeout: 10),
+                              "Completing the form must dismiss both sheets.")
+            }
             // Avoid relying on a drag gesture to close two nested sheets.
             // Each screenshot-mode launch has a fresh isolated in-memory store.
             app.terminate()

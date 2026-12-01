@@ -42,6 +42,16 @@ struct FoodRowPresentation {
         ingredientCount = food.calculatorIngredients.count
     }
 
+    init(trackingFood food: SavedFood) {
+        name = food.name
+        brand = food.brand
+        detail = nil
+        nutrition = Nutrition(calories: food.calories, protein: food.protein, carbs: food.carbs, fat: food.fat)
+        kind = nil
+        isOnShelf = false
+        ingredientCount = 0
+    }
+
     init(container: TrackedContainer, now: Date = AppPresentationDate.now) {
         name = container.foodName
         brand = container.foodBrand
@@ -115,8 +125,8 @@ struct FoodSummaryRowView<Trailing: View>: View {
                         .foregroundStyle(.secondary)
                         .ofjNumericTextTransition(value: summary.ingredientCount)
                 } else if summary.kind == nil {
-                    // A deleted or unlinked food has no known icon. Keep a neutral
-                    // placeholder and the actual container snapshot's calories.
+                    // Compact tracking rows use a neutral placeholder when no
+                    // linked icon is available, without inventing food artwork.
                     Image(systemName: "fork.knife")
                         .font(.title3)
                         .foregroundStyle(.secondary)

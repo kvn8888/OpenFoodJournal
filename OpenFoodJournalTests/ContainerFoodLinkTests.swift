@@ -122,3 +122,36 @@ struct FoodRowPresentationTests {
         #expect(summary.nutrition?.calories == food.calories)
     }
 }
+
+@MainActor
+struct ContainerStartPresentationTests {
+    @Test func headerUsesSavedFoodIdentityAndServingCaloriesWithoutShelfOrServingCaption() throws {
+        let food = SavedFood(name: "Key lime pie", brand: "Bakery",
+                             calories: 360, protein: 5, carbs: 40, fat: 20,
+                             servingSize: "100 g", serving: .mass(grams: 100),
+                             servingQuantity: 1, servingUnit: "serving", isOnShelf: true)
+        let summary = FoodRowPresentation(trackingFood: food)
+        #expect(summary.name == "Key lime pie")
+        #expect(summary.brand == "Bakery")
+        #expect(summary.detail == nil)
+        #expect(!summary.isOnShelf)
+        #expect(summary.nutrition?.calories == 360)
+        #expect(ContainerServingWeight.grams(for: food) == 100)
+    }
+
+    @Test func fullServingBasisUsesExistingConversionRatio() {
+        let food = SavedFood(name: "Sample", calories: 320, protein: 10, carbs: 18, fat: 26,
+                             servingQuantity: 2, servingUnit: "serving",
+                             servingMappings: [.init(from: .init(value: 1, unit: "serving"),
+                                                     to: .init(value: 30, unit: "g"))])
+        #expect(ContainerServingWeight.grams(for: food) == 60)
+    }
+
+    @Test func unknownMassIsNotGuessed() {
+        let food = SavedFood(name: "Sample", calories: 120, protein: 2, carbs: 20, fat: 1,
+                             serving: .volume(ml: 100), servingQuantity: 1, servingUnit: "serving")
+        #expect(ContainerServingWeight.grams(for: food) == nil)
+        food.servingQuantity = 0
+        #expect(ContainerServingWeight.grams(for: food) == nil)
+    }
+}
