@@ -303,6 +303,7 @@ struct GeminiImageResponseFormat: Encodable, Sendable {
 }
 
 struct GeminiGeneratedFoodIconPayload: Sendable {
+    var originalPNG: Data? = nil
     let data: Data
     let mimeType: String
 }
@@ -1043,6 +1044,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     private static let foodIconImageInputRatePerMillionTokens = 0.25
     private static let foodIconImageTextOutputRatePerMillionTokens = 1.50
     private static let foodIconImageOutputRatePerMillionTokens = 30.00
+    @ObservationIgnored var iconStore: AssistantPhotoStore?
     private static let foodIconStoredMaxPixelDimension: CGFloat = 160
     private static let foodIconStoredJPEGQuality = 0.82
     private static let foodIconStoredMimeType = "image/jpeg"
@@ -1802,7 +1804,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             } else {
                 do {
                     let icon = try await generateFoodIconImagePayload(for: food, backend: backend)
-                    apply(icon, to: food)
+                    try applyGenerated(icon, to: food)
                     clearGenerationFailure(
                         storageKey: Self.foodIconImageFailureCacheStorageKey,
                         cacheKey: cacheKey
@@ -2028,7 +2030,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
             do {
                 let icon = try await generateFoodIconImagePayload(for: food, backend: backend)
-                apply(icon, to: food)
+                try applyGenerated(icon, to: food)
                 clearGenerationFailure(storageKey: Self.foodIconImageFailureCacheStorageKey, cacheKey: cacheKey)
                 pendingPersistenceCount += 1
             } catch {
@@ -2116,7 +2118,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
         do {
             let icon = try await generateFoodIconImagePayload(for: food, backend: backend)
-            apply(icon, to: food)
+            try applyGenerated(icon, to: food)
             clearGenerationFailure(storageKey: Self.foodIconImageFailureCacheStorageKey, cacheKey: cacheKey)
             try modelContext.save()
             tursoMirror?.scheduleMirror(reason: "food_icon_image_generated")
@@ -2128,6 +2130,12 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             foodEmojiCompletedCount = 1
             foodEmojiProgressMessage = "Food image generation failed."
         }
+    }
+
+    private func applyGenerated(_ icon: GeminiGeneratedFoodIconPayload, to food: SavedFood) throws {
+        guard food.modelContext != nil, !food.isDeleted else { return }
+        try iconStore?.replaceIcon(on: food, original: icon.originalPNG)
+        apply(icon, to: food)
     }
 
     private func apply(_ icon: GeminiGeneratedFoodIconPayload, to food: SavedFood) {
@@ -2508,7 +2516,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         }
         let semanticMaskData = await foodIconForegroundMasker.transparentPNG(
             from: generatedIcon.data,
-            maximumPixelDimension: Self.foodIconStoredMaxPixelDimension
+            maximumPixelDimension: .greatestFiniteMagnitude
         )
         let semanticMaskApplied = semanticMaskData != nil
         let icon = Self.storedFoodIconPayload(
@@ -2667,7 +2675,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
         let semanticMaskData = await foodIconForegroundMasker.transparentPNG(
             from: generatedIcon.data,
-            maximumPixelDimension: Self.foodIconStoredMaxPixelDimension
+            maximumPixelDimension: .greatestFiniteMagnitude
         )
         let semanticMaskApplied = semanticMaskData != nil
         let icon = Self.storedFoodIconPayload(
@@ -2714,12 +2722,16 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         semanticMaskData: Data?
     ) -> GeminiGeneratedFoodIconPayload {
         if let semanticMaskData, !semanticMaskData.isEmpty {
-            return GeminiGeneratedFoodIconPayload(
-                data: semanticMaskData,
-                mimeType: foodIconTransparentMimeType
-            )
+            let native = GeminiGeneratedFoodIconPayload(data: semanticMaskData, mimeType: foodIconTransparentMimeType)
+            var thumbnail = optimizedStoredFoodIconImage(from: native) ?? native
+            thumbnail.originalPNG = semanticMaskData
+            return thumbnail
         }
-        return optimizedStoredFoodIconImage(from: generatedIcon) ?? generatedIcon
+        var fallback = optimizedStoredFoodIconImage(from: generatedIcon) ?? generatedIcon
+        if let image = UIImage(data: generatedIcon.data), imageHasAlpha(image) {
+            fallback.originalPNG = image.pngData()
+        }
+        return fallback
     }
 
     /// Builds the exact production payload used by both the app and the live

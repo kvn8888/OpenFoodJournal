@@ -16,6 +16,7 @@ struct EditFoodSheet: View {
     @Environment(TursoMirrorService.self) private var tursoMirror
 
     // ── The food being edited (Bindable allows two-way binding to @Model properties)
+    @Environment(NutritionStore.self) private var nutritionStore
     @Bindable var food: SavedFood
 
     // ── Local state for text fields (buffered until Save) ─────────
@@ -25,6 +26,7 @@ struct EditFoodSheet: View {
     @State private var protein: String = ""
     @State private var carbs: String = ""
     @State private var fat: String = ""
+    @State private var mappings: [ServingMapping] = []
     @State private var servingSize: String = ""
     @State private var micronutrientValues: [String: String] = [:]
     @State private var micronutrientUnits: [String: String] = [:]
@@ -88,6 +90,8 @@ struct EditFoodSheet: View {
                     TextField("Serving size (e.g. 1 cup, 170g)", text: $servingSize)
                 }
 
+                FoodMappingEditorSection(mappings: $mappings)
+
                 // Danger zone — delete is intentionally buried here, not on the swipe action
                 Section {
                     Button(role: .destructive) {
@@ -104,10 +108,7 @@ struct EditFoodSheet: View {
                 titleVisibility: .visible
             ) {
                 Button("Delete", role: .destructive) {
-                    let foodId = food.id
-                    modelContext.delete(food)
-                    try? modelContext.save()
-                    tursoMirror.scheduleMirror(reason: "saved_food_deleted")
+                    nutritionStore.delete(food)
                     dismiss()
                 }
             } message: {
@@ -142,6 +143,7 @@ struct EditFoodSheet: View {
                 protein = String(format: "%.1f", food.protein)
                 carbs = String(format: "%.1f", food.carbs)
                 fat = String(format: "%.1f", food.fat)
+                mappings = food.servingMappings
                 servingSize = food.servingSize ?? ""
                 micronutrientValues = food.micronutrients.mapValues {
                     $0.value.formatted(.number.precision(.fractionLength(0...3)))
@@ -190,6 +192,7 @@ struct EditFoodSheet: View {
             ? nil : servingSize.trimmingCharacters(in: .whitespaces)
         food.isOnShelf = isOnShelf
 
+        if food.servingMappings != mappings { nutritionStore.updateMappings(on: food, to: mappings) }
         try? modelContext.save()
         tursoMirror.scheduleMirror(reason: "saved_food_updated")
     }

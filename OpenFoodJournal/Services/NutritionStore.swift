@@ -33,6 +33,8 @@ final class NutritionStore {
     @ObservationIgnored
     private let isHealthSyncEnabled: () -> Bool
     @ObservationIgnored
+    var iconStore: AssistantPhotoStore?
+    @ObservationIgnored
     private weak var foodImageGenerationQueue: (any SavedFoodImageGenerationQueuing)?
     /// Bumped on every write so SwiftUI views that read it re-evaluate their computed properties
     private(set) var changeCount = 0
@@ -270,6 +272,12 @@ final class NutritionStore {
 
     // MARK: - Delete
 
+    func delete(_ food: SavedFood) {
+        iconStore?.retireIcon(on: food)
+        modelContext.delete(food)
+        _ = save(mirrorReason: "saved_food_deleted")
+    }
+
     func delete(_ entry: NutritionEntry) {
         let entryID = entry.id
         modelContext.delete(entry)
@@ -438,6 +446,9 @@ final class NutritionStore {
 
         for record in backup.savedFoods {
             if let food = foodsByID[record.id] {
+                if food.iconReferenceData != record.iconReferenceData || food.pendingIconReferenceData != nil {
+                    iconStore?.retireIcon(on: food)
+                }
                 record.apply(to: food)
                 summary.updatedSavedFoods += 1
             } else {
@@ -550,13 +561,15 @@ final class NutritionStore {
 
     // MARK: - Serving Mapping Propagation
 
-    /// Deduplicates a mappings array so there's at most one mapping per `from.unit`.
+    /// Deduplicates a mappings array so each pair of units has one conversion.
     /// When duplicates exist, the last one wins (most recently added/edited).
     static func dedupMappings(_ mappings: [ServingMapping]) -> [ServingMapping] {
-        var seen: [String: Int] = [:]  // from.unit → index in result
+        var seen: [[String]: Int] = [:]
         var result: [ServingMapping] = []
         for mapping in mappings {
-            let key = mapping.from.unit.lowercased().trimmingCharacters(in: .whitespaces)
+            let key = [mapping.from.unit, mapping.to.unit].map {
+                $0.trimmingCharacters(in: .whitespaces).lowercased()
+            }.sorted()
             if let existingIndex = seen[key] {
                 // Replace the earlier mapping with this newer one
                 result[existingIndex] = mapping
