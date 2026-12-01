@@ -120,6 +120,10 @@ struct MacroSummaryBar: View {
         }
         .padding(OFJSpace.s16)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: OFJRadius.card))
+        // Clip the long-press preview to the card's own shape. Without it the
+        // system draws a default-radius platter behind the glass, so the card
+        // lifts as a smaller card inside a larger grey one.
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: OFJRadius.card))
         .contextMenu {
             Button {
                 showEditSheet = true
