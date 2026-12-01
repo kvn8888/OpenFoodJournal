@@ -40,17 +40,26 @@ struct FoodIconGenerationDefaultsTests {
 
     @Test func noCredentialOrUnrelatedCredentialNeverEnablesOrSelectsAnImageProvider() throws {
         try withDefaults { defaults, suite in
+            // UserDefaults registration domains can be shared between suites.
+            // Check the persisted domain, not the effective fallback value.
+            defaults.register(defaults: [
+                AIProviderSettings.foodIconImageProviderKey: FoodIconImageProvider.gemini.rawValue
+            ])
             #expect(!apply(defaults, suite, saved: []))
             for account in [KeychainService.anthropicAPIKeyAccount, KeychainService.openRouterAPIKeyAccount,
                             KeychainService.tavilyAPIKeyAccount, KeychainService.openAICompatibleAPIKeyAccount] {
                 #expect(!apply(defaults, suite, account: account, saved: [account]))
             }
             #expect(FoodBankEmojiSettings.storedGenerationPreference(in: defaults, domain: suite) == nil)
-            #expect(defaults.string(forKey: AIProviderSettings.foodIconImageProviderKey) == nil)
             // A newly entered research key never uses another saved key to
             // activate image defaults as an unrelated side effect.
             #expect(!apply(defaults, suite, account: KeychainService.tavilyAPIKeyAccount,
                            saved: [KeychainService.tavilyAPIKeyAccount, KeychainService.openAIAPIKeyAccount]))
+            let persisted = defaults.persistentDomain(forName: suite) ?? [:]
+            #expect(!persisted.keys.contains(FoodBankEmojiSettings.autoGenerateKey))
+            #expect(!persisted.keys.contains(FoodBankEmojiSettings.useGeneratedIconImagesKey))
+            #expect(!persisted.keys.contains(AIProviderSettings.foodIconImageProviderKey))
+            #expect(defaults.string(forKey: AIProviderSettings.foodIconImageProviderKey) == FoodIconImageProvider.gemini.rawValue)
         }
     }
 
