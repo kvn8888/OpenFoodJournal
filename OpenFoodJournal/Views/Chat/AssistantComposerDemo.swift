@@ -67,7 +67,7 @@ enum AssistantComposerDemo {
 
 #if DEBUG
 extension AssistantComposerDemo {
-    /// Opt-in, in-memory transcript for comparing the menu over text and photos.
+    /// Opt-in, in-memory transcript for native context-menu previews and Temporary Chat regressions.
     static func menuReviewThread(in context: ModelContext) -> ChatThread {
         precondition(context.container.configurations.allSatisfy(\.isStoredInMemoryOnly))
         let thread = ChatThread(title: "Lunch at home")

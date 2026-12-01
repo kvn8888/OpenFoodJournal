@@ -1,38 +1,11 @@
-// Synthetic app interactions for the separate hosted native recording job.
+// Temporary Chat behavior on the production Assistant composer with synthetic data.
 import XCTest
 
-final class AssistantNativeMenuReviewUITests: XCTestCase {
-    @MainActor
-    func testCurrentCustomMorph() throws { try recordVariant("custom") }
-
-    @MainActor
-    func testNativeMenu() throws { try recordVariant("nativeMenu") }
-
-    @MainActor
-    func testSourceBeforeGlass() throws { try recordVariant("sourceBeforeGlass") }
-
-    @MainActor
-    func testSourceAfterGlass() throws { try recordVariant("sourceAfterGlass") }
-
-    @MainActor
-    func testSavedFoodsNativeToolbarMenus() throws {
-        let app = launch(variant: "custom")
-        app.tabBars.buttons["Saved Foods"].tap()
-        for (index, identifier) in ["saved-foods.menu.add", "saved-foods.menu.brand", "saved-foods.menu.sort"].enumerated() {
-            let trigger = app.descendants(matching: .any)[identifier].firstMatch
-            XCTAssertTrue(trigger.waitForExistence(timeout: 8), app.debugDescription)
-            trigger.tap()
-            pause()
-            capture("saved-foods-\(index)", app)
-            dismissMenu(app)
-            pause()
-        }
-    }
-
+final class AssistantTemporaryChatUITests: XCTestCase {
     @MainActor
     func testTemporaryChatEndsWithoutCreatingHistory() throws {
         continueAfterFailure = false
-        let app = launch(variant: "custom")
+        let app = launch()
         let toggle = app.buttons["assistant.temporary.toggle"]
         let input = app.textViews["assistant.input"]
         let composer = app.descendants(matching: .any)["assistant.composer"].firstMatch
@@ -110,7 +83,7 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
     @MainActor
     func testTemporaryDraftClearsOnBackground() throws {
         continueAfterFailure = false
-        let app = launch(variant: "custom")
+        let app = launch()
         let title = app.navigationBars["Lunch at home"]
         let toggle = app.buttons["assistant.temporary.toggle"]
         let input = app.textViews["assistant.input"]
@@ -151,70 +124,13 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(variant: String) -> XCUIApplication {
+    private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
-        app.launchEnvironment["OFJ_COMPOSER_MENU_EXPERIMENT"] = variant
         app.launchArguments = ["-ofj-composer-demo", "menuReview"]
         app.launch()
         return app
     }
-
-    @MainActor
-    private func recordVariant(_ variant: String) throws {
-        let app = launch(variant: variant)
-        let field = app.descendants(matching: .any)["assistant.input"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
-        field.tap()
-        field.typeText("Synthetic review draft")
-        let add = app.buttons["assistant.attach"]
-        XCTAssertTrue(add.waitForExistence(timeout: 3))
-        add.tap()
-        let library = menuAction("assistant.attach.library", label: "Photo Library", app: app)
-        XCTAssertTrue(library.waitForExistence(timeout: 5), app.debugDescription)
-        pause()
-        capture("\(variant)-add", app)
-        dismissMenu(app)
-        pause()
-        add.tap()
-        XCTAssertTrue(library.waitForExistence(timeout: 5), app.debugDescription)
-        pause()
-        library.tap() // real sample photo path, no camera/library permissions
-        pause()
-
-        let mode = app.buttons["assistant.model-mode"]
-        if !mode.isHittable { field.tap() }
-        XCTAssertTrue(mode.waitForExistence(timeout: 5))
-        mode.tap()
-        let smart = menuAction("assistant.model-mode.smart", label: "Smart", app: app)
-        XCTAssertTrue(smart.waitForExistence(timeout: 5), app.debugDescription)
-        pause()
-        capture("\(variant)-reasoning", app)
-        smart.tap()
-        pause()
-        mode.tap()
-        let fast = menuAction("assistant.model-mode.fast", label: "Fast", app: app)
-        XCTAssertTrue(fast.waitForExistence(timeout: 5))
-        pause()
-        fast.tap()
-        pause()
-        capture("\(variant)-settled", app)
-        XCTAssertTrue(field.exists)
-    }
-
-    @MainActor
-    private func menuAction(_ id: String, label: String, app: XCUIApplication) -> XCUIElement {
-        let identified = app.descendants(matching: .any)[id].firstMatch
-        if identified.waitForExistence(timeout: 3) { return identified }
-        return app.buttons[label].firstMatch
-    }
-
-    @MainActor
-    private func dismissMenu(_ app: XCUIApplication) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-    }
-
-    private func pause() { Thread.sleep(forTimeInterval: 0.7) }
 
     @MainActor
     private func capture(_ name: String, _ app: XCUIApplication) {

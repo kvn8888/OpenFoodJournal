@@ -27,8 +27,8 @@ DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPad Pro 13-i
 GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
 TEMPORARY_ROUTES = {"assistant-temporary-inline", "assistant-temporary-inline-reply"}
 TEMPORARY_TESTS = (
-    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryChatEndsWithoutCreatingHistory",
-    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryDraftClearsOnBackground",
+    "OpenFoodJournalUITests/AssistantTemporaryChatUITests/testTemporaryChatEndsWithoutCreatingHistory",
+    "OpenFoodJournalUITests/AssistantTemporaryChatUITests/testTemporaryDraftClearsOnBackground",
 )
 
 
