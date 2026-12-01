@@ -214,9 +214,7 @@ private struct CompositeIngredientPickerView: View {
             .filter { food in
                 food.id != excludedFoodID && matchesSearch(food)
             }
-            .sorted { lhs, rhs in
-                lhs.lastUsedAt > rhs.lastUsedAt
-            }
+            .sorted { SavedFood.isMoreRecentlyUsed($0, $1) }
     }
 
     var body: some View {

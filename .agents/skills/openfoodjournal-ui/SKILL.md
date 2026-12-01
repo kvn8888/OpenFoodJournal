@@ -504,6 +504,14 @@ Before merging any new view:
 
 ## UI Roadmap
 
+### Containers picker
+
+Pick a Food retains its two native List sections. Recently Used is the unique top eight by latest container activity (start or completion); All Foods uses global Saved Foods Last Used order, including newly created items. Search shows one list in the same global order. A Recent shortcut can also appear at its naturally ranked position in the complete library. Do not broaden search or change archive/eligibility policy as part of ordering.
+
+### Assistant serving approvals
+
+Invalid serving proposals produce a failed tool activity, not an approval card. Valid food-writing approval cards show the actual nutrition basis and validated mappings; explicit food-specific weight evidence is displayed where supplied. Use the existing approval style and activity grouping, without changing ordinary CRUD or meal/destination behavior.
+
 ### Food Bank Improvements
 - [ ] Remove source icons (barcode/fork/pencil) from `SavedFoodRowView` — they add visual noise without value
 - [ ] Shift calorie count from right edge to where source icons were (left-center area)

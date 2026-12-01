@@ -106,6 +106,22 @@ enum ScreenshotFixtures {
             foods.append(food)
         }
 
+        // Independent container recency, intentionally unlike global use.
+        // Only the picker review opts into this history.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_CONTAINER_PICKER"] == "1" {
+            for (index, foodIndex) in [3, 5].enumerated() {
+                let food = foods[foodIndex]
+                let container = TrackedContainer.from(food, startWeight: 500, gramsPerServing: nutrition[foodIndex].4)
+                container.id = id(3_000 + index)
+                container.startDate = date.addingTimeInterval(-3_600 * Double(index + 1))
+                if index == 1 {
+                    container.finalWeight = 350
+                    container.completedDate = date
+                }
+                context.insert(container)
+            }
+        }
+
         // Fixed meals over four weeks populate both calendar and trend views.
         let meals: [MealType] = [.breakfast, .breakfast, .lunch, .snack]
         for offset in -27...0 {

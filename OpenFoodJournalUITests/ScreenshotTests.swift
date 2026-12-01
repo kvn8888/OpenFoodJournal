@@ -13,7 +13,7 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle"])
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -28,6 +28,12 @@ final class ScreenshotTests: XCTestCase {
             app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         }
         app.launchEnvironment["TZ"] = "UTC"
+        if screens.contains("container-picker") {
+            app.launchEnvironment["OFJ_FIXTURE_CONTAINER_PICKER"] = "1"
+        }
+        if screens.contains("assistant-serving-error") {
+            app.launchEnvironment["OFJ_FIXTURE_SERVING_ERROR"] = "1"
+        }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
@@ -90,6 +96,28 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Exit camera"].tap()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 10))
         }
+        if screens.contains("container-picker") {
+            let add = app.descendants(matching: .any)["journal.add"]
+            XCTAssertTrue(add.waitForExistence(timeout: 10))
+            add.press(forDuration: 0.1)
+            let containers = app.descendants(matching: .any)["journal.action.containers"]
+            XCTAssertTrue(containers.waitForExistence(timeout: 10))
+            containers.tap()
+            let start = app.buttons["container.start"]
+            XCTAssertTrue(start.waitForExistence(timeout: 10))
+            start.tap()
+            XCTAssertTrue(app.navigationBars["Pick a Food"].waitForExistence(timeout: 10))
+            let recent = app.buttons["container.picker.recent.00000000-0000-4000-8000-000000000006"]
+            let firstAll = app.buttons["container.picker.all.00000000-0000-4000-8000-000000000001"]
+            XCTAssertTrue(recent.waitForExistence(timeout: 10))
+            XCTAssertTrue(firstAll.waitForExistence(timeout: 10))
+            capture("container-picker")
+            // Avoid relying on a drag gesture to close two nested sheets.
+            // Each screenshot-mode launch has a fresh isolated in-memory store.
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
+        }
         if screens.contains("food-bank") || screens.contains("log-food") {
             tab("Saved Foods")
             let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
@@ -112,6 +140,22 @@ final class ScreenshotTests: XCTestCase {
             tab("Assistant")
             XCTAssertTrue(app.navigationBars["Today's nutrition"].waitForExistence(timeout: 10))
             capture("assistant")
+        }
+        if screens.contains("assistant-serving-error") {
+            tab("Assistant")
+            let input = app.textViews["assistant.input"]
+            XCTAssertTrue(input.waitForExistence(timeout: 10))
+            input.tap()
+            input.typeText("Review this serving mapping")
+            app.buttons["assistant.send"].tap()
+            let errorReply = app.staticTexts["The serving weight is inconsistent: 100 g cannot equal 50 g. Nothing was saved."]
+            XCTAssertTrue(errorReply.waitForExistence(timeout: 15), "Validation must fail before requesting approval")
+            XCTAssertFalse(app.buttons["Allow"].exists)
+            let activity = app.buttons["assistant.tool-activity"].firstMatch
+            XCTAssertTrue(activity.waitForExistence(timeout: 10))
+            activity.tap()
+            XCTAssertTrue(app.staticTexts["Failed · save food"].waitForExistence(timeout: 5))
+            capture("assistant-serving-error")
         }
         if screens.contains("settings") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
             // iPad has no tab bar; the Journal is already showing after launch.

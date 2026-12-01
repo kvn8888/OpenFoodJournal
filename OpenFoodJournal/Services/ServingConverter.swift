@@ -20,7 +20,7 @@ struct ServingConverter {
     let baseCarbs: Double
     let baseFat: Double
 
-    /// The food's stored serving quantity (e.g. 1.0) — floored to 0.01 to avoid /0
+    /// The food's stored serving quantity (e.g. 1.0) — invalid amounts fall back to 0.01 to avoid /0
     let baseQuantity: Double
 
     /// The food's stored serving unit (e.g. "cup", "serving")
@@ -35,7 +35,7 @@ struct ServingConverter {
     // MARK: - Init
 
     /// Creates a converter from raw values.
-    /// `baseQuantity` is clamped to a minimum of 0.01 to prevent division by zero.
+    /// `baseQuantity` preserves valid positive amounts; invalid values fall back to 0.01.
     init(
         calories: Double,
         protein: Double,
@@ -50,7 +50,7 @@ struct ServingConverter {
         self.baseProtein = protein
         self.baseCarbs = carbs
         self.baseFat = fat
-        self.baseQuantity = max(quantity, 0.01)
+        self.baseQuantity = quantity.isFinite && quantity > 0 ? quantity : 0.01
         self.baseUnit = unit
         self.serving = serving
         self.mappings = mappings

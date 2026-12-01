@@ -25,7 +25,7 @@ Inputs are:
 | Input | Values | Default |
 | --- | --- | --- |
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient,whats-new,whats-new-previous` | `all` |
-| Opt-in Journal interactions | `scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
+| Opt-in Journal interactions | `container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings, What’s New and scan-add-angle routes) | `iPhone 17 Pro` |
@@ -69,7 +69,7 @@ and `.xcresult` diagnostics for three days. The job caches only unsigned simulat
   explicitly selected light/dark system appearance.
 - Onboarding and What's New are dismissed by the existing UI-test setup. Automatic
   food-image generation and HealthKit export are off. Assistant requests use the
-  existing local UI-test proxy; screenshot navigation never sends a model request.
+  existing local UI-test proxy; screenshot navigation never sends a live model request; the explicit assistant-serving-error route calls only the in-process Debug fake provider to show a real validation failure.
 - `scan` opens through Journal's real add menu. The camera area is plain white
   behind the unchanged production `ScanCameraControls`. All three scan modes and
   the 0.5×/1×/2× zoom controls are
@@ -153,3 +153,15 @@ the toggle, visits the renamed settings page, then resets the choice. The
 fixture starts with the default collection name and adaptive gradient. These
 are real UI journeys on synthetic, in-memory data, not device sync evidence.
 The onboarding capture replays from Settings → About, skips practice and daily targets, and visits the optional gradient picker without changing a value. No AI key or Apple Health authorization is needed.
+
+### Assistant serving validation and Containers ordering
+
+The opt-in native routes `container-picker` and `assistant-serving-error`
+exercise the corrected global-last-used picker ordering and the real rejected
+serving conversion/tool activity with a Debug scripted provider. No external
+provider calls, production records, or durable fixture writes are made.
+
+```bash
+gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
+  -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
+```

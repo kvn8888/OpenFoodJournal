@@ -72,62 +72,14 @@ struct NewContainerSheet: View {
         } ?? "")
     }
 
-    // Foods sorted by recent container activity first, then alphabetically.
-    private var sortedFoods: [SavedFood] {
-        let lastTrackedDates = foodLastTrackedDates
-        return savedFoods.sorted { lhs, rhs in
-            let lhsDate = lastTrackedDates[lhs.id]
-            let rhsDate = lastTrackedDates[rhs.id]
-
-            switch (lhsDate, rhsDate) {
-            case let (lhsDate?, rhsDate?):
-                if lhsDate != rhsDate { return lhsDate > rhsDate }
-            case (_?, nil):
-                return true
-            case (nil, _?):
-                return false
-            case (nil, nil):
-                break
-            }
-
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-        }
-    }
-
-    private var foodLastTrackedDates: [UUID: Date] {
-        var result: [UUID: Date] = [:]
-        for container in allContainers {
-            guard let foodID = container.savedFoodID else { continue }
-            let activityDate = container.completedDate ?? container.startDate
-            if result[foodID].map({ activityDate > $0 }) ?? true {
-                result[foodID] = activityDate
-            }
-        }
-        return result
-    }
-
-    // Filtered foods based on search, preserving recent-use ordering.
+    // All Foods is the complete eligible library, ordered by global use.
+    // Recent shortcuts intentionally remain independent of global use.
     private var filteredFoods: [SavedFood] {
-        searchText.isEmpty
-            ? sortedFoods
-            : sortedFoods.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        ContainerFoodPickerOrdering.allFoods(savedFoods, searchText: searchText)
     }
 
-    /// Up to 8 most recently used foods in containers, de-duped by savedFoodID.
-    /// Only includes foods that still exist in the Food Bank.
     private var recentlyUsedFoods: [SavedFood] {
-        let savedFoodsByID = Dictionary(uniqueKeysWithValues: savedFoods.map { ($0.id, $0) })
-        var seen = Set<UUID>()
-        var result: [SavedFood] = []
-        for container in allContainers {
-            guard let foodID = container.savedFoodID,
-                  !seen.contains(foodID),
-                  let food = savedFoodsByID[foodID] else { continue }
-            seen.insert(foodID)
-            result.append(food)
-            if result.count >= recentlyUsedLimit { break }
-        }
-        return result
+        ContainerFoodPickerOrdering.recentFoods(savedFoods, containers: allContainers, limit: recentlyUsedLimit)
     }
 
     /// The latest completed end weight for the selected food, used as the next
@@ -194,6 +146,7 @@ struct NewContainerSheet: View {
                                 } label: {
                                     SavedFoodRowView(food: food)
                                 }
+                                .accessibilityIdentifier("container.picker.recent.\(food.id.uuidString)")
                                 .tint(.primary)
                             }
                         }
@@ -207,6 +160,7 @@ struct NewContainerSheet: View {
                             } label: {
                                 SavedFoodRowView(food: food)
                             }
+                            .accessibilityIdentifier("container.picker.all.\(food.id.uuidString)")
                             .tint(.primary)
                         }
                     }

@@ -1856,7 +1856,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         }
 
         let descriptor = FetchDescriptor<SavedFood>(
-            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse)]
+            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse), SortDescriptor(\.id)]
         )
         let foods = (try? modelContext.fetch(descriptor)) ?? []
         let missingFoods = foods.filter(\.needsFoodBankEmoji)
@@ -1955,7 +1955,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         }
 
         let descriptor = FetchDescriptor<SavedFood>(
-            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse)]
+            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse), SortDescriptor(\.id)]
         )
         let foods = (try? modelContext.fetch(descriptor)) ?? []
         let optimizedExistingCount = optimizeStoredFoodIconImages(in: foods)

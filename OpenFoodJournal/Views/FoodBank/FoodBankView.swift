@@ -59,7 +59,7 @@ struct FoodBankView: View {
 
         switch sortOrder {
         case .lastUsed:
-            return filtered.sorted { $0.lastUsedAt > $1.lastUsedAt }
+            return filtered.sorted { SavedFood.isMoreRecentlyUsed($0, $1) }
         case .newest:
             return filtered.sorted { $0.createdAt > $1.createdAt }
         case .alphabetical:
