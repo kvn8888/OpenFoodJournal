@@ -2,7 +2,15 @@ name: Record Assistant native menu comparison
 
 on:
   workflow_dispatch:
+    inputs:
+      test_set:
+        description: Native interactions to record
+        type: choice
+        options: [all, reasoning, temporary]
+        default: temporary
+        required: true
   pull_request:
+    types: [opened, reopened, synchronize, labeled]
     branches: [testflight, 'codex/preview-batch-*']
     paths:
       - 'OpenFoodJournal/Views/Chat/AssistantMotionComposer.swift'
@@ -23,6 +31,7 @@ concurrency:
 
 jobs:
   record:
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci:assistant-reasoning'
     runs-on: xcode-27
     timeout-minutes: 35
     env:
@@ -39,6 +48,8 @@ jobs:
       - name: Verify isolated capture selection and fallback
         run: python3 .github/scripts/test-assistant-native-menu-recording.py
       - name: Record synthetic interactions
+        env:
+          ASSISTANT_RECORDING_TEST_SET: ${{ inputs.test_set || (contains(github.event.pull_request.labels.*.name, 'ci:assistant-reasoning') && 'reasoning') || 'temporary' }}
         run: python3 .github/scripts/record-assistant-native-menus.py
       - name: Upload native recordings and test attachments
         if: always()
