@@ -186,7 +186,7 @@ struct OFJWidgetPresentation: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.calendar) private var calendar
     private var accent: Color { design.accent(in: scheme) }
-    private var cardFill: Color { scheme == .dark ? .white.opacity(0.10) : design.accent.opacity(0.075) }
+    private var cardFill: Color { scheme == .dark ? .white.opacity(0.10) : design.accent(in: scheme).opacity(0.075) }
 
     var body: some View {
         Group {
