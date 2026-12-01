@@ -5,8 +5,8 @@ native configurable journal data widget families using AppIntentConfiguration.
 This is an opt-in local snapshot, not an extension with access to the journal
 database. The widget can show today's actual recorded entry count, meal entry
 counts, nutrient totals, a selected nutrient and seven-day history. Edit Widget
-selects the content, focused nutrient and whether to include energy in the
-overview. Energy is hidden by default. No goals, remaining allowances,
+selects the content, focused nutrient, and independent visibility of energy, protein,
+carbohydrates, fat, and fiber in the overview. Energy is hidden by default. No goals, remaining allowances,
 intake grades, deficit states or fabricated live values are shown.
 
 ## Configurable journal data widgets (Preview)
@@ -19,7 +19,7 @@ intake grades, deficit states or fabricated live values are shown.
 
 Enable **Settings → Appearance → Widget data sharing** to publish recorded
 data. The disabled/unavailable/stale states are distinct; the Apple gallery
-does not show personal journal content. The separate developer gallery displays
+shows labeled synthetic examples, not personal journal content. The separate developer gallery displays
 explicitly labeled sample data, not private journal data. The app computes
 aggregates using History's canonical units, preferred daily logs and UUID
 deduplication. Missing readings show a gap rather than zero; partial readings

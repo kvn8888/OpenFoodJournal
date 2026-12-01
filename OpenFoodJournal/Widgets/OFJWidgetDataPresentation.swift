@@ -156,9 +156,33 @@ struct OFJWidgetDataPresentation: View {
         Group {
             Text("Recorded nutrients").font(small ? .subheadline.weight(.semibold) : .headline)
                 .lineLimit(1).minimumScaleFactor(0.75)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: small ? 2 : (large ? 2 : 3)), spacing: 6) {
-                ForEach(small ? Array(selection.overviewMetrics.prefix(4)) : selection.overviewMetrics) { metric in
-                    metricTile(metric, reading: day.reading(metric), entries: day.entryCount, roomy: large)
+            if selection.overviewMetrics.isEmpty {
+                Text("No overview nutrients selected").font(.caption).foregroundStyle(.secondary)
+            } else if small {
+                // A compact list keeps *every* selected metric visible, even
+                // when all five values are enabled.
+                VStack(spacing: 2) {
+                    ForEach(selection.overviewMetrics) { metric in
+                        let reading = day.reading(metric)
+                        HStack(spacing: 3) {
+                            Text(metric.shortTitle).foregroundStyle(.secondary)
+                            Spacer(minLength: 2)
+                            Text(reading.map { valueText($0.amount, unit: metric.unit) } ?? "—")
+                                .fontWeight(.semibold).monospacedDigit()
+                            if let reading, reading.coveredEntries < day.entryCount {
+                                Text("*").foregroundStyle(.secondary)
+                                    .accessibilityLabel("Partial value")
+                            }
+                        }
+                        .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.65)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: large ? 2 : 3), spacing: 6) {
+                    ForEach(selection.overviewMetrics) { metric in
+                        metricTile(metric, reading: day.reading(metric), entries: day.entryCount, roomy: large)
+                    }
                 }
             }
             if large {
@@ -170,6 +194,10 @@ struct OFJWidgetDataPresentation: View {
                     .font(.caption2).foregroundStyle(.secondary)
             } else if day.entryCount == 0 {
                 Text("No entries recorded").font(.caption2).foregroundStyle(.secondary)
+            } else if small && selection.overviewMetrics.contains(where: { metric in
+                day.reading(metric).map { $0.coveredEntries < day.entryCount } ?? false
+            }) {
+                Text("* Partial value").font(.system(size: 9)).foregroundStyle(.secondary)
             }
         }
     }
@@ -244,7 +272,19 @@ struct OFJWidgetDataPresentation: View {
                     nutrientHeadline(metric, reading: reading, entries: day.entryCount)
                         .frame(maxWidth: 125, alignment: .leading)
                     Divider()
-                    nutrientChart(snapshot.days, metric: metric)
+                    if history {
+                        nutrientChart(snapshot.days, metric: metric)
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Today's coverage").font(.caption.weight(.semibold))
+                            Text("\(reading?.coveredEntries ?? 0) of \(day.entryCount) entries")
+                                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                            Text(reading == nil ? "No recorded value" :
+                                 ((reading?.coveredEntries ?? 0) < day.entryCount ? "Some entries omit this nutrient" : "Recorded in every entry"))
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             } else {
                 nutrientHeadline(metric, reading: reading, entries: day.entryCount)

@@ -39,8 +39,22 @@ struct OFJJournalWidgetIntent: WidgetConfigurationIntent {
     @Parameter(title: "Show energy in nutrient overview", default: false)
     var includeEnergy: Bool
 
+    @Parameter(title: "Show protein in nutrient overview", default: true)
+    var includeProtein: Bool
+
+    @Parameter(title: "Show carbohydrates in nutrient overview", default: true)
+    var includeCarbohydrates: Bool
+
+    @Parameter(title: "Show fat in nutrient overview", default: true)
+    var includeFat: Bool
+
+    @Parameter(title: "Show fiber in nutrient overview", default: true)
+    var includeFiber: Bool
+
     var selection: OFJWidgetDataSelection {
-        .init(layout: layout, nutrient: nutrient, includeEnergy: includeEnergy)
+        .init(layout: layout, nutrient: nutrient, includeEnergy: includeEnergy,
+              includeProtein: includeProtein, includeCarbohydrates: includeCarbohydrates,
+              includeFat: includeFat, includeFiber: includeFiber)
     }
 }
 
@@ -48,6 +62,7 @@ private struct OFJDataEntry: TimelineEntry {
     let date: Date
     let state: OFJWidgetDataState
     let selection: OFJWidgetDataSelection
+    var artwork = false
 }
 
 private struct OFJDataProvider: AppIntentTimelineProvider {
@@ -57,9 +72,16 @@ private struct OFJDataProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: OFJJournalWidgetIntent, in context: Context) async -> OFJDataEntry {
         let now = Date.now
-        // The system's gallery must never expose actual personal journal data.
-        let state: OFJWidgetDataState = context.isPreview ? .notEnabled :
-            .read(directory: OFJWidgetDataChannel.directory(), now: now)
+        // The system gallery uses conspicuously labeled synthetic examples.
+        // Only its preview callback may construct them; real timelines and
+        // actual snapshot requests always read the protected local cache.
+        if context.isPreview {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            return .init(date: now, state: .fresh(.artworkFixture(calendar: calendar)),
+                         selection: configuration.selection, artwork: true)
+        }
+        let state = OFJWidgetDataState.read(directory: OFJWidgetDataChannel.directory(), now: now)
         return .init(date: now, state: state, selection: configuration.selection)
     }
 
@@ -105,7 +127,7 @@ private struct OFJDataWidget<Family: OFJDataFamily>: Widget {
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "ofj.data.\(Family.footprint.rawValue)", intent: OFJJournalWidgetIntent.self, provider: OFJDataProvider()) { entry in
-            OFJWidgetDataPresentation(footprint: Family.footprint, state: entry.state, selection: entry.selection)
+            OFJWidgetDataPresentation(footprint: Family.footprint, state: entry.state, selection: entry.selection, artwork: entry.artwork)
                 .widgetURL(OFJWidgetDestination.journal.url)
                 .containerBackground(for: .widget) { OFJWidgetDataBackground() }
         }

@@ -15,6 +15,10 @@ struct OFJWidgetGallery: View {
     @State private var layout: OFJWidgetDataLayout = .overview
     @State private var nutrient: OFJWidgetMetric = .fiber
     @State private var includeEnergy = false
+    @State private var includeProtein = true
+    @State private var includeCarbohydrates = true
+    @State private var includeFat = true
+    @State private var includeFiber = true
 
     private var fixtureCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -55,11 +59,19 @@ struct OFJWidgetGallery: View {
                         Picker("Focused nutrient", selection: $nutrient) {
                             ForEach(OFJWidgetMetric.allCases) { item in Text(item.title).tag(item) }
                         }
-                        Toggle("Show energy in nutrient overview", isOn: $includeEnergy)
+                        if layout == .overview {
+                            Toggle("Show energy", isOn: $includeEnergy)
+                            Toggle("Show protein", isOn: $includeProtein)
+                            Toggle("Show carbohydrates", isOn: $includeCarbohydrates)
+                            Toggle("Show fat", isOn: $includeFat)
+                            Toggle("Show fiber", isOn: $includeFiber)
+                        }
                         OFJWidgetDataPresentation(
                             footprint: selectedFootprint,
                             state: .fresh(OFJWidgetDataSnapshot.artworkFixture(calendar: fixtureCalendar)),
-                            selection: .init(layout: layout, nutrient: nutrient, includeEnergy: includeEnergy),
+                            selection: .init(layout: layout, nutrient: nutrient, includeEnergy: includeEnergy,
+                                             includeProtein: includeProtein, includeCarbohydrates: includeCarbohydrates,
+                                             includeFat: includeFat, includeFiber: includeFiber),
                             artwork: true
                         )
                         .background { OFJWidgetDataBackground() }

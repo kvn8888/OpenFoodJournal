@@ -209,8 +209,19 @@ nonisolated struct OFJWidgetDataSelection: Equatable, Sendable {
     var layout: OFJWidgetDataLayout = .activity
     var nutrient: OFJWidgetMetric = .protein
     var includeEnergy = false
+    var includeProtein = true
+    var includeCarbohydrates = true
+    var includeFat = true
+    var includeFiber = true
+
     var overviewMetrics: [OFJWidgetMetric] {
-        (includeEnergy ? [.energy] : []) + [.protein, .carbohydrates, .fat, .fiber]
+        var metrics: [OFJWidgetMetric] = []
+        if includeEnergy { metrics.append(.energy) }
+        if includeProtein { metrics.append(.protein) }
+        if includeCarbohydrates { metrics.append(.carbohydrates) }
+        if includeFat { metrics.append(.fat) }
+        if includeFiber { metrics.append(.fiber) }
+        return metrics
     }
 }
 

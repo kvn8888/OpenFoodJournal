@@ -123,6 +123,14 @@ struct WidgetDataSnapshotTests {
         #expect(OFJWidgetDataSelection().layout == .activity)
         #expect(!OFJWidgetDataSelection().overviewMetrics.contains(.energy))
         #expect(OFJWidgetDataSelection(layout: .overview, includeEnergy: true).overviewMetrics.contains(.energy))
+        let custom = OFJWidgetDataSelection(layout: .overview, includeEnergy: false,
+                                            includeProtein: false, includeCarbohydrates: true,
+                                            includeFat: false, includeFiber: true)
+        #expect(custom.overviewMetrics == [.carbohydrates, .fiber])
+        let none = OFJWidgetDataSelection(layout: .overview, includeEnergy: false,
+                                          includeProtein: false, includeCarbohydrates: false,
+                                          includeFat: false, includeFiber: false)
+        #expect(none.overviewMetrics.isEmpty)
         let cases = OFJWidgetDataArtworkCase.allCases
         #expect(cases.filter { $0.footprint == .large }.count == 3)
         #expect(cases.filter { $0.footprint == .medium }.count == 5)
