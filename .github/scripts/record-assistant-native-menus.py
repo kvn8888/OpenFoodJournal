@@ -17,38 +17,57 @@ TESTS = (
     "testSavedFoodsNativeToolbarMenus",
     "testTemporaryChatEndsWithoutCreatingHistory",
 )
-DEVICE = "iPhone 17 Pro"
+DEVICE = "iPhone 18 Pro"
 
 
 def command(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def select_simulator(runtime, devices, types, create):
-    """Prefer the requested phone, including a newer chip-name suffix.
-
-    A hosted runner doesn't necessarily come with an exact simulator name.
-    Reuse the screenshot gallery's create-on-demand approach. If its preferred
-    type can't be created, a runtime-compatible installed iPhone is sufficient
-    for this comparison, and its actual name is recorded in the provenance.
-    """
+def installed_phones(runtime, devices):
+    """Prefer already booted phones, then the requested current Pro model."""
     available = devices.get("devices", {}).get(runtime, [])
-    exact = next((d for d in available if d["name"] == DEVICE), None)
-    family = next((d for d in available if d["name"].startswith(DEVICE + " (")), None)
-    if exact or family:
-        device = exact or family
-        return device["udid"], device["name"]
+    phones = [d for d in available if d["name"].startswith("iPhone")]
+
+    def rank(device):
+        name = device["name"]
+        preferred = name == DEVICE or name.startswith(DEVICE + " (")
+        return (device.get("state") != "Booted", not preferred,
+                "Pro" not in name, "Max" in name)
+
+    return sorted(phones, key=rank)
+
+
+def select_simulator(runtime, devices, types, create, boot):
+    """Boot an installed compatible phone before creating a new simulator.
+
+    Hosted 27.2 runners already have iPhone 18 Pro/Pro Max. Freshly creating
+    an older 17 Pro timed out in bootstatus. If booting the first installed
+    device fails, retry up to two other installed phones, retaining the
+    actual model and attempt logs in the capture artifact.
+    """
+    phones = installed_phones(runtime, devices)
+    failures = []
+    if phones:
+        for device in phones[:3]:
+            identifier, name = device["udid"], device["name"]
+            try:
+                boot(identifier, name)
+                return identifier, name
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                failures.append(f"{name}: {error}")
+                print(f"Boot failed on {name}; trying another installed phone.", flush=True)
+        raise RuntimeError(f"No installed iPhone booted for {runtime}: {'; '.join(failures)}")
+
+    # Only create a simulator when this SDK runtime has no installed iPhone.
     candidates = [d for d in types.get("devicetypes", []) if d["name"] == DEVICE]
     candidates += [d for d in types.get("devicetypes", []) if d["name"].startswith(DEVICE + " (")]
-    if candidates:
-        try:
-            return create(candidates[0]["identifier"]), candidates[0]["name"]
-        except subprocess.CalledProcessError:
-            print("Could not create preferred iPhone; checking installed alternatives.", flush=True)
-    alternative = next((d for d in available if d["name"].startswith("iPhone")), None)
-    if alternative:
-        return alternative["udid"], alternative["name"]
-    raise RuntimeError(f"No iPhone simulator available for {runtime}; see device inventory.")
+    if not candidates:
+        raise RuntimeError(f"No iPhone simulator available for {runtime}; see device inventory.")
+    device = candidates[0]
+    identifier = create(device["identifier"])
+    boot(identifier, device["name"])
+    return identifier, device["name"]
 
 
 def record(test, identifier, plan, output):
@@ -126,17 +145,35 @@ def main():
         types = json.loads(command("xcrun", "simctl", "list", "devicetypes", "--json"))
         (output / "available-devices.json").write_text(json.dumps(devices, indent=2) + "\n")
         (output / "available-device-types.json").write_text(json.dumps(types, indent=2) + "\n")
+        manifest["bootAttempts"] = []
+
+        def boot(identifier, name):
+            attempt = {"simulatorID": identifier, "device": name, "status": "booting"}
+            manifest["bootAttempts"].append(attempt)
+            save()
+            print(f"Booting {name} ({identifier})", flush=True)
+            with (output / f"boot-{identifier}.log").open("w") as log:
+                try:
+                    subprocess.run(
+                        ["xcrun", "simctl", "bootstatus", identifier, "-b"],
+                        check=True, timeout=240, stdout=log, stderr=subprocess.STDOUT,
+                    )
+                    attempt["status"] = "ready"
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                    attempt.update(status="failed", error=str(error))
+                    raise
+                finally:
+                    save()
+
         identifier, name = select_simulator(runtime, devices, types, lambda device_type: command(
             "xcrun", "simctl", "create", "OFJ Assistant Recording", device_type, runtime
-        ))
+        ), boot)
         manifest.update(device=name, simulatorID=identifier)
         print(f"Native capture uses {name} ({identifier}), runtime {runtime}", flush=True)
         (output / "provenance.txt").write_text(
             f"{manifest['commit']}\n{manifest['xcode']}\n{sdk}\n{runtime}\n{name} ({identifier})\n"
         )
         save()
-        subprocess.run(["xcrun", "simctl", "boot", identifier], check=False)
-        subprocess.run(["xcrun", "simctl", "bootstatus", identifier, "-b"], check=True, timeout=180)
         products = temporary / "AssistantMenuDerivedData" / "Build" / "Products"
         plans = list(products.glob("OpenFoodJournalScreenshots*.xctestrun"))
         if len(plans) != 1:
