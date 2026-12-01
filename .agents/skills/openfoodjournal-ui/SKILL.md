@@ -114,7 +114,7 @@ GlassEffectContainer(spacing: 20) {
 3. Use `.interactive()` only on tappable/focusable elements
 4. Use `.glassEffectID(_:in:)` + `@Namespace` for morphing transitions
 5. Prefer `.glassEffect()` over `.background(.ultraThinMaterial)` for new UI
-6. `WeeklyCalendarStrip` deliberately has no outer glass card; its selected-day rectangle is the only local material surface
+6. `WeeklyCalendarStrip` deliberately has no outer glass card; the centered-strip experiment uses individual adaptive capsules
 
 See the `swiftui-liquid-glass` skill for the complete Liquid Glass API reference.
 
@@ -166,8 +166,8 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The large navigation title is the selected month and year, not the static word “Journal.”
 - The Today action moves into the navigation toolbar whenever the selected date is not today.
 - Today and Settings are separate native trailing `ToolbarItem`s with stable string IDs. Only Today is conditionally inserted; Settings remains alive while iOS animates the surrounding Liquid Glass regrouping. Do not wrap them in one hand-built `HStack` or disable the Settings transaction animation.
-- `WeeklyCalendarStrip` remains a horizontally paged Sun–Sat week scroller, but does not draw an outer glass box or a duplicate month header.
-- Every selectable day is a real `Button` with a 44+ pt target. The selected/pressed/hovered day uses a rounded rectangular material highlight. Its shadow has 12 pt above and 16 pt below **inside** the horizontal scroll viewport; keep the calendar list row’s vertical insets at zero.
+- On the centered-strip experiment branch, the Journal snaps to individual days under a fixed orange pointer. Tapping or scrolling selects the Journal date with selection feedback. The toolbar Today action recenters the strip.
+- Each selectable capsule has a full-width button target, a localized narrow weekday, a date, and a separate palette-aware calorie ring. The viewport fades at its horizontal edges.
 - Future days are disabled, dimmed, and retain an empty dashed progress-ring track.
 - Ring and background states come from `OFJColor.JournalCalorieState`; do not duplicate threshold or hex logic in the view.
 - Calendar progress is required value input from `DailyLogView`'s shared query-backed `JournalDayTotals`, also used by the macro bar. Do not add per-cell store fetches, `@State` total caches, or `.id` refresh hacks. Animate only the ring's progress/color on data changes, respect Reduce Motion, and preserve the nonanimated date-number weight transition.

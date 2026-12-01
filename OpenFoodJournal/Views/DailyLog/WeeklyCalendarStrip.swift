@@ -1,22 +1,6 @@
 // Macros — Food Journaling App
 // AGPL-3.0 License
 //
-// WeeklyCalendarStrip — A horizontally scrollable week strip that snaps
-// cleanly to week boundaries (Sun–Sat), inspired by the smooth momentum
-// snapping of the iOS Calendar app.
-//
-//   • Horizontal continuous scroll through ~52 weeks of history
-//   • Each "page" is one full week (Sun–Sat), always snaps to alignment
-//   • scrollTargetLayout + scrollTargetBehavior(.viewAligned) for the snap
-//   • Each day shows a progress ring based on calorie intake vs. goal
-//   • Tapping a day selects it and updates the parent's selectedDate
-//   • The Journal toolbar owns the "Today" jump and selected month/year title
-//
-// Day cell states drive visual appearance:
-//   1. Selected (active day) — rounded rectangle, bold text, progress ring
-//   2. Past (default)        — secondary text, progress ring shows intake
-//   3. Future                — dimmed text, empty dashed progress ring
-
 import SwiftUI
 
 // MARK: - Day Cell State
@@ -73,161 +57,115 @@ enum DayCellState {
     }
 }
 
-// MARK: - Week Identifier
-
-/// A Hashable/Identifiable value for each week in the horizontal scroll.
-/// Stores the Sunday start date so we can generate all 7 days and use it
-/// as a stable scroll anchor target.
-private struct WeekID: Hashable, Identifiable {
-    /// The Sunday that starts this week (start of day)
-    let startDate: Date
-
-    /// Stable identifier — timeIntervalSinceReferenceDate of the Sunday
-    var id: TimeInterval { startDate.timeIntervalSinceReferenceDate }
-
-    /// The 7 dates (Sun–Sat) in this week
-    var dates: [Date] {
-        (0..<7).compactMap { offset in
-            Calendar.current.date(byAdding: .day, value: offset, to: startDate)
-        }
-    }
-}
-
-// MARK: - WeeklyCalendarStrip
-
-/// Horizontally scrollable week strip with smooth snap-to-week behavior.
-/// Pre-generates ~52 weeks of history so the user can freely scroll back
-/// in time. Uses scrollTargetLayout + scrollTargetBehavior(.viewAligned)
-/// for the iOS Calendar-style momentum snapping.
+/// The centered capsule selects the Journal day. The three future capsules
+/// extend into the trailing margin without becoming selectable scroll targets.
 struct WeeklyCalendarStrip: View {
-    /// The currently selected date — bound to the parent's state.
     @Binding var selectedDate: Date
+    let calorieProgressByDate: [Date: Double]
 
-    /// Required live input from the Journal's shared query-backed totals.
-    /// No cell-level fetches: fetching an empty day once does not subscribe to
-    /// the DailyLog that may later be created by a local write or CloudKit.
-    private let calorieProgressByDate: [Date: Double]
-
-    /// Calendar used for all date math
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var centeredDay: Date?
+    @State private var scrollPhase: ScrollPhase = .idle
+    @ScaledMetric(relativeTo: .body) private var minimumPitch: CGFloat = 46
     private let calendar = Calendar.current
 
-    init(
-        selectedDate: Binding<Date>,
-        calorieProgressByDate: [Date: Double]
-    ) {
+    private let today: Date
+    private let days: [Date]
+
+    init(selectedDate: Binding<Date>, calorieProgressByDate: [Date: Double]) {
         _selectedDate = selectedDate
         self.calorieProgressByDate = calorieProgressByDate
-    }
-
-    /// Number of weeks of history to make scrollable
-    private let weeksOfHistory = JournalDayData.weeksOfHistory
-
-    /// Pre-computed array of WeekIDs from ~1 year ago to the current week.
-    /// Each entry represents one Sunday–Saturday week.
-    private var weeks: [WeekID] {
-        // Find the Sunday that starts the current week
-        guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: AppPresentationDate.now)?.start else {
-            return []
-        }
-        // Generate weeksOfHistory weeks back + current week
-        return (-weeksOfHistory...0).compactMap { offset in
-            guard let sunday = calendar.date(byAdding: .weekOfYear, value: offset, to: currentWeekStart) else {
-                return nil
-            }
-            return WeekID(startDate: calendar.startOfDay(for: sunday))
-        }
-    }
-
-    /// The WeekID that contains the currently selected date
-    private var selectedWeekID: WeekID? {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: selectedDate) else {
-            return nil
-        }
-        return WeekID(startDate: calendar.startOfDay(for: interval.start))
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: AppPresentationDate.now)
+        self.today = today
+        let weekStart = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        let start = calendar.date(byAdding: .weekOfYear, value: -JournalDayData.weeksOfHistory, to: weekStart) ?? today
+        let count = calendar.dateComponents([.day], from: start, to: today).day ?? 0
+        days = (0...count).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        _centeredDay = State(initialValue: calendar.startOfDay(for: selectedDate.wrappedValue))
     }
 
     var body: some View {
-        weekScroller
-    }
-
-    // MARK: - Week Scroller
-
-    /// The horizontal ScrollView containing all weeks.
-    /// scrollTargetLayout marks each week HStack as a snap target,
-    /// and scrollTargetBehavior(.viewAligned) makes the scroll decelerate
-    /// to the nearest week boundary — this is the iOS Calendar-style snap.
-    private var weekScroller: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 0) {
-                    ForEach(weeks) { week in
-                        // One full week row (Sun–Sat)
-                        weekRow(for: week)
-                            .containerRelativeFrame(.horizontal)
-                            .id(week.id)
+        // Measure the capsule at the current Dynamic Type size.
+        DayCellView(date: today, state: .past(progress: 0))
+            .hidden()
+            .accessibilityHidden(true)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                GeometryReader { geometry in
+                    let pitch = max(minimumPitch, geometry.size.width / 7)
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(days, id: \.self) { day in
+                                CalendarDayButton(date: day, state: cellState(for: day), selectedDate: $selectedDate)
+                                    .frame(width: pitch)
+                                    .overlay(alignment: .leading) {
+                                        if day == today {
+                                            HStack(spacing: 0) {
+                                                ForEach(1...3, id: \.self) { offset in
+                                                    if let future = calendar.date(byAdding: .day, value: offset, to: today) {
+                                                        DayCellView(date: future, state: .future)
+                                                            .frame(width: pitch)
+                                                    }
+                                                }
+                                            }
+                                            .fixedSize()
+                                            .offset(x: pitch)
+                                            .allowsHitTesting(false)
+                                            .accessibilityHidden(true)
+                                        }
+                                    }
+                                    .id(day)
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollIndicators(.hidden)
+                    .safeAreaPadding(.horizontal, max(0, (geometry.size.width - pitch) / 2))
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .black.opacity(0.35), location: 0),
+                            .init(color: .black, location: 0.12),
+                            .init(color: .black, location: 0.88),
+                            .init(color: .black.opacity(0.35), location: 1)
+                        ], startPoint: .leading, endPoint: .trailing)
+                    }
+                    .scrollTargetBehavior(.viewAligned(anchor: .center))
+                    .scrollPosition(id: $centeredDay, anchor: .center)
+                    .onScrollPhaseChange { _, phase in
+                        scrollPhase = phase
+                        if phase == .idle || phase == .decelerating { selectCenteredDay() }
                     }
                 }
-                .scrollTargetLayout()
-                // The horizontal viewport clips on both axes. Keep the day
-                // shadow's blur and downward offset inside its vertical bounds.
-                .padding(.top, OFJSpace.s12)
-                .padding(.bottom, OFJSpace.s16)
             }
-            .scrollTargetBehavior(.viewAligned)
-            .onAppear {
-                // Start scrolled to the week containing the selected date
-                if let target = selectedWeekID {
-                    proxy.scrollTo(target.id, anchor: .center)
-                }
+            .padding(.top, 16)
+            .overlay(alignment: .top) {
+                Image(systemName: "arrowtriangle.down.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
             }
-            .onChange(of: selectedDate) { oldDate, newDate in
-                // When selectedDate changes (e.g. "Today" button), scroll to that week.
-                // Only open an animated transaction when the week actually changed —
-                // otherwise every same-week tap re-animates the whole strip one update
-                // after the tap's own animation, retargeting transitions mid-flight.
-                guard let target = weekIDForDate(newDate),
-                      weekIDForDate(oldDate) != target else {
-                    return
-                }
-                withAnimation(OFJMotion.standardSpring) {
-                    proxy.scrollTo(target.id, anchor: .center)
-                }
+            .padding(.vertical, OFJSpace.s4)
+            .onChange(of: centeredDay) {
+                if scrollPhase == .interacting || scrollPhase == .decelerating { selectCenteredDay() }
             }
-        }
+            .onChange(of: selectedDate) {
+                let day = calendar.startOfDay(for: selectedDate)
+                guard centeredDay != day else { return }
+                withAnimation(reduceMotion ? nil : OFJMotion.standardSpring) { centeredDay = day }
+            }
+            .sensoryFeedback(.selection, trigger: calendar.startOfDay(for: selectedDate))
     }
 
-    // MARK: - Week Row
-
-    /// Renders 7 day cells in a horizontal row for one week.
-    private func weekRow(for week: WeekID) -> some View {
-        HStack(spacing: 0) {
-            ForEach(week.dates, id: \.self) { date in
-                CalendarDayButton(
-                    date: date,
-                    state: cellState(for: date),
-                    selectedDate: $selectedDate
-                )
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(.horizontal, OFJSpace.s4)
-    }
-
-    // MARK: - Helpers
-
-    /// Finds the WeekID that contains a given date
-    private func weekIDForDate(_ date: Date) -> WeekID? {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else {
-            return nil
-        }
-        return WeekID(startDate: calendar.startOfDay(for: interval.start))
+    private func selectCenteredDay() {
+        guard let centeredDay, !calendar.isDate(centeredDay, inSameDayAs: selectedDate) else { return }
+        selectedDate = centeredDay
     }
 
     /// Determines the visual state for a given date.
     /// Computes calorie progress as a fraction of the daily goal.
     private func cellState(for date: Date) -> DayCellState {
         let startOfDate = calendar.startOfDay(for: date)
-        let today = calendar.startOfDay(for: AppPresentationDate.now)
 
         // Future days get the dimmed state
         if startOfDate > today {
@@ -254,24 +192,16 @@ private struct CalendarDayButton: View {
     let state: DayCellState
     @Binding var selectedDate: Date
 
-    @State private var isHovering = false
-
     var body: some View {
         Button {
-            guard !state.isFuture else { return }
-            withAnimation(OFJMotion.standardSpring) {
-                selectedDate = date
-            }
+            selectedDate = date
         } label: {
             DayCellView(date: date, state: state)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(
-            CalendarDayButtonStyle(
-                isHighlighted: !state.isFuture && (state.isSelected || isHovering)
-            )
-        )
+        .buttonStyle(.plain)
         .disabled(state.isFuture)
-        .onHover { isHovering = $0 }
         .accessibilityLabel(
             date.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
         )
@@ -285,64 +215,15 @@ private struct CalendarDayButton: View {
     }
 }
 
-private struct CalendarDayButtonStyle: ButtonStyle {
-    let isHighlighted: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        let showRectangle = isHighlighted || configuration.isPressed
-
-        configuration.label
-            .frame(
-                maxWidth: .infinity,
-                minHeight: OFJLayout.calendarDayControlHeight
-            )
-            .background {
-                RoundedRectangle(
-                    cornerRadius: OFJRadius.compactCard,
-                    style: .continuous
-                )
-                .fill(.regularMaterial)
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: OFJRadius.compactCard,
-                        style: .continuous
-                    )
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                }
-                .shadow(
-                    color: Color.black.opacity(showRectangle ? 0.09 : 0),
-                    radius: 8,
-                    y: 3
-                )
-                .opacity(showRectangle ? 1 : 0)
-                .padding(.horizontal, OFJSpace.s2)
-            }
-            .contentShape(
-                .rect(cornerRadius: OFJRadius.compactCard)
-            )
-            // Card and label share one timeline that matches the selection
-            // animation in CalendarDayButton, so the highlight and the day's
-            // colors can't land on different clocks.
-            .animation(OFJMotion.standardSpring, value: showRectangle)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            // Press feedback stays quick and is scoped to the scale alone.
-            .animation(OFJMotion.quickSpring, value: configuration.isPressed)
-    }
-}
-
-// MARK: - Day Cell
-
-/// A single day cell showing a day abbreviation and a date number inside
-/// a progress ring. Used in the week strip rows.
 private struct DayCellView: View {
     @Environment(\.journalPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let date: Date
     let state: DayCellState
 
-    /// 3-letter day abbreviation (e.g. "Mon", "Tue")
+    /// Localized narrow weekday
     private var dayAbbreviation: String {
-        date.formatted(.dateTime.weekday(.abbreviated)).uppercased()
+        date.formatted(.dateTime.weekday(.narrow)).uppercased()
     }
 
     /// Day-of-month number (e.g. "13", "7")
@@ -352,12 +233,17 @@ private struct DayCellView: View {
 
     var body: some View {
         VStack(spacing: OFJSpace.s4) {
-            // Day abbreviation (e.g. "Mon")
+            // Weekday, date, then the calorie-goal badge.
             Text(dayAbbreviation)
                 .font(OFJType.calendarWeekday)
                 .foregroundStyle(dayTextColor)
 
-            // Date number inside a progress ring
+            Text(dayNumber)
+                .font(OFJType.calendarDay.monospacedDigit())
+                .fontWeight(state.isSelected ? .bold : .medium)
+                .foregroundStyle(dateTextColor)
+                .transaction { $0.animation = nil }
+
             ZStack {
                 if state.isFuture {
                     Circle()
@@ -392,25 +278,16 @@ private struct DayCellView: View {
                         .animation(reduceMotion ? nil : .easeInOut, value: state.progress)
                 }
 
-                // The date number text.
-                //
-                // Font weight is not an interpolatable property. Animating this
-                // Text makes SwiftUI cross-fade a bold raster against a regular
-                // one, so both glyph sets sit on screen at partial opacity for
-                // the whole duration — the deselecting day looks like it snaps
-                // to bold and then back to thin. Strip the transaction so the
-                // weight (and its paired color) change in a single clean frame
-                // while the card and ring animate around it.
-                Text(dayNumber)
-                    .font(OFJType.calendarDay)
-                    .fontWeight(state.isSelected ? .bold : .regular)
-                    .foregroundStyle(dateTextColor)
-                    .transaction { $0.animation = nil }
             }
             .frame(
-                width: OFJLayout.calendarDayRingSize,
-                height: OFJLayout.calendarDayRingSize
+                width: 22,
+                height: 22
             )
+        }
+        .padding(.vertical, OFJSpace.s8)
+        .frame(minWidth: 38)
+        .background {
+            Capsule().fill(Color.primary.opacity(state.isSelected ? 0.14 : 0.065))
         }
     }
 
@@ -426,7 +303,7 @@ private struct DayCellView: View {
 
     private var dateTextColor: Color {
         switch state {
-        case .selected: .primary
+        case .selected: .accentColor
         case .past: .secondary
         case .future: .secondary.opacity(0.42)
         }
