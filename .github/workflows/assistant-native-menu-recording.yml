@@ -11,6 +11,8 @@ on:
       - 'OpenFoodJournal/Services/AssistantTemporarySession.swift'
       - 'OpenFoodJournalUITests/AssistantNativeMenuReviewUITests.swift'
       - '.github/workflows/assistant-native-menu-recording.yml'
+      - '.github/scripts/record-assistant-native-menus.py'
+      - '.github/scripts/test-assistant-native-menu-recording.py'
 
 permissions:
   contents: read
@@ -34,41 +36,10 @@ jobs:
           xcodebuild -project OpenFoodJournal.xcodeproj -scheme OpenFoodJournalScreenshots \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/AssistantMenuDerivedData" \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Verify isolated capture selection and fallback
+        run: python3 .github/scripts/test-assistant-native-menu-recording.py
       - name: Record synthetic interactions
-        shell: bash
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/assistant-native-menu"
-          mkdir -p "$dir"
-          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
-          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}"
-          id="$(xcrun simctl list devices available --json | jq -er --arg runtime "$runtime" '[.devices[$runtime][] | select(.name == "iPhone 17 Pro")][0].udid')"
-          xcrun simctl boot "$id" || true
-          xcrun simctl bootstatus "$id" -b
-          {
-            git rev-parse HEAD
-            xcodebuild -version
-            xcrun --sdk iphonesimulator --show-sdk-version
-            xcrun simctl list devices | grep "$id"
-          } > "$dir/provenance.txt"
-          for test in testCurrentCustomMorph testNativeMenu testSourceBeforeGlass testSourceAfterGlass testSavedFoodsNativeToolbarMenus testTemporaryChatEndsWithoutCreatingHistory; do
-            xcrun simctl io "$id" recordVideo --codec=h264 "$dir/$test.mp4" &
-            recorder=$!
-            trap 'kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" || true' EXIT
-            set +e
-            xcodebuild -project OpenFoodJournal.xcodeproj -scheme OpenFoodJournalScreenshots \
-              -destination "platform=iOS Simulator,id=$id" -derivedDataPath "$RUNNER_TEMP/AssistantMenuDerivedData" \
-              -resultBundlePath "$dir/$test.xcresult" -parallel-testing-enabled NO \
-              -only-testing:"OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/$test" \
-              CODE_SIGNING_ALLOWED=NO test-without-building
-            status=$?
-            set -e
-            kill -INT "$recorder" 2>/dev/null || true
-            wait "$recorder" || true
-            trap - EXIT
-            echo "$test: $status" >> "$dir/test-status.txt"
-          done
-          grep -qv ': 0$' "$dir/test-status.txt" && exit 1 || true
+        run: python3 .github/scripts/record-assistant-native-menus.py
       - name: Upload native recordings and test attachments
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
