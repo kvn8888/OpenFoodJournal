@@ -406,6 +406,7 @@ extension View {
 
 /// Shared geometry for list-backed screens and tappable controls.
 enum OFJLayout {
+    static let primaryPillHeight: CGFloat = 54
     // Three 40pt circles overlapped by 5pt, now expressed as a smooth pill.
     static let journalMacroDiameter: CGFloat = 40
     static let journalMacroOverlap: CGFloat = 5

@@ -2,8 +2,8 @@
 
 set -euo pipefail
 
-if [[ "$#" -ne 5 && "$#" -ne 6 ]]; then
-  echo "Usage: verify-signed-ipa.sh IPA_PATH EXPECTED_BUNDLE_ID EXPECTED_TEAM_ID EXPECTED_CLOUDKIT_CONTAINER EXPECTED_DISPLAY_NAME [EXPECTED_WIDGET_BUNDLE_ID]" >&2
+if [[ "$#" -ne 5 ]]; then
+  echo "Usage: verify-signed-ipa.sh IPA_PATH EXPECTED_BUNDLE_ID EXPECTED_TEAM_ID EXPECTED_CLOUDKIT_CONTAINER EXPECTED_DISPLAY_NAME" >&2
   exit 64
 fi
 
@@ -12,7 +12,6 @@ expected_bundle_id="$2"
 expected_team_id="$3"
 expected_cloudkit_container="$4"
 expected_display_name="$5"
-expected_widget_bundle_id="${6:-}"
 
 if [[ ! -f "${ipa_path}" ]]; then
   echo "IPA file not found: ${ipa_path}" >&2
@@ -107,80 +106,11 @@ PY
 fi
 
 
-# The launch-only widget extension owns a distinct App ID and grants no
-# shared/health/cloud capabilities. All nested bundles must be accounted for.
-widget_count=0
-widget_bundle=""
+# No app extension is shipped. Reject an accidentally embedded stale bundle.
 for candidate in "${app_bundle}"/PlugIns/*.appex; do
   [[ -d "${candidate}" ]] || continue
-  widget_count=$((widget_count + 1))
-  widget_bundle="${candidate}"
-done
-if [[ -n "${expected_widget_bundle_id}" ]]; then
-  if [[ "${expected_widget_bundle_id}" != "${expected_bundle_id}.widgets" || "${widget_count}" -ne 1 ]]; then
-    echo "Expected exactly one lane-matched widget extension in signed IPA." >&2
-    exit 1
-  fi
-  widget_info="${widget_bundle}/Info.plist"
-  if [[ ! -f "${widget_info}" ]]; then
-    echo "Widget Info.plist missing." >&2
-    exit 1
-  fi
-  # The nested app extension's marketing and CI build versions must match.
-  for key in CFBundleShortVersionString CFBundleVersion; do
-    parent_version="$(/usr/libexec/PlistBuddy -c "Print :${key}" "${info_plist}")"
-    widget_version="$(/usr/libexec/PlistBuddy -c "Print :${key}" "${widget_info}")"
-    if [[ "${parent_version}" != "${widget_version}" ]]; then
-      echo "Widget ${key} must match containing application." >&2
-      exit 1
-    fi
-  done
-  if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${widget_info}")" != "${expected_widget_bundle_id}" ||
-        "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "${widget_info}")" != 'com.apple.widgetkit-extension' ]]; then
-    echo "Widget bundle identity or extension point mismatch." >&2
-    exit 1
-  fi
-
-  widget_entitlements="${work_dir}/widget-entitlements.plist"
-  codesign -d --entitlements - --xml "${widget_bundle}" > "${widget_entitlements}" 2>/dev/null
-  widget_app_id="${expected_team_id}.${expected_widget_bundle_id}"
-  python3 - "${widget_entitlements}" "${widget_app_id}" <<'PYENT'
-import plistlib, sys
-from pathlib import Path
-with Path(sys.argv[1]).open("rb") as handle:
-    values = plistlib.load(handle)
-expected_id = sys.argv[2]
-forbidden = [
-    "com.apple.developer.icloud-container-identifiers",
-    "com.apple.developer.icloud-services",
-    "com.apple.developer.ubiquity-container-identifiers",
-    "com.apple.developer.ubiquity-kvstore-identifier",
-    "com.apple.developer.healthkit",
-    "com.apple.developer.healthkit.access",
-    "com.apple.security.application-groups",
-]
-if (values.get("application-identifier") != expected_id or
-    any(values.get(key) for key in forbidden) or
-    values.get("get-task-allow") is True or
-    not set(values.get("keychain-access-groups", [])).issubset({expected_id, "com.apple.token"})):
-    raise SystemExit("Signed widget failed least-privilege or bundle identity verification.")
-PYENT
-
-  if [[ -f "${widget_bundle}/embedded.mobileprovision" ]]; then
-    widget_profile="${work_dir}/widget-profile.plist"
-    security cms -D -i "${widget_bundle}/embedded.mobileprovision" > "${widget_profile}"
-    if [[ -f "${work_dir}/embedded-profile.plist" ]]; then
-      python3 .github/scripts/verify-widget-profile.py \
-        "${widget_profile}" "${widget_app_id}" "${expected_team_id}" "${work_dir}/embedded-profile.plist"
-    else
-      python3 .github/scripts/verify-widget-profile.py \
-        "${widget_profile}" "${widget_app_id}" "${expected_team_id}"
-    fi
-  fi
-  echo "Verified signed widget bundle: ${expected_widget_bundle_id}."
-elif [[ "${widget_count}" -ne 0 ]]; then
   echo "IPA contains an unexpected, unverified extension." >&2
   exit 1
-fi
+done
 
 echo "Verified signed IPA: ${actual_bundle_id} (${actual_display_name}) -> ${expected_cloudkit_container}."

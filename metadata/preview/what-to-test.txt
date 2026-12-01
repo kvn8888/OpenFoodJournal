@@ -1,9 +1,14 @@
-iCloud account status — compact native row
-Where: Journal → Settings → Data & Backup → iCloud.
-Test: Open Data & Backup, expand the single iCloud row, then collapse it. If Check account again is offered, tap it.
-Expected: A native disclosure replaces the long paragraph and permanently unavailable transfer row. Account availability is clearly distinguished from completed synchronization. Rechecking does not force a transfer; local-only stores are labeled Local only.
+Home Screen widgets — retired all existing designs
+Where: iOS Home Screen → Edit → Add Widget; OFJ Preview → Journal → Settings → About.
+Test: Update OFJ Preview to this build. Check the widget picker for OFJ Preview and the About screen. If you had an OFJ Preview Home Screen widget placed, check what iOS does to that existing placement. Open Journal and Saved Foods normally.
+Expected: OFJ Preview offers no Home Screen widgets or Widget Gallery. Existing widget placements may disappear or need to be removed from the Home Screen by iOS or the user. The app still opens normally, and journal, saved foods, iCloud, and Assistant data remain unchanged.
 
-Preview iCloud event attribution — diagnostic spike, not a customer-facing sync claim
-Where: Settings → Build Environment → Preview diagnostics → iCloud events.
-Test: On authorized OFJ Preview installations with a dedicated synthetic test journal on two devices using the same test Apple Account, note the starting counts. Make an ordinary synthetic journal edit on device A; let iCloud schedule the transfer and confirm it arrives independently on B. Compare matched export observations on A with matched import observations on B; repeat in the other direction. Relaunch to verify prior session observations disappear.
-Expected: Only successfully completed import/export events attributed to the actual journal store advance the observed timestamps. Setup, failures, unattributed events, and stale account observations do not. If the journal change arrives but events are unattributed, record that outcome; if neither a change nor events arrive, the result is inconclusive. No journal values, raw identifiers, or telemetry are recorded by the probe, and no Last synced claim is made until evidence is reviewed.
+Containers — refreshed native sheet and shared food rows
+Where: Journal → bottom + menu → Containers.
+Test: Open the sheet with a completed and an active container. Inspect the top handle/title and scroll the list. Tap Weigh on an active row (then Cancel), tap a completed row to start tracking another container of that food (then Cancel), and tap Start Tracking at the bottom to open Pick a Food. Change the accent color in Settings → Appearance, then return to Containers. Also check the empty sheet, if you have no tracked containers.
+Expected: The native drag indicator is visible without custom top padding; no top-right plus. One full-width Start Tracking pill stays accessible at the bottom and follows the selected accent color (blue is only the default). Completed rows use the same Saved Foods icon/brand/name and three colored macro-pill layout with consumed grams and calories from the container snapshot, including after changes to the saved food. Active rows show starting weight and Weigh instead of inventing consumption. Existing actions and tracking calculations stay unchanged.
+
+Start Tracking — separate weight sheet over Pick a Food
+Where: Journal → bottom + menu → Containers → Start Tracking → pick a saved food.
+Test: Tap a food, check the compact header, then tap X. The prior Pick a Food list/search should still be available. Choose a food again; inspect both Enter Weight and Use Tare. Check the lighter fields and serving weight. If you normally track a container, verify that completing the form closes both sheets.
+Expected: A new native sheet opens above Pick a Food rather than replacing it, with an X instead of Change. The shared icon and calories, brand/name, and known serving grams appear across one row. Unknown gram weights remain blank/editable instead of guessed. The existing weight methods, measurements, meal choice, and logging behavior stay the same; direct retracking still opens the form immediately.

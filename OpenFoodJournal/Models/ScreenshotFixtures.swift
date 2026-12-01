@@ -107,10 +107,13 @@ enum ScreenshotFixtures {
         }
 
         // Independent container recency, intentionally unlike global use.
-        // Only the picker review opts into this history.
+        // Only the picker and container-list reviews opt into this history.
         if ProcessInfo.processInfo.environment["OFJ_FIXTURE_CONTAINER_PICKER"] == "1" {
             for (index, foodIndex) in [3, 5].enumerated() {
                 let food = foods[foodIndex]
+                if ProcessInfo.processInfo.environment["OFJ_FIXTURE_CONTAINER_LIST"] == "1" {
+                    food.brand = index == 0 ? "Meadow Dairy" : "Orchard"
+                }
                 let container = TrackedContainer.from(food, startWeight: 500, gramsPerServing: nutrition[foodIndex].4)
                 container.id = id(3_000 + index)
                 container.startDate = date.addingTimeInterval(-3_600 * Double(index + 1))

@@ -158,17 +158,9 @@ Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `Na
 - Two columns when the measured page width is at least 640 pt and text is not at an accessibility size (iPad form sheets can report compact width); otherwise a single column. The sheet requests `.presentationSizing(.page)` so iPad has room for two columns; iPhone is unchanged. Accessibility sizes also stack each card's icon above its text. Increased Contrast uses primary detail text and a separator outline.
 - Copy is owner-approved; change it only with the release notes in `metadata/releases/<version>/`.
 
-### Home Screen widget designs
+### Home Screen widgets
 
-The shared `OFJWidgetPresentation` catalog owns three large, five medium,
-and two small launch/calendar layouts. Use neutral adaptive tints, actual
-calendar dates, clear labels and SF Symbols; never show fabricated nutrition
-values or intake judgments. These are WidgetKit content surfaces (no custom
-Liquid Glass or fake system chrome). Debug/Preview Settings → About → Widget
-Gallery uses the identical content views with a fixed calendar fixture and
-noninteractive links. The hosted Widget Design Artifacts workflow renders
-all layouts in Light and Dark; only an authorized Preview device test proves
-actual system appearance, placement and link behavior.
+All Home Screen widgets and the About widget gallery were retired at the owner's direction. Do not reintroduce them without approval. Use the existing opt-in `settings-about` screenshot route to verify the About page.
 
 ### Screenshot evidence
 
@@ -515,6 +507,14 @@ Before merging any new view:
 - [ ] Log Food changes preserve serving conversion, Food Bank linkage, micronutrient scaling, and the `NutritionStore.log(...)` mutation boundary
 
 ## UI Roadmap
+
+### Containers list
+
+The native Containers sheet retains its system title spacing and shows the native drag indicator. The toolbar plus is replaced by one pinned, text-only Start Tracking pill, reusing the Ask Assistant primary pill style (explicitly reading the selected accent theme) and the standard bottom safe-area bar. Use `FoodSummaryRowView` for Saved Foods and container rows: completed entries show snapshot brand/name, linked food icon (or neutral placeholder), consumed grams, actual consumed calories, and `FoodMacroPill`. Active rows show the starting weight and tracking duration with Weigh, not unmeasured consumption. Keep native List sections, deletion, and existing completion/retracking paths unchanged.
+
+### Start Tracking
+
+Pick a Food presents a separate Start Tracking sheet above the picker, with a native X dismissal; the picker stays mounted with its previous search/scroll state. Successful tracking/logging dismisses the child then the picker. Direct preselected entry points (completed container or scan) open the form without an intermediate picker. The compact header reuses the shared food summary row: icon/calories on the left, brand/name in the middle, known editable serving weight on the right; no divider, shelf suffix, serving subheading, or Change button. Unknown mass stays blank/unknown (no 1:1 guess). The existing form, weight methods and validation remain, with lighter native system fill for the numeric fields.
 
 ### Containers picker
 

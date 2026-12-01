@@ -856,9 +856,6 @@ struct SettingsHubSafetyPage: View {
 struct SettingsHubAboutPage: View {
     @State private var showOnboarding = false
     @State private var showWhatsNew = false
-    #if DEBUG || PREVIEW
-    @State private var showWidgetGallery = false
-    #endif
 
     var body: some View {
         SettingsHubPage(title: "About") {
@@ -869,11 +866,6 @@ struct SettingsHubAboutPage: View {
                 SettingsHubActionRow(icon: .whatsNew, title: "What’s New", tone: .standard, identifier: "settings.hub.about.whats-new") {
                     showWhatsNew = true
                 }
-                #if DEBUG || PREVIEW
-                SettingsHubActionRow(icon: .appearance, title: "Widget Gallery", subtitle: "10 Home Screen layouts · design preview", tone: .standard, identifier: "settings.hub.about.widget-gallery") {
-                    showWidgetGallery = true
-                }
-                #endif
                 SettingsHubValueRow(icon: .info, title: "Version", value: SettingsHubAppInfo.version)
             }
             SettingsHubModule {
@@ -882,9 +874,6 @@ struct SettingsHubAboutPage: View {
             }
         }
         .sheet(isPresented: $showWhatsNew) { WhatsNewSheet() }
-        #if DEBUG || PREVIEW
-        .sheet(isPresented: $showWidgetGallery) { OFJWidgetGallery() }
-        #endif
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
         }

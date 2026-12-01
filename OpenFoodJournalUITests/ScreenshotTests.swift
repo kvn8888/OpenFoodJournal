@@ -13,8 +13,8 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error",
-                                            "assistant-temporary-inline", "assistant-temporary-inline-reply"])
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "container-list", "container-list-accent", "container-start", "assistant-serving-error",
+                                            "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -29,8 +29,11 @@ final class ScreenshotTests: XCTestCase {
             app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         }
         app.launchEnvironment["TZ"] = "UTC"
-        if screens.contains("container-picker") {
+        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-list-accent") || screens.contains("container-start") {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_PICKER"] = "1"
+        }
+        if screens.contains("container-list") || screens.contains("container-list-accent") || screens.contains("container-start") {
+            app.launchEnvironment["OFJ_FIXTURE_CONTAINER_LIST"] = "1"
         }
         if screens.contains("assistant-serving-error") {
             app.launchEnvironment["OFJ_FIXTURE_SERVING_ERROR"] = "1"
@@ -97,7 +100,7 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Exit camera"].tap()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 10))
         }
-        if screens.contains("container-picker") {
+        func openContainers() -> XCUIElement {
             let add = app.descendants(matching: .any)["journal.add"]
             XCTAssertTrue(add.waitForExistence(timeout: 10))
             add.press(forDuration: 0.1)
@@ -106,16 +109,72 @@ final class ScreenshotTests: XCTestCase {
             containers.tap()
             let start = app.buttons["container.start"]
             XCTAssertTrue(start.waitForExistence(timeout: 10))
+            XCTAssertTrue(start.isHittable)
+            XCTAssertTrue(app.navigationBars["Containers"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.navigationBars["Containers"].buttons["Start Tracking"].exists,
+                           "Start Tracking belongs in the bottom bar, not the toolbar.")
+            return start
+        }
+
+        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-start") {
+            let start = openContainers()
+            if screens.contains("container-list") {
+                let weigh = app.buttons["container.weigh.00000000-0000-4000-8000-000000003000"]
+                let completed = app.buttons["container.completed.00000000-0000-4000-8000-000000003001"]
+                XCTAssertTrue(weigh.waitForExistence(timeout: 10))
+                XCTAssertTrue(completed.waitForExistence(timeout: 10))
+                capture("container-list")
+                weigh.tap()
+                XCTAssertTrue(app.navigationBars["Complete Container"].waitForExistence(timeout: 10))
+                app.buttons["Cancel"].tap()
+                XCTAssertTrue(start.waitForExistence(timeout: 10))
+                completed.tap()
+                XCTAssertTrue(app.navigationBars["Start Tracking"].waitForExistence(timeout: 10))
+                app.buttons["container.tracking.close"].tap()
+                XCTAssertTrue(start.waitForExistence(timeout: 10))
+            }
             start.tap()
             XCTAssertTrue(app.navigationBars["Pick a Food"].waitForExistence(timeout: 10))
             let recent = app.buttons["container.picker.recent.00000000-0000-4000-8000-000000000006"]
             let firstAll = app.buttons["container.picker.all.00000000-0000-4000-8000-000000000001"]
             XCTAssertTrue(recent.waitForExistence(timeout: 10))
             XCTAssertTrue(firstAll.waitForExistence(timeout: 10))
-            capture("container-picker")
+            if screens.contains("container-picker") { capture("container-picker") }
+            if screens.contains("container-start") {
+                recent.tap()
+                XCTAssertTrue(app.navigationBars["Start Tracking"].waitForExistence(timeout: 10))
+                XCTAssertFalse(app.buttons["Change"].exists)
+                XCTAssertTrue(app.descendants(matching: .any)["container.tracking.serving-weight"].waitForExistence(timeout: 10))
+                let close = app.buttons["container.tracking.close"]
+                XCTAssertTrue(close.waitForExistence(timeout: 10))
+                capture("container-start")
+                close.tap()
+                XCTAssertTrue(app.navigationBars["Pick a Food"].waitForExistence(timeout: 10))
+                XCTAssertTrue(recent.waitForExistence(timeout: 10), "Closing Start Tracking must return to the same picker.")
+                recent.tap()
+                XCTAssertTrue(app.navigationBars["Start Tracking"].waitForExistence(timeout: 10))
+                let submit = app.buttons["container.tracking.submit"]
+                XCTAssertTrue(submit.waitForExistence(timeout: 10))
+                XCTAssertTrue(submit.isEnabled, "Known serving and last end weight should prefill the synthetic form.")
+                submit.tap()
+                XCTAssertTrue(app.navigationBars["Containers"].waitForExistence(timeout: 10),
+                              "Completing the form must dismiss both sheets.")
+            }
             // Avoid relying on a drag gesture to close two nested sheets.
             // Each screenshot-mode launch has a fresh isolated in-memory store.
             app.terminate()
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
+        }
+        if screens.contains("container-list-accent") {
+            app.terminate()
+            app.launchEnvironment["OFJ_FIXTURE_ACCENT_THEME"] = "harvestOrange"
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
+            _ = openContainers()
+            capture("container-list-accent")
+            app.terminate()
+            app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ACCENT_THEME")
             app.launch()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
         }
@@ -199,7 +258,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Failed · save food"].waitForExistence(timeout: 5))
             capture("assistant-serving-error")
         }
-        if screens.contains("settings") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
+        if screens.contains("settings") || screens.contains("settings-about") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
             // iPad has no tab bar; the Journal is already showing after launch.
             let settingsButton = app.buttons["journal.settings"]
             if !(settingsButton.exists && settingsButton.isHittable) { tab("Journal") }
@@ -342,29 +401,36 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(settingsVisible())
                 for _ in 0..<6 { app.swipeDown() }
             }
-            // What's New, opened from Settings → About like a user would.
-            if !screens.isDisjoint(with: whatsNewScreens) {
+            // About and What's New share the same native navigation.
+            if screens.contains("settings-about") || !screens.isDisjoint(with: whatsNewScreens) {
                 let about = app.descendants(matching: .any)["settings.hub.about"]
                 for _ in 0..<6 where !(about.exists && about.isHittable) { app.swipeUp() }
                 XCTAssertTrue(about.waitForExistence(timeout: 10), "Missing settings.hub.about")
                 about.tap()
                 XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
-                let row = app.descendants(matching: .any)["settings.hub.about.whats-new"]
-                XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing What's New row")
-                row.tap()
-                let lead = app.descendants(matching: .any)["whats-new.highlight.background-assistant"]
-                XCTAssertTrue(lead.waitForExistence(timeout: 10), "What's New did not open on 1.6")
-                if screens.contains("whats-new") { capture("whats-new") }
-                if screens.contains("whats-new-previous") {
-                    let previous = app.buttons["1.5"]
-                    XCTAssertTrue(previous.waitForExistence(timeout: 10), "Missing 1.5 tab")
-                    previous.tap()
-                    let recap = app.descendants(matching: .any)["whats-new.highlight.journal-history"]
-                    XCTAssertTrue(recap.waitForExistence(timeout: 10), "1.5 recap did not appear")
-                    capture("whats-new-previous")
+                let onboarding = app.descendants(matching: .any)["settings.hub.about.onboarding"]
+                XCTAssertTrue(onboarding.waitForExistence(timeout: 10))
+                XCTAssertFalse(app.descendants(matching: .any)["settings.hub.about.widget-gallery"].exists)
+                XCTAssertFalse(app.staticTexts["Widget Gallery"].exists)
+                if screens.contains("settings-about") { capture("settings-about") }
+                if !screens.isDisjoint(with: whatsNewScreens) {
+                    let row = app.descendants(matching: .any)["settings.hub.about.whats-new"]
+                    XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing What's New row")
+                    row.tap()
+                    let lead = app.descendants(matching: .any)["whats-new.highlight.background-assistant"]
+                    XCTAssertTrue(lead.waitForExistence(timeout: 10), "What's New did not open on 1.6")
+                    if screens.contains("whats-new") { capture("whats-new") }
+                    if screens.contains("whats-new-previous") {
+                        let previous = app.buttons["1.5"]
+                        XCTAssertTrue(previous.waitForExistence(timeout: 10), "Missing 1.5 tab")
+                        previous.tap()
+                        let recap = app.descendants(matching: .any)["whats-new.highlight.journal-history"]
+                        XCTAssertTrue(recap.waitForExistence(timeout: 10), "1.5 recap did not appear")
+                        capture("whats-new-previous")
+                    }
+                    app.buttons["Done"].firstMatch.tap()
+                    XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
                 }
-                app.buttons["Done"].firstMatch.tap()
-                XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
                 app.navigationBars["About"].buttons.element(boundBy: 0).tap()
                 XCTAssertTrue(settingsVisible(), "Settings did not return after What's New")
                 for _ in 0..<6 { app.swipeDown() }
