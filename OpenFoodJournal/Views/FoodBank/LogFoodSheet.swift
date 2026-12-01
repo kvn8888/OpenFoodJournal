@@ -89,9 +89,6 @@ struct LogFoodSheet: View {
     private var canvasColor: Color {
         OFJColor.logFoodCanvas(for: accentTheme, colorScheme: colorScheme)
     }
-    private var cardColor: Color {
-        OFJColor.logFoodCard(for: accentTheme, colorScheme: colorScheme)
-    }
     private var currentDayCalories: Double {
         _ = nutritionStore.changeCount
         return nutritionStore.fetchLog(for: entryDate)?.totalCalories ?? 0
@@ -102,9 +99,13 @@ struct LogFoodSheet: View {
             ScrollView {
                 VStack(spacing: OFJSpace.s16) {
                     headerSection
-                    nutritionSection
-                    servingSection
-                    mealPicker
+                    GlassEffectContainer(spacing: 0) {
+                        VStack(spacing: OFJSpace.s16) {
+                            nutritionSection
+                            servingSection
+                            mealPicker
+                        }
+                    }
                 }
                 .background(alignment: .topLeading) {
                     let art = foodArt(size: expanded ? 236 : 62)
@@ -275,8 +276,7 @@ struct LogFoodSheet: View {
             protein: scaledProtein,
             currentDayCalories: currentDayCalories,
             dailyGoal: goals.dailyCalories,
-            accentColor: accentTheme.accentColor,
-            cardColor: cardColor
+            accentColor: accentTheme.accentColor
         ) { micronutrientSection }
     }
 
@@ -346,7 +346,7 @@ struct LogFoodSheet: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .logFoodCard(color: cardColor)
+        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
     }
 
     private var dateLabel: String {
@@ -479,7 +479,7 @@ struct LogFoodSheet: View {
             }
         }
         .padding(16)
-        .logFoodCard(color: cardColor)
+        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
     }
 
     private var standardUnits: [String] {
@@ -748,40 +748,6 @@ enum LogFoodPresentation {
     }
 }
 
-private struct LogFoodCardModifier: ViewModifier {
-    let color: Color
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: OFJRadius.card)
-        let wash = scheme == .dark ? color : Color.white
-        content.background {
-            ZStack {
-                if opaque || contrast == .increased {
-                    color
-                } else {
-                    Rectangle().fill(.thinMaterial)
-                        .mask(LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .bottom))
-                    Rectangle().fill(.ultraThinMaterial)
-                        .mask(LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .bottom))
-                    LinearGradient(colors: [wash.opacity(0.28), wash.opacity(0.66)], startPoint: .top, endPoint: .bottom)
-                }
-            }
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(.white.opacity(scheme == .dark ? 0.14 : 0.75)) }
-            .shadow(color: .brown.opacity(0.06), radius: 30, y: 10)
-        }
-    }
-}
-
-private extension View {
-    func logFoodCard(color: Color) -> some View {
-        modifier(LogFoodCardModifier(color: color))
-    }
-}
-
 private struct LogFoodNutritionCard<Micros: View>: View {
     let calories: Double
     let fat: Double
@@ -790,7 +756,6 @@ private struct LogFoodNutritionCard<Micros: View>: View {
     let currentDayCalories: Double
     let dailyGoal: Double
     let accentColor: Color
-    let cardColor: Color
 
     @ViewBuilder var micronutrients: () -> Micros
     @State private var showAdded = false
@@ -820,7 +785,7 @@ private struct LogFoodNutritionCard<Micros: View>: View {
             micronutrients()
         }
         .padding(OFJSpace.s16)
-        .logFoodCard(color: cardColor)
+        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
         .accessibilityElement(children: .contain)
     }
 
