@@ -168,6 +168,7 @@ struct SettingsHubDataPage: View {
 
     var body: some View {
         SettingsHubPage(title: "Data & Backup") {
+            SettingsHubICloudModule()
             SettingsHubModule("Export") {
                 SettingsHubActionRow(icon: .export, title: "Export spreadsheet (CSV)", subtitle: "For analysis. Not a restorable backup.", tone: .standard, action: exportCSV)
                 SettingsHubActionRow(icon: .data, title: "Export backup", subtitle: "Restorable JSON backup of your journal and saved foods.", tone: .standard, action: exportBackup)

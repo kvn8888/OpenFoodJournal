@@ -9,6 +9,7 @@ import SwiftData
 import UIKit
 
 struct FoodBankView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     // ── Environment ───────────────────────────────────────────────
     @Environment(\.modelContext) private var modelContext
     @Environment(NutritionStore.self) private var nutritionStore
@@ -121,8 +122,8 @@ struct FoodBankView: View {
                     foodList(previewedFoodID: nil)
                 }
             }
-            .navigationTitle("Saved Foods")
-            .searchable(text: $searchText, prompt: "Search saved foods")
+            .navigationTitle(foodCollectionName.title)
+            .searchable(text: $searchText, prompt: foodCollectionName.searchPrompt)
             .toolbar {
                 // "+" menu for adding new foods — to the left of the sort button
                 ToolbarItem(placement: .topBarTrailing) {
@@ -387,7 +388,7 @@ struct FoodBankView: View {
     /// Guides the user on how to save foods from scans or manual entries.
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("No Saved Foods", systemImage: "refrigerator")
+            Label(foodCollectionName.emptyTitle, systemImage: "refrigerator")
         } description: {
             Text("Foods you save from scans or manual entries will appear here for quick re-logging.")
         }

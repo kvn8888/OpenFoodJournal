@@ -9,7 +9,7 @@ final class ScreenshotTests: XCTestCase {
             throw XCTSkip("Screenshot generation is an explicit CI action.")
         }
         continueAfterFailure = false
-        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai"]
+        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai", "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient"]
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
@@ -144,6 +144,111 @@ final class ScreenshotTests: XCTestCase {
             }
             if screens.contains("settings-appearance") {
                 openHub("settings.hub.appearance", title: "Appearance", screen: "settings-appearance")
+            }
+            if screens.contains("settings-data-sync") {
+                let row = app.descendants(matching: .any)["settings.hub.data"]
+                for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+                XCTAssertTrue(row.waitForExistence(timeout: 10))
+                row.tap()
+                XCTAssertTrue(app.navigationBars["Data & Backup"].waitForExistence(timeout: 10))
+                let account = app.descendants(matching: .any)["settings.hub.icloud.account"]
+                XCTAssertTrue(account.waitForExistence(timeout: 10))
+                // Debug screenshot mode has a local-only in-memory store; no
+                // account query or invented transfer success is permissible.
+                XCTAssertTrue(account.label.contains("Local store only") || app.staticTexts["Local store only"].exists)
+                XCTAssertTrue(app.descendants(matching: .any)["settings.hub.icloud.transfer"].exists)
+                XCTAssertFalse(app.descendants(matching: .any)["settings.hub.icloud.refresh"].exists)
+                capture("settings-data-sync")
+                app.navigationBars["Data & Backup"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible())
+                for _ in 0..<6 { app.swipeDown() }
+            }
+            if screens.contains("settings-gradient") || screens.contains("settings-pantry") {
+                let appearanceRow = app.descendants(matching: .any)["settings.hub.appearance"]
+                for _ in 0..<6 where !(appearanceRow.exists && appearanceRow.isHittable) { app.swipeUp() }
+                XCTAssertTrue(appearanceRow.waitForExistence(timeout: 10))
+                appearanceRow.tap()
+                XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+                if screens.contains("settings-gradient") {
+                    let gradient = app.descendants(matching: .any)["settings.hub.journal-background"]
+                    for _ in 0..<4 where !(gradient.exists && gradient.isHittable) { app.swipeUp() }
+                    XCTAssertTrue(gradient.waitForExistence(timeout: 10))
+                    gradient.tap()
+                    XCTAssertTrue(app.navigationBars["Background gradient"].waitForExistence(timeout: 10))
+                    let mint = app.buttons["settings.gradient.mint"]
+                    XCTAssertTrue(mint.waitForExistence(timeout: 10))
+                    mint.tap()
+                    XCTAssertTrue(mint.isSelected)
+                    capture("settings-gradient")
+                    let original = app.buttons["settings.gradient.appDefault"]
+                    XCTAssertTrue(original.exists)
+                    original.tap()
+                    XCTAssertTrue(original.isSelected)
+                    app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
+                    XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+                }
+                if screens.contains("settings-pantry") {
+                    let preference = app.switches["settings.hub.use-pantry"]
+                    for _ in 0..<4 where !(preference.exists && preference.isHittable) { app.swipeUp() }
+                    XCTAssertTrue(preference.waitForExistence(timeout: 10))
+                    XCTAssertEqual(preference.value as? String, "0")
+                    preference.tap()
+                    XCTAssertEqual(preference.value as? String, "1")
+                    capture("settings-pantry")
+                    app.navigationBars["Appearance"].buttons.element(boundBy: 0).tap()
+                    XCTAssertTrue(settingsVisible())
+                    let collection = app.descendants(matching: .any)["settings.hub.food-bank"]
+                    for _ in 0..<4 where !(collection.exists && collection.isHittable) { app.swipeUp() }
+                    XCTAssertTrue(collection.waitForExistence(timeout: 10))
+                    collection.tap()
+                    XCTAssertTrue(app.navigationBars["Pantry"].waitForExistence(timeout: 10))
+                    app.navigationBars["Pantry"].buttons.element(boundBy: 0).tap()
+                    XCTAssertTrue(settingsVisible())
+                    for _ in 0..<6 { app.swipeDown() }
+                    for _ in 0..<6 where !(appearanceRow.exists && appearanceRow.isHittable) { app.swipeUp() }
+                    appearanceRow.tap()
+                    XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+                    for _ in 0..<4 where !(preference.exists && preference.isHittable) { app.swipeUp() }
+                    XCTAssertEqual(preference.value as? String, "1")
+                    preference.tap()
+                    XCTAssertEqual(preference.value as? String, "0")
+                }
+                app.navigationBars["Appearance"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible())
+                for _ in 0..<6 { app.swipeDown() }
+            }
+            if screens.contains("settings-onboarding-gradient") {
+                let about = app.descendants(matching: .any)["settings.hub.about"]
+                for _ in 0..<6 where !(about.exists && about.isHittable) { app.swipeUp() }
+                XCTAssertTrue(about.waitForExistence(timeout: 10))
+                about.tap()
+                XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
+                let onboarding = app.descendants(matching: .any)["settings.hub.about.onboarding"]
+                XCTAssertTrue(onboarding.waitForExistence(timeout: 10))
+                onboarding.tap()
+                let skipPractice = app.buttons["onboarding.skipPractice"]
+                XCTAssertTrue(skipPractice.waitForExistence(timeout: 10))
+                skipPractice.tap()
+                let skipTargets = app.buttons["onboarding.targets.skip"]
+                XCTAssertTrue(skipTargets.waitForExistence(timeout: 10))
+                skipTargets.tap()
+                let gradient = app.descendants(matching: .any)["onboarding.background-gradient"]
+                for _ in 0..<5 where !(gradient.exists && gradient.isHittable) { app.swipeUp() }
+                XCTAssertTrue(gradient.waitForExistence(timeout: 10))
+                capture("settings-onboarding-gradient")
+                gradient.tap()
+                XCTAssertTrue(app.navigationBars["Background gradient"].waitForExistence(timeout: 10))
+                let original = app.buttons["settings.gradient.appDefault"]
+                XCTAssertTrue(original.waitForExistence(timeout: 10))
+                XCTAssertTrue(original.isSelected, "Skipping customization must leave the saved palette untouched")
+                app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
+                let finish = app.buttons["onboarding.finish"]
+                XCTAssertTrue(finish.waitForExistence(timeout: 10))
+                finish.tap()
+                XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
+                app.navigationBars["About"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible())
+                for _ in 0..<6 { app.swipeDown() }
             }
             // What's New, opened from Settings → About like a user would.
             if !screens.isDisjoint(with: whatsNewScreens) {

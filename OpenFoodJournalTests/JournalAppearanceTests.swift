@@ -83,6 +83,59 @@ struct JournalAppearanceTests {
         #expect(legacy.journalPalette == nil)
     }
 
+    @Test func neutralGradientPresetsAreUniformAndPreserveRingPreferences() throws {
+        var custom = JournalPalette()
+        custom.setLinkNear(false)
+        custom.set(.ring, for: .approachingGoal, to: 0x148CDA)
+        custom.strength = 70
+        for preset in [JournalGradientPreset.mint, .ocean, .lavender] {
+            let palette = preset.applying(to: custom)
+            #expect(JournalGradientPreset.selected(in: palette) == preset)
+            #expect(!palette.linkNear)
+            #expect(palette.strength == 70)
+            #expect(palette.value(.ring, for: .approachingGoal) == 0x148CDA)
+            for scheme in [ColorScheme.light, .dark] {
+                let states = OFJColor.JournalCalorieState.allCases
+                let baseline = states[0].backgroundGradientColors(for: scheme, palette: palette)
+                    .map { $0.resolve(in: EnvironmentValues()) }
+                for state in states.dropFirst() {
+                    let resolved = state.backgroundGradientColors(for: scheme, palette: palette)
+                        .map { $0.resolve(in: EnvironmentValues()) }
+                    #expect(resolved.count == baseline.count)
+                    for (actual, expected) in zip(resolved, baseline) {
+                        #expect(actual.red == expected.red)
+                        #expect(actual.green == expected.green)
+                        #expect(actual.blue == expected.blue)
+                        #expect(actual.opacity == expected.opacity)
+                    }
+                }
+            }
+            let settings = AppSettingsRecord(useProModel: false, journalPalette: palette, offContributeEnabled: false)
+            let decoded = try JSONDecoder().decode(AppSettingsRecord.self, from: JSONEncoder().encode(settings))
+            #expect(decoded.journalPalette == palette)
+        }
+    }
+
+    @Test func offRetainsCustomColorsAndExplicitReplacementPreservesOtherSettings() {
+        var custom = JournalPalette()
+        custom.set(.inner, for: .belowGoal, to: 0x123456)
+        custom.set(.ring, for: .goalMet, to: 0x445566)
+        #expect(JournalGradientPreset.selected(in: custom) == nil)
+        #expect(JournalGradientPreset.mint.replacesCustomGradient(in: custom))
+        #expect(!JournalGradientPreset.off.replacesCustomGradient(in: custom))
+        let off = JournalGradientPreset.off.applying(to: custom)
+        #expect(JournalGradientPreset.selected(in: off) == .off)
+        #expect(off.value(.inner, for: .belowGoal) == 0x123456)
+        #expect(off.value(.ring, for: .goalMet) == 0x445566)
+        #expect(JournalGradientPreset.appDefault.replacesCustomGradient(in: off))
+        let restored = JournalGradientPreset.appDefault.applying(to: off)
+        #expect(JournalGradientPreset.selected(in: restored) == .appDefault)
+        #expect(restored.strength == 100)
+        #expect(restored.value(.inner, for: .belowGoal) == nil)
+        #expect(restored.value(.ring, for: .goalMet) == 0x445566)
+        #expect(JournalGradientPreset.selected(in: JournalPalette.read(Data([255]))) == .appDefault)
+    }
+
     @Test func imagePreferenceRoundTripsAndLegacyBackupsDefaultOn() throws {
         let old = try JSONDecoder().decode(AppSettingsRecord.self, from: Data("{}".utf8))
         #expect(old.showJournalFoodImages)

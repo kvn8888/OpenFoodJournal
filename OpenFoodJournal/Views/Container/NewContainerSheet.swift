@@ -31,6 +31,7 @@ private enum NewContainerField: Hashable {
 }
 
 struct NewContainerSheet: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     // ── Environment ───────────────────────────────────────────────
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -178,7 +179,7 @@ struct NewContainerSheet: View {
             if savedFoods.isEmpty {
                 // No saved foods — can't track a container without a food reference
                 ContentUnavailableView {
-                    Label("No Saved Foods", systemImage: "refrigerator")
+                    Label(foodCollectionName.emptyTitle, systemImage: "refrigerator")
                 } description: {
                     Text("Save a food from a scan or manual entry first, then you can track its container.")
                 }

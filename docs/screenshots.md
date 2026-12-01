@@ -24,7 +24,7 @@ Inputs are:
 
 | Input | Values | Default |
 | --- | --- | --- |
-| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous` | `all` |
+| Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient,whats-new,whats-new-previous` | `all` |
 | Opt-in Journal interactions | `scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
@@ -140,3 +140,16 @@ To add a screen, extend the UI-test navigation and capture name, the script's
 `SCREENS` allowlist, and the workflow's input description. Add deterministic test
 data if needed, without enabling production services. Keep waits tied to visible
 UI elements and preserve normal app behavior outside screenshot mode.
+
+
+### Settings appearance and iCloud status captures
+
+Use `settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient` for the new Preview
+scope, with both appearances. These routes work on phone and iPad. The actual
+Data & Backup screen reports the Debug fixture's local-only store and never
+checks a real iCloud account or represents transfer completion. The gradient
+capture explicitly selects Mint then restores Default; Pantry capture enables
+the toggle, visits the renamed settings page, then resets the choice. The
+fixture starts with the default collection name and adaptive gradient. These
+are real UI journeys on synthetic, in-memory data, not device sync evidence.
+The onboarding capture replays from Settings → About, skips practice and daily targets, and visits the optional gradient picker without changing a value. No AI key or Apple Health authorization is needed.

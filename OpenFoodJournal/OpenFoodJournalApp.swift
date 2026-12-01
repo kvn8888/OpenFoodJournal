@@ -13,6 +13,7 @@ struct MacrosApp: App {
     private let modelContainer: ModelContainer
     private let runtimeModelCatalog: RuntimeModelCatalog
     private let isTestMode: Bool
+    private let iCloudSyncStore: ICloudSyncStore
     @State private var nutritionStore: NutritionStore
     @State private var scanService: ScanService
     @State private var tursoMirrorService: TursoMirrorService
@@ -24,6 +25,7 @@ struct MacrosApp: App {
     @State private var offService = OpenFoodFactsService()
     @State private var savedPrompts: AssistantSavedPromptStore
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(FoodCollectionName.usePantryKey) private var usePantry = FoodCollectionName.defaultUsePantry
     @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue =
         OFJAccentTheme.defaultTheme.rawValue
@@ -73,6 +75,7 @@ struct MacrosApp: App {
         }
         #endif
         let config: ModelConfiguration
+        var selectedSyncStore: ICloudSyncStore = .localOnly
         if isTest {
             // Tests use in-memory store without CloudKit
             config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
@@ -84,6 +87,7 @@ struct MacrosApp: App {
             config = ModelConfiguration(
                 cloudKitDatabase: .private(Self.cloudKitContainerIdentifier)
             )
+            selectedSyncStore = .privateCloud(Self.cloudKitContainerIdentifier)
         }
         let container: ModelContainer
         do {
@@ -97,10 +101,11 @@ struct MacrosApp: App {
             // must not hard-crash at launch — that reads as a code bug. Fall
             // back to an in-memory store so the UI is still inspectable.
             print("[OFJ Dev] CloudKit ModelContainer unavailable, using in-memory store: \(error)")
+            selectedSyncStore = .localOnly
             do {
                 container = try ModelContainer(
                     for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, AssistantPhotoDeletion.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
-                    configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+                    configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
                 )
             } catch {
                 fatalError("Failed to create in-memory ModelContainer: \(error)")
@@ -110,6 +115,7 @@ struct MacrosApp: App {
             #endif
         }
         modelContainer = container
+        iCloudSyncStore = selectedSyncStore
         let modelCatalog = RuntimeModelCatalog()
         runtimeModelCatalog = modelCatalog
         isTestMode = isTest
@@ -279,6 +285,8 @@ struct MacrosApp: App {
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
                     .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
+                    .environment(\.foodCollectionName, FoodCollectionName(usePantry: usePantry))
+                    .environment(\.iCloudSyncStore, iCloudSyncStore)
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -335,6 +343,8 @@ struct MacrosApp: App {
                     .tint(accentTheme.accentColor)
                     .environment(\.ofjAccentTheme, accentTheme)
                     .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
+                    .environment(\.foodCollectionName, FoodCollectionName(usePantry: usePantry))
+                    .environment(\.iCloudSyncStore, iCloudSyncStore)
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)

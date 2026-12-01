@@ -44,6 +44,8 @@ enum ScreenshotConfiguration {
         defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
         defaults.set(true, forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)
+        defaults.set(FoodCollectionName.defaultUsePantry, forKey: FoodCollectionName.usePantryKey)
+        defaults.set(JournalPalette().encoded, forKey: JournalPalette.storageKey)
         // Only explicitly selected native interaction captures use a non-default
         // accent. The normal screenshot gallery remains Blue.
         let requestedAccent = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ACCENT_THEME"]

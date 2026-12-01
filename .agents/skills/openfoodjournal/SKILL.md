@@ -24,7 +24,7 @@ This is the single source of truth for any LLM agent working on this project. Re
 | AI Backend | BYOK direct AI calls: Gemini, OpenRouter, Azure OpenAI, OpenAI, Anthropic, Muse Spark, or any OpenAI-compatible endpoint (custom base URL + key, e.g. Meta Model API / LiteLLM / self-hosted vLLM) for Assistant; Gemini/OpenRouter/OpenAI-compatible for Scan; food icon images via Gemini, direct OpenAI, or an OpenAI-compatible `/images/generations` endpoint (e.g. Muse Image, selected by `foodBank.iconImageProvider`); native, Tavily, Parallel, or Exa research |
 | App Entry | `MacrosApp` in `OpenFoodJournalApp.swift` |
 
-The user-facing collection is **Saved Foods**. Use **saved food** for one entry and **Save Food** for the action. Internal FoodBank symbols, storage keys, icon asset names, Assistant tool IDs, and legacy Siri phrases remain compatible.
+The default user-facing collection is **Saved Foods**, with an optional **Pantry** display name in Settings → Appearance. `FoodCollectionName` supplies the live vocabulary through the root environment, including collection navigation, search prompts, onboarding and settings breadcrumbs. The local preference `appearance.usePantryName` is device-only; importing or exporting a JSON backup does not change it. Use **saved food** for one entry and **Save Food** for the action. Search accepts both names. Internal FoodBank symbols, storage keys, icon asset names, Assistant tool IDs, persisted/historical copy, and legacy Siri phrases remain compatible.
 
 ## Architecture Overview
 
@@ -46,7 +46,9 @@ Journal's top-right Settings toolbar control pushes Settings on the Journal
 
 **Sheet management**: `DailyLogView` uses a single `DailyLogSheet` enum with `.sheet(item:)` — never multiple booleans.
 
-Journal appearance overrides are stored locally in `appearance.journalPalette.v1` and travel in the optional `journalPalette` field of an app settings backup. An older backup restores the adaptive defaults. See the UI skill for calorie state and preview behavior.
+Journal appearance overrides are stored locally in `appearance.journalPalette.v1` and travel in the optional `journalPalette` field of an app settings backup. An older backup restores the adaptive defaults. `JournalGradientPreset` recognizes and writes this same palette: Default, Mint, Ocean, Lavender, Off (Custom when colors differ). The new aesthetic hues and glow opacity are uniform across progress states; colors are not nutrition advice or a reward. Off preserves gradient/ring colors, presets preserve rings, linkage and nonzero strength, and replacing custom gradient colors requires confirmation. The detailed editor remains available, and onboarding offers a skippable link to the same picker without automatically modifying preferences. See the UI skill for preview behavior.
+
+Settings → Data & Backup reports iCloud account availability only for the app's actual active store configuration. `ICloudSyncStore` distinguishes the configured private store from in-memory tests/fallback, and `ICloudAccountCheck` invalidates stale request IDs. Data & Backup checks the active lane's CKContainer account status, rechecks on foreground/account change, times out stale observations and never forces import/export. Transfer status is unavailable because SwiftData transfer-event attribution to the active store has not been verified. Never infer sync success from an account check, local save or elapsed time; there is no backup/sync schema or Apple-account change.
 
 The Settings hub’s Goals & Meals page supports personal daily nutrient targets keyed by canonical nutrient ID, stored locally in UserGoals and included in JSON backups. Use the personal target for progress and recommendations; retain KnownMicronutrients.dailyValue for FDA references and nutrition-label interpretation. A missing target falls back to the catalog value, including zero for nutrients with no DV.
 

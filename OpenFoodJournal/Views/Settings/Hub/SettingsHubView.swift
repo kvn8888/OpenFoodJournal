@@ -10,6 +10,7 @@ import SwiftData
 
 /// Entry point pushed from the Journal toolbar in Preview and Debug builds.
 struct SettingsHubView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(\.modelContext) private var modelContext
     @Query private var costAccumulators: [GeminiCostAccumulator]
 
@@ -100,7 +101,7 @@ struct SettingsHubView: View {
                 }
             }
             SettingsHubNavigationRow(icon: .goals, title: "Goals & meals", route: .goalsMeals, identifier: "settings.hub.goals")
-            SettingsHubNavigationRow(icon: .foodBank, title: "Saved Foods", route: .foodBank, identifier: "settings.hub.food-bank")
+            SettingsHubNavigationRow(icon: .foodBank, title: foodCollectionName.title, route: .foodBank, identifier: "settings.hub.food-bank")
             SettingsHubNavigationRow(
                 icon: .usage,
                 title: "Usage & cost",
@@ -195,11 +196,12 @@ private struct SettingsHubSearchField: View {
 }
 
 private struct SettingsHubSearchResults: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     let query: String
     let environment: OFJBuildEnvironment
 
     var body: some View {
-        let results = SettingsHubSearchIndex.results(for: query, in: environment)
+        let results = SettingsHubSearchIndex.results(for: query, in: environment, collection: foodCollectionName)
         if results.isEmpty {
             Text("No settings match “\(query)”.")
                 .font(.subheadline)

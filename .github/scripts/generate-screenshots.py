@@ -16,6 +16,7 @@ import sys
 
 SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
            "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
+           "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
 INTERACTION_SCREENS = ("scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",

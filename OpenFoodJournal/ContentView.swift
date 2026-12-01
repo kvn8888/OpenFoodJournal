@@ -14,6 +14,7 @@ enum AppTab: String, CaseIterable, Hashable {
 }
 
 struct ContentView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(UserGoals.self) private var userGoals
     @Environment(ChatService.self) private var chatService
@@ -35,7 +36,7 @@ struct ContentView: View {
             Tab("Journal", image: "JournalTab", value: .journal) {
                 DailyLogView()
             }
-            Tab("Saved Foods", image: "FoodBankTab", value: .foodBank) {
+            Tab(foodCollectionName.title, image: "FoodBankTab", value: .foodBank) {
                 FoodBankView()
             }
             Tab("History", image: "HistoryTab", value: .history) {

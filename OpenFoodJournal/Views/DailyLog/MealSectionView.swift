@@ -4,6 +4,7 @@
 import SwiftUI
 
 struct MealSectionView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(\.ofjAccentTheme) private var accentTheme
     @State private var foodBankMessage: String?
@@ -77,7 +78,7 @@ struct MealSectionView: View {
                 }
                 .accessibilityAddTraits(.isHeader)
             }
-            .alert("Saved Foods", isPresented: Binding(
+            .alert(foodCollectionName.title, isPresented: Binding(
                 get: { foodBankMessage != nil },
                 set: { if !$0 { foodBankMessage = nil } }
             )) {
@@ -104,6 +105,7 @@ struct MealSectionView: View {
 /// Tap and long-press behavior shared by Journal and History. Swipe actions
 /// intentionally live ONLY in MealSectionView, the Journal's List wrapper.
 struct JournalEntryButton: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(NutritionStore.self) private var nutritionStore
     @State private var foodBankMessage: String?
     let entry: NutritionEntry
@@ -123,7 +125,7 @@ struct JournalEntryButton: View {
             Button { onSelect(entry) } label: { Label("Edit", systemImage: "pencil") }
             Button {
                 switch nutritionStore.saveJournalEntryToFoodBank(entry) {
-                case .saved(let food): foodBankMessage = "Saved \(food.name) to Saved Foods."
+                case .saved(let food): foodBankMessage = "Saved \(food.name) to \(foodCollectionName.title)."
                 case .alreadySaved(let food): foodBankMessage = "\(food.name) is already saved. No duplicate was created."
                 case .failed: foodBankMessage = "Could not save this food. Please try again."
                 }
@@ -134,7 +136,7 @@ struct JournalEntryButton: View {
             Divider()
             Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
         }
-        .alert("Saved Foods", isPresented: Binding(
+        .alert(foodCollectionName.title, isPresented: Binding(
             get: { foodBankMessage != nil }, set: { if !$0 { foodBankMessage = nil } }
         )) {
             Button("OK", role: .cancel) { foodBankMessage = nil }
