@@ -94,6 +94,7 @@ struct SettingsHubEnvironmentPage: View {
                 identifierField("iCloud container", MacrosApp.cloudKitContainerIdentifier)
             }
             #if PREVIEW
+            PreviewICloudEventModule()
             PreviewSampleJournalModule()
             #endif
             if environment == .preview {

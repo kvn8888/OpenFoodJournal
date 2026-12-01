@@ -1,0 +1,22 @@
+# Preview iCloud event probe (#191)
+
+Data & Backup shows account availability. Build Environment → Preview diagnostics → iCloud events shows observations from the running Preview app. Apple documents that SwiftData synchronizes with `NSPersistentCloudKitContainer`. TN3164 recommends observing `eventChangedNotification` to determine the state of its operations. [SwiftData synchronization](https://developer.apple.com/documentation/swiftdata/syncing-model-data-across-a-persons-devices) · [TN3164](https://developer.apple.com/documentation/technotes/tn3164-debugging-the-synchronization-of-nspersistentcloudkitcontainer) · [Event fields](https://developer.apple.com/documentation/coredata/nspersistentcloudkitcontainer/event)
+
+The observer subscribes before the existing private Preview store opens. On iOS 27 and later, it compares the event’s store identifier with the active container’s public `storeIdentifier(forConfigurationNamed:)`. When that identifier is unavailable, the event sender must be a public Core Data cloud container whose coordinator owns a store at the exact journal configuration URL. Its store identifier must match the event. A missing or unfamiliar sender is unattributed. [SwiftData store identifier](https://developer.apple.com/documentation/swiftdata/modelcontainer/storeidentifier%28forconfigurationnamed%3A%29) · [Coordinator store lookup](https://developer.apple.com/documentation/coredata/nspersistentstorecoordinator/persistentstore%28for%3A%29)
+
+Start and finish notifications each increment their operation’s count. Only a matched import or export with a successful end time can advance its diagnostic timestamp. A setup, a failure, a local save, and another store’s event supply no transfer time. The probe checks account availability on launch, foreground, and account change. Account changes and unavailable or indeterminate results clear evidence. Late completions that began before the new observation window are discarded. All observations live in memory. The diagnostics display counts and times only. There is no probe telemetry, CloudKit query for records, sync request, journal mutation, or signing change.
+
+## What the hosted checks establish
+
+The Debug screenshot fixture uses in-memory storage with CloudKit disabled. It exercises the customer’s compact disclosure and the “Local only” state. Unit tests supply synthetic event metadata for store matching, setup, failures, starts, completed imports/exports, and stale callbacks. An iOS 27+ test opens an empty temporary SQLite-backed SwiftData store with CloudKit disabled and compares its SwiftData identifier to Core Data’s read-only store UUID metadata. A passing result establishes that identifier correspondence on that test runtime. It cannot establish the source, delivery, or timing of a notification on signed OFJ Preview.
+
+## Signed Preview check
+
+Device evidence for #191 is pending. Use two authorized OFJ Preview TestFlight installations and a dedicated test Apple Account with synthetic journal data. Record only build, OS, matching method, counts, times, and whether the synthetic change arrived.
+
+1. Open Build Environment → Preview diagnostics → iCloud events on each device. Record the displayed account state and starting counts. With account access unavailable, verify that the diagnostics hide transfer observations.
+2. In the authorized synthetic journal on device A, make an ordinary journal edit. Return to the diagnostics. Record any matched export notification and successful export time. Let iCloud schedule the work.
+3. On device B, independently confirm the change appeared in the journal. Record B’s matched import notifications and successful import time. Repeat with B as the origin and A as the receiver. A successful event supports that direction on that device. It does not identify the records in that event or establish full convergence.
+4. Relaunch one app. The previous session’s observations should be gone. In a separately authorized test-account transition, verify that stale times disappear and a later account cannot inherit them.
+
+If the synthetic change arrives but the diagnostic shows only unattributed notifications, record that result and the matching method on that OS build. If there are zero notifications and the change never arrives, the run is inconclusive. Keep the general Settings row account-only until directed observations and actual arrival have been reviewed.
