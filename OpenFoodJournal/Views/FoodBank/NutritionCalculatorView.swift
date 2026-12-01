@@ -124,6 +124,7 @@ struct NutritionCalculatorEditorView: View {
     @State private var brand: String
     @State private var ingredients: [CalculatorIngredient]
     @State private var editingIngredient: CalculatorIngredient?
+    @State private var mappings: [ServingMapping]
     @State private var showDeleteConfirm = false
 
     /// Prefill parameters let the Assistant open this editor with an
@@ -137,6 +138,7 @@ struct NutritionCalculatorEditorView: View {
         onSaved: ((SavedFood) -> Void)? = nil
     ) {
         self.calculator = calculator
+        _mappings = State(initialValue: calculator?.servingMappings ?? [])
         self.onSaved = onSaved
         _name = State(initialValue: prefillName ?? calculator?.name ?? "")
         _brand = State(initialValue: prefillBrand ?? calculator?.brand ?? "")
@@ -155,6 +157,7 @@ struct NutritionCalculatorEditorView: View {
                 identitySection
                 ingredientsSection
                 if isEditing {
+                    FoodMappingEditorSection(mappings: $mappings)
                     deleteSection
                 }
             }
@@ -258,6 +261,7 @@ struct NutritionCalculatorEditorView: View {
             calculator.kind = .calculator
             calculator.calculatorIngredients = ingredients
             calculator.refreshCalculatorNutrition()
+            if calculator.servingMappings != mappings { nutritionStore.updateMappings(on: calculator, to: mappings) }
             saved = calculator
         } else {
             let calculator = SavedFood(

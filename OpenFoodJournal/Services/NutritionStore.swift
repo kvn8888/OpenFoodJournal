@@ -559,13 +559,15 @@ final class NutritionStore {
 
     // MARK: - Serving Mapping Propagation
 
-    /// Deduplicates a mappings array so there's at most one mapping per `from.unit`.
+    /// Deduplicates a mappings array so each pair of units has one conversion.
     /// When duplicates exist, the last one wins (most recently added/edited).
     static func dedupMappings(_ mappings: [ServingMapping]) -> [ServingMapping] {
-        var seen: [String: Int] = [:]  // from.unit → index in result
+        var seen: [[String]: Int] = [:]
         var result: [ServingMapping] = []
         for mapping in mappings {
-            let key = mapping.from.unit.lowercased().trimmingCharacters(in: .whitespaces)
+            let key = [mapping.from.unit, mapping.to.unit].map {
+                $0.trimmingCharacters(in: .whitespaces).lowercased()
+            }.sorted()
             if let existingIndex = seen[key] {
                 // Replace the earlier mapping with this newer one
                 result[existingIndex] = mapping
