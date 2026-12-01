@@ -3,6 +3,7 @@
 set -euo pipefail
 
 python3 .github/scripts/test-preview-validation-reuse.py
+python3 .github/scripts/test-preview-uat-notes.py
 python3 .github/scripts/test-widget-signing.py
 
 fixture_root="$(mktemp -d)"

@@ -421,6 +421,18 @@ iOS App (SwiftData + CloudKit)
 
 When a user has enabled Turso mirroring and provides credentials, use `.agents/skills/openfoodjournal/scripts/turso_debug.py` for read-only SQL inspection. It accepts `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`, common `LIBSQL_*` aliases, `.env` by default, or `--url` / `--token`. It supports: `summary`, `day YYYY-MM-DD`, `entry UUID`, `food-search TEXT`, `healthkit-pending`, `ai-events` with provider/status/operation/run/request filters, legacy `gemini-failures`, `typed-args-smoke-test`, and `raw-sql "SELECT ..."` (SELECT-only unless `--allow-write` is passed). `ai-events` excludes `payload_json` unless `--include-payload` is explicit.
 
+## Preview UAT descriptions
+
+When preparing a Preview with user-visible changes, prefer updating
+`metadata/preview/what-to-test.txt` in the same PR. Each feature section needs a
+clear change heading, `Where:` (exact tab/menu), `Test:` (concrete actions), and
+`Expected:` (observable result/benefit and limitations). Keep total under 4,000
+characters including the generated version/build title. If curated notes are absent,
+stale, malformed or oversized, the job summary warns and the workflow uses
+generated per-commit notes instead; never block Preview solely for notes. The protected workflow sends valid curated
+notes to internal TestFlight and the Preview release manifest; public What's
+New is separate. See [release workflow](../../../docs/cloud-release-workflow.md).
+
 ## GitHub Project Board
 
 Use `.agents/skills/openfoodjournal/scripts/github_project_board.py` to inspect
