@@ -13,6 +13,8 @@ on:
       - '.github/workflows/assistant-native-menu-recording.yml'
       - '.github/scripts/record-assistant-native-menus.py'
       - '.github/scripts/test-assistant-native-menu-recording.py'
+      - '.github/scripts/record-assistant-native-menus.py'
+      - '.github/scripts/test-assistant-native-menu-recording.py'
 
 permissions:
   contents: read
