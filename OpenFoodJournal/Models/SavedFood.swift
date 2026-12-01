@@ -261,6 +261,7 @@ final class SavedFood {
     var emoji: String?             // Optional user-visible Saved Foods icon
     // The original PNG is an immutable private CKAsset. Only its identity syncs here.
     var iconGenerationID: UUID?
+    var pendingIconReferenceData: Data?
     var iconReferenceData: Data?
     var iconReference: AssistantPhotoReference? {
         iconReferenceData.flatMap { try? JSONDecoder().decode(AssistantPhotoReference.self, from: $0) }

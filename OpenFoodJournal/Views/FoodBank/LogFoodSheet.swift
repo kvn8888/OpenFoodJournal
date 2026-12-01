@@ -174,9 +174,9 @@ struct LogFoodSheet: View {
                     EditFoodSheet(food: food)
                 }
             }
-            .task(id: food.iconGenerationID) {
+            .task(id: expandedIconKey) {
                 fullIcon = nil
-                guard food.iconGenerationID != nil,
+                guard expandedIconKey != nil,
                       let data = try? await nutritionStore.iconStore?.iconOriginal(for: food),
                       !Task.isCancelled, let image = UIImage(data: data) else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { fullIcon = image }
@@ -242,6 +242,12 @@ struct LogFoodSheet: View {
                 .foregroundStyle(.secondary)
                 .matchedGeometryEffect(id: "brand", in: headerGeometry)
         }
+    }
+
+    // No remote request or generation for legacy thumbnail-only foods.
+    private var expandedIconKey: Data? {
+        guard expanded, useGeneratedIconImages || food.normalizedEmoji == nil else { return nil }
+        return food.iconReferenceData ?? food.iconGenerationID.map { Data($0.uuidString.utf8) }
     }
 
     private func foodArt(size: CGFloat) -> some View {

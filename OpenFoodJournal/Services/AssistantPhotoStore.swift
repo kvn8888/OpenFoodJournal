@@ -124,9 +124,10 @@ final class AssistantPhotoStore {
     }
 
     func retireIcon(on food: SavedFood) {
-        if let reference = food.iconReferenceData {
+        for reference in Set([food.iconReferenceData, food.pendingIconReferenceData].compactMap { $0 }) {
             context.insert(AssistantPhotoDeletion(referenceData: reference))
         }
+        food.pendingIconReferenceData = nil
         food.iconReferenceData = nil
         food.iconGenerationID = nil
         schedule()
@@ -150,16 +151,20 @@ final class AssistantPhotoStore {
             let bytes = try Data(contentsOf: file)
             let owner = try await remote.owner()
             guard !food.isDeleted, food.modelContext != nil, food.iconGenerationID == generation else { continue }
-            let ref = food.iconReference ?? AssistantPhotoReference(id: generation, owner: owner,
+            let intent = food.pendingIconReferenceData.flatMap { try? JSONDecoder().decode(AssistantPhotoReference.self, from: $0) }
+            let ref = intent ?? food.iconReference ?? AssistantPhotoReference(id: generation, owner: owner,
                 digest: Data(SHA256.hash(data: bytes)), count: bytes.count)
             guard ref.owner == owner, ref.verifies(bytes) else { continue }
             let referenceData = try JSONEncoder().encode(ref)
-            food.iconReferenceData = referenceData
+            food.pendingIconReferenceData = referenceData
             try context.save()
             try await remote.upload(bytes, preview: thumbnail, reference: ref)
             let receipt = try await remote.fetch(ref, preview: false)
             guard ref.verifies(receipt) else { throw AssistantPhotoError.invalid }
             if food.modelContext != nil, !food.isDeleted, food.iconGenerationID == generation {
+                food.iconReferenceData = referenceData
+                food.pendingIconReferenceData = nil
+                try context.save()
                 await cache.putPhoto(bytes, id: generation, date: food.generatedIconImageUpdatedAt ?? .now)
             } else {
                 context.insert(AssistantPhotoDeletion(referenceData: referenceData))

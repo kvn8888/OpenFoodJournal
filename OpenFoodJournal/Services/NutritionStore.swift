@@ -446,7 +446,9 @@ final class NutritionStore {
 
         for record in backup.savedFoods {
             if let food = foodsByID[record.id] {
-                if food.iconReferenceData != record.iconReferenceData { iconStore?.retireIcon(on: food) }
+                if food.iconReferenceData != record.iconReferenceData || food.pendingIconReferenceData != nil {
+                    iconStore?.retireIcon(on: food)
+                }
                 record.apply(to: food)
                 summary.updatedSavedFoods += 1
             } else {
