@@ -339,3 +339,16 @@ register/create only the Preview extension App ID/profile. Apple access
 failure stops the upload; no credentials are logged. See
 [widget designs](widget-designs.md#native-target-and-release-isolation)
 for exact IDs, guards, API references and validation.
+
+### Detailed Preview TestFlight descriptions
+
+Every changed Preview source tree must update `metadata/preview/what-to-test.txt`
+with human-authored UAT instructions: a concrete feature/change heading, the exact
+screen or Settings path on the `Where:` line, a reproducible `Test:` action, and the
+observable `Expected:` behavior/benefit (including limitations or review gates).
+The protected Preview workflow checks that the file changed since the last
+successful Preview tag (same-tree retry is allowed), prefixes the version/build,
+and validates the 4,000-character TestFlight limit. This is the actual What to
+Test field and immutable Preview prerelease; it is not generic git history or the
+public What's New marketing copy. The latter remains separately generated from
+source evidence. Do not ship a changed Preview tree with stale or abstract UAT notes.
