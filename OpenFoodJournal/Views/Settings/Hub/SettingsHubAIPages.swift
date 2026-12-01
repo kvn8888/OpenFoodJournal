@@ -115,6 +115,7 @@ struct SettingsHubKeyStatusRow: View {
 // MARK: - Assistant
 
 struct SettingsHubAssistantPage: View {
+    @AppStorage(AssistantComposerMenuExperiment.storageKey) private var menuExperimentRawValue = AssistantComposerMenuExperiment.custom.rawValue
     @AppStorage(AIProviderSettings.assistantProviderKey) private var providerRawValue = ""
     @AppStorage(ChatModelPreference.storageKey) private var tierRawValue = ChatModelPreference.fast.rawValue
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var contextRawValue = ChatContextBudget.balanced.rawValue
@@ -210,6 +211,16 @@ struct SettingsHubAssistantPage: View {
                 SettingsHubPickerRow(icon: .settings, title: "Context", selection: $contextRawValue, identifier: "settings.context-budget") {
                     ForEach(ChatContextBudget.allCases) { budget in
                         Text(budget.displayName).tag(budget.rawValue)
+                    }
+                }
+            }
+
+            if OFJBuildEnvironment.current != .release {
+                SettingsHubModule("Composer menu experiment", footer: "Preview comparison only. The current custom morph remains the default. Compare system menus and matched-source modifier orders on iOS 27.") {
+                    SettingsHubPickerRow(icon: .settings, title: "Menu presentation", selection: $menuExperimentRawValue, identifier: "settings.assistant.menu-experiment") {
+                        ForEach(AssistantComposerMenuExperiment.allCases) { variant in
+                            Text(variant.title).tag(variant.rawValue)
+                        }
                     }
                 }
             }

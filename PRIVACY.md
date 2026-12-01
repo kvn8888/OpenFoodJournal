@@ -18,6 +18,10 @@ The App may store:
 
 This information is stored locally with SwiftData and may sync through your Apple iCloud private database. OpenFoodJournal does not operate an account service and does not have access to your private iCloud database.
 
+### Temporary Chat (Preview)
+
+Temporary Chat is a text-only, session-memory feature in OFJ Preview. Its messages and replies are not saved to the App's conversation history, iCloud, backup, or App diagnostics and usage totals. It does not use Journal or Apple Health data, attachments, custom instructions, saved prompts, web research, or write actions. Leaving or ending the session, or backgrounding the App, discards its in-app transcript. The selected AI provider still receives the submitted text and the prior turns needed for the reply; it may retain or bill requests according to its own policies. Temporary Chat does not imply provider-side deletion, zero retention, or anonymity.
+
 ### Camera, Photo, and File Inputs
 
 When you scan food or a nutrition label, the App sends the selected images directly from your device to the AI provider you configured so it can return an editable nutrition estimate. Scan images are not retained as raw scan photos after the request completes.

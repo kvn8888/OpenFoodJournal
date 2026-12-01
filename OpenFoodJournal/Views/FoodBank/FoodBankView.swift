@@ -465,6 +465,8 @@ struct FoodBankView: View {
         } label: {
             Image(systemName: "plus")
         }
+        .accessibilityLabel("Add saved food")
+        .accessibilityIdentifier("saved-foods.menu.add")
     }
 
     private func foodIconActionTitle(for food: SavedFood) -> String {
@@ -509,6 +511,8 @@ struct FoodBankView: View {
                   ? "line.3.horizontal.decrease.circle"
                   : "line.3.horizontal.decrease.circle.fill")
         }
+        .accessibilityLabel("Filter by brand")
+        .accessibilityIdentifier("saved-foods.menu.brand")
     }
 
     // MARK: - Sort Menu
@@ -525,6 +529,8 @@ struct FoodBankView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
         }
+        .accessibilityLabel("Sort saved foods")
+        .accessibilityIdentifier("saved-foods.menu.sort")
     }
 
     private var resultSummaryRow: some View {

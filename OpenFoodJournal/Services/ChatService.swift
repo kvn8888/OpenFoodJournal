@@ -223,6 +223,9 @@ final class ChatService {
     private(set) var activePhaseStartedAt: Date?
     private(set) var visibleReasoningSummary = ""
     private(set) var titleGenerationThreadIDs: Set<UUID> = []
+    /// Exclusive, non-persistent Preview session. No durable run may start
+    /// until it is released; its provider callbacks never touch ChatService.
+    private(set) var temporarySession: AssistantTemporarySession?
 
     // MARK: Dependencies
 
@@ -233,6 +236,7 @@ final class ChatService {
     @ObservationIgnored private let healthKitService: any ChatHealthDataProviding
     @ObservationIgnored private let tursoMirror: TursoMirrorService?
     @ObservationIgnored private let diagnosticSink: (any AIDiagnosticWriting)?
+    @ObservationIgnored private let temporaryProxyFactory: (AssistantModelSelection, URLSession) throws -> any ChatModelProxy
     @ObservationIgnored private let modelProxyFactory: (AssistantModelSelection) throws -> any ChatModelProxy
     @ObservationIgnored private let webSearchProviderFactory: (AssistantModelSelection) throws -> any ChatWebSearchProviding
     @ObservationIgnored private let apiKeyProvider: (AssistantProvider) -> String?
@@ -286,7 +290,7 @@ final class ChatService {
     private(set) var queuedCompactionThreadIDs: Set<UUID> = []
 
     func requestCompaction(in thread: ChatThread) {
-        guard !hasActiveRun else { return }
+        guard temporarySession == nil, !hasActiveRun else { return }
         queuedCompactionThreadIDs.insert(thread.id)
     }
 
@@ -346,6 +350,16 @@ final class ChatService {
             )
         }
         self.modelProxyFactory = resolvedModelProxyFactory
+        self.temporaryProxyFactory = { selection, session in
+            if let modelProxyFactory {
+                return try modelProxyFactory(selection)
+            }
+            return try ConfiguredChatModelProxyFactory.make(
+                selection: selection,
+                session: session,
+                apiKeyProvider: resolvedAPIKeyProvider
+            )
+        }
         self.webSearchProviderFactory = webSearchProviderFactory ?? { selection in
             try ConfiguredChatWebSearchProviderFactory.make(selection: selection, session: liveSession) {
                 try resolvedModelProxyFactory(selection)
@@ -420,6 +434,42 @@ final class ChatService {
 
     var hasActiveRun: Bool { activeRunTask != nil || activeRunID != nil }
 
+    /// Preview-only v1: separate HTTP session and provider-neutral text values,
+    /// no SwiftData objects, normal context, research, tools or diagnostics.
+    @discardableResult
+    func beginTemporaryChat() -> Bool {
+        guard OFJBuildEnvironment.current != .release,
+              temporarySession == nil, !hasActiveRun, !isStreaming,
+              titleGenerationThreadIDs.isEmpty, hasAPIKey else { return false }
+        let selection = requestConfigProvider(nil).primary
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 180
+        let transport = URLSession(configuration: config)
+        do {
+            let proxy = try temporaryProxyFactory(selection, transport)
+            temporarySession = AssistantTemporarySession(
+                providerName: selection.provider.displayName,
+                modelName: selection.descriptor.displayName,
+                proxy: proxy,
+                transport: transport
+            )
+            return true
+        } catch {
+            transport.invalidateAndCancel()
+            return false
+        }
+    }
+
+    func endTemporaryChat() {
+        temporarySession?.end()
+        temporarySession = nil
+    }
+
     /// Claims the single app-wide run gate and durably acknowledges a send
     /// before configuration, context construction, or networking begins.
     @discardableResult
@@ -432,7 +482,7 @@ final class ChatService {
         let submissionStartedTick = monotonicClock.now
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty else { return .rejectedEmpty }
-        guard activeRunTask == nil, activeRunID == nil, !isStreaming else { return .rejectedBusy }
+        guard temporarySession == nil, activeRunTask == nil, activeRunID == nil, !isStreaming else { return .rejectedBusy }
 
         repairMessageOrdering(in: thread)
         let config = requestConfigProvider(nil)
@@ -557,7 +607,7 @@ final class ChatService {
         let startedTick = monotonicClock.now
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty else { return .rejectedEmpty }
-        guard activeRunTask == nil, activeRunID == nil, !isStreaming else { return .rejectedBusy }
+        guard temporarySession == nil, activeRunTask == nil, activeRunID == nil, !isStreaming else { return .rejectedBusy }
         guard message.role == .user, message.thread?.id == thread.id else {
             return .persistenceFailed("Only a user message in this conversation can be edited.")
         }
@@ -709,7 +759,7 @@ final class ChatService {
     /// Requests a short provider-generated title without exposing tools or
     /// attachments. The existing title is retained if regeneration fails.
     func regenerateTitle(in thread: ChatThread) async {
-        guard !titleGenerationThreadIDs.contains(thread.id) else { return }
+        guard temporarySession == nil, !titleGenerationThreadIDs.contains(thread.id) else { return }
         let previousTitle = thread.title
         titleGenerationThreadIDs.insert(thread.id)
         defer { titleGenerationThreadIDs.remove(thread.id) }
@@ -781,7 +831,7 @@ final class ChatService {
     /// Re-attempts a reply for a thread that ended without a model message
     /// (e.g. after a network failure mid-loop). Does not add a user message.
     func retry(in thread: ChatThread) async {
-        guard activeRunTask == nil, !isStreaming,
+        guard temporarySession == nil, activeRunTask == nil, !isStreaming,
               let last = thread.safeMessages.last, last.role != .model else { return }
         await performStreamReply(in: thread)
     }
@@ -790,7 +840,7 @@ final class ChatService {
     /// writes are never eligible: an interrupted or ambiguous write must go
     /// through a fresh approval path instead of being replayed automatically.
     func retryFailedStep(in thread: ChatThread) async {
-        guard activeRunTask == nil, !isStreaming else { return }
+        guard temporarySession == nil, activeRunTask == nil, !isStreaming else { return }
         guard let failedRun = (thread.agentRuns ?? [])
             .filter({ $0.state == .failed && $0.retryableFailure })
             .max(by: { $0.updatedAt < $1.updatedAt }) else {
@@ -812,7 +862,7 @@ final class ChatService {
     /// model reply and any tool activity after it. Optionally overrides the
     /// model tier for this one request.
     func regenerate(in thread: ChatThread, using override: ChatModelPreference? = nil) async {
-        guard activeRunTask == nil, !isStreaming,
+        guard temporarySession == nil, activeRunTask == nil, !isStreaming,
               let lastUser = thread.safeMessages.last(where: { $0.role == .user })
         else { return }
 
@@ -866,6 +916,7 @@ final class ChatService {
     }
 
     func applicationDidEnterBackground() {
+        endTemporaryChat()
         applicationIsBackgrounded = true
         guard activeRun != nil,
               activeRunTask != nil,
@@ -892,7 +943,7 @@ final class ChatService {
     /// Continues a thread whose prior run was interrupted by app termination
     /// or background eviction. SwiftData history remains the source of truth.
     func resumeInterruptedRun(in thread: ChatThread) async {
-        guard activeRunTask == nil, !isStreaming else { return }
+        guard temporarySession == nil, activeRunTask == nil, !isStreaming else { return }
         let interruptedRun = (thread.agentRuns ?? [])
             .filter { $0.state == .interrupted }
             .max { $0.updatedAt < $1.updatedAt }
