@@ -85,9 +85,7 @@ struct CompositeFoodBuilderView: View {
             ) {
                 Button("Delete", role: .destructive) {
                     if let food {
-                        modelContext.delete(food)
-                        try? modelContext.save()
-                        tursoMirror.scheduleMirror(reason: "composite_deleted")
+                        nutritionStore.delete(food)
                     }
                     dismiss()
                 }

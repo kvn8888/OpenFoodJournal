@@ -188,9 +188,7 @@ struct NutritionCalculatorEditorView: View {
             ) {
                 Button("Delete", role: .destructive) {
                     if let calculator {
-                        modelContext.delete(calculator)
-                        try? modelContext.save()
-                        tursoMirror.scheduleMirror(reason: "nutrition_calculator_deleted")
+                        nutritionStore.delete(calculator)
                     }
                     dismiss()
                 }

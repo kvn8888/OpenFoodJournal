@@ -33,6 +33,8 @@ final class NutritionStore {
     @ObservationIgnored
     private let isHealthSyncEnabled: () -> Bool
     @ObservationIgnored
+    var iconStore: AssistantPhotoStore?
+    @ObservationIgnored
     private weak var foodImageGenerationQueue: (any SavedFoodImageGenerationQueuing)?
     /// Bumped on every write so SwiftUI views that read it re-evaluate their computed properties
     private(set) var changeCount = 0
@@ -270,6 +272,12 @@ final class NutritionStore {
 
     // MARK: - Delete
 
+    func delete(_ food: SavedFood) {
+        iconStore?.retireIcon(on: food)
+        modelContext.delete(food)
+        _ = save(mirrorReason: "saved_food_deleted")
+    }
+
     func delete(_ entry: NutritionEntry) {
         let entryID = entry.id
         modelContext.delete(entry)
@@ -438,6 +446,7 @@ final class NutritionStore {
 
         for record in backup.savedFoods {
             if let food = foodsByID[record.id] {
+                if food.iconReferenceData != record.iconReferenceData { iconStore?.retireIcon(on: food) }
                 record.apply(to: food)
                 summary.updatedSavedFoods += 1
             } else {

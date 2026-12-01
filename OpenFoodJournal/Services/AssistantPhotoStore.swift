@@ -13,12 +13,14 @@ final class AssistantPhotoDeletion {
 final class AssistantPhotoStore {
     let cache: AssistantPhotoCache
     let remote: any AssistantPhotoRemote
+    let iconStagingDirectory: URL?
     private let context: ModelContext
     private var worker: Task<Void, Never>?
     private var pass: Task<Void, Error>?
     private var needsPass = false
 
-    init(context: ModelContext, cache: AssistantPhotoCache, remote: any AssistantPhotoRemote) {
+    init(context: ModelContext, cache: AssistantPhotoCache, remote: any AssistantPhotoRemote, iconStagingDirectory: URL? = nil) {
+        self.iconStagingDirectory = iconStagingDirectory
         self.context = context
         self.cache = cache
         self.remote = remote
@@ -55,6 +57,7 @@ final class AssistantPhotoStore {
                 try context.save()
             }
         }
+        try await uploadPendingIcons()
         var descriptor = FetchDescriptor<ChatAttachment>(
             predicate: #Predicate { !$0.photoOffloaded && $0.mimeType.starts(with: "image/") },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
@@ -98,6 +101,82 @@ final class AssistantPhotoStore {
             }
             await cache.putPhoto(bytes, id: ref.id, date: date)
         }
+    }
+
+    /// Stage locally before publishing the generation ID. A failed iCloud operation can
+    /// retry on foreground without paying for a second generation or syncing inline bytes.
+    func replaceIcon(on food: SavedFood, original: Data?) throws {
+        var generation: UUID?
+        if let original, let directory = iconStagingDirectory {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var staging = directory
+            var options = URLResourceValues()
+            options.isExcludedFromBackup = true
+            try staging.setResourceValues(options)
+            let id = UUID()
+            let file = directory.appendingPathComponent(food.id.uuidString + "_" + id.uuidString)
+            try original.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            generation = id
+        }
+        retireIcon(on: food)
+        food.iconGenerationID = generation
+        schedule()
+    }
+
+    func retireIcon(on food: SavedFood) {
+        if let reference = food.iconReferenceData {
+            context.insert(AssistantPhotoDeletion(referenceData: reference))
+        }
+        food.iconReferenceData = nil
+        food.iconGenerationID = nil
+        schedule()
+    }
+
+    private func uploadPendingIcons() async throws {
+        guard let directory = iconStagingDirectory,
+              FileManager.default.fileExists(atPath: directory.path) else { return }
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil,
+                                                                options: [.skipsHiddenFiles])
+        for file in files {
+            let ids = file.lastPathComponent.split(separator: "_").compactMap { UUID(uuidString: String($0)) }
+            guard ids.count == 2 else { continue }
+            let foodID = ids[0], generation = ids[1]
+            let query = FetchDescriptor<SavedFood>(predicate: #Predicate { $0.id == foodID })
+            guard let food = try context.fetch(query).first, food.iconGenerationID == generation,
+                  let thumbnail = food.generatedIconImageData else {
+                try FileManager.default.removeItem(at: file)
+                continue
+            }
+            let bytes = try Data(contentsOf: file)
+            let owner = try await remote.owner()
+            guard !food.isDeleted, food.modelContext != nil, food.iconGenerationID == generation else { continue }
+            let ref = food.iconReference ?? AssistantPhotoReference(id: generation, owner: owner,
+                digest: Data(SHA256.hash(data: bytes)), count: bytes.count)
+            guard ref.owner == owner, ref.verifies(bytes) else { continue }
+            let referenceData = try JSONEncoder().encode(ref)
+            food.iconReferenceData = referenceData
+            try context.save()
+            try await remote.upload(bytes, preview: thumbnail, reference: ref)
+            let receipt = try await remote.fetch(ref, preview: false)
+            guard ref.verifies(receipt) else { throw AssistantPhotoError.invalid }
+            if food.modelContext != nil, !food.isDeleted, food.iconGenerationID == generation {
+                await cache.putPhoto(bytes, id: generation, date: food.generatedIconImageUpdatedAt ?? .now)
+            } else {
+                context.insert(AssistantPhotoDeletion(referenceData: referenceData))
+                try context.save()
+                schedule()
+            }
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
+    func iconOriginal(for food: SavedFood) async throws -> Data {
+        if let id = food.iconGenerationID, let directory = iconStagingDirectory {
+            let file = directory.appendingPathComponent(food.id.uuidString + "_" + id.uuidString)
+            if let data = try? Data(contentsOf: file) { return data }
+        }
+        guard let ref = food.iconReference else { throw AssistantPhotoError.unavailable }
+        return try await original(ref, date: food.generatedIconImageUpdatedAt ?? .now)
     }
 
     func queueDeletion(_ attachments: [ChatAttachment]) {

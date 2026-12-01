@@ -237,7 +237,8 @@ struct MacrosApp: App {
             let root = URL.cachesDirectory.appendingPathComponent("AssistantPhotos", isDirectory: true)
             _chatService.wrappedValue.photoStore = AssistantPhotoStore(
                 context: container.mainContext, cache: AssistantPhotoCache(root: root),
-                remote: AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier)
+                remote: AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier),
+                iconStagingDirectory: URL.applicationSupportDirectory.appendingPathComponent("PendingFoodIcons")
             )
         }
 
@@ -254,6 +255,9 @@ struct MacrosApp: App {
             }
         }
         #endif
+
+        store.iconStore = _chatService.wrappedValue.photoStore
+        scanService.iconStore = store.iconStore
 
         // Ensure the Preferences singleton exists in SwiftData
         _ = Preferences.current(in: container.mainContext)

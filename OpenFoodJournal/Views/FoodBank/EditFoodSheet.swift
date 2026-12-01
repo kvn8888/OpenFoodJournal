@@ -16,6 +16,7 @@ struct EditFoodSheet: View {
     @Environment(TursoMirrorService.self) private var tursoMirror
 
     // ── The food being edited (Bindable allows two-way binding to @Model properties)
+    @Environment(NutritionStore.self) private var nutritionStore
     @Bindable var food: SavedFood
 
     // ── Local state for text fields (buffered until Save) ─────────
@@ -104,10 +105,7 @@ struct EditFoodSheet: View {
                 titleVisibility: .visible
             ) {
                 Button("Delete", role: .destructive) {
-                    let foodId = food.id
-                    modelContext.delete(food)
-                    try? modelContext.save()
-                    tursoMirror.scheduleMirror(reason: "saved_food_deleted")
+                    nutritionStore.delete(food)
                     dismiss()
                 }
             } message: {
