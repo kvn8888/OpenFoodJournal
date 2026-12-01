@@ -1,9 +1,9 @@
-Temporary Chat — fixed inline conversation mode
-Where: Assistant tab, top-right eye-slash button.
-Test: Type an unsent regular draft (with an optional staged photo), enter Temporary Chat, send a short test message, and tap the eye icon again. Reopen Temporary Chat and check the history sidebar.
-Expected: The existing Assistant screen and composer stay in place; only the selected mode icon and concise no-history notice change. The regular thread/draft/photo are restored on exit and temporary messages never appear in history or iCloud. Temporary mode is text-only; other controls are visibly unavailable, and the configured AI provider's retention policy still applies.
+iCloud account status — compact native row
+Where: Journal → Settings → Data & Backup → iCloud.
+Test: Open Data & Backup, expand the single iCloud row, then collapse it. If Check account again is offered, tap it.
+Expected: A native disclosure replaces the long paragraph and permanently unavailable transfer row. Account availability is clearly distinguished from completed synchronization. Rechecking does not force a transfer; local-only stores are labeled Local only.
 
-Preview release descriptions — detailed tester guidance
-Where: TestFlight → OFJ Preview → this build's What to Test.
-Test: Use the screen paths and actions above to exercise the inline Temporary Chat regression.
-Expected: You can see exactly where to go, how to reproduce the changed flow, and the expected behavior. This release-note workflow change adds no new app screen.
+Preview iCloud event attribution — diagnostic spike, not a customer-facing sync claim
+Where: Settings → Build Environment → Preview diagnostics → iCloud events.
+Test: On authorized OFJ Preview installations with a dedicated synthetic test journal on two devices using the same test Apple Account, note the starting counts. Make an ordinary synthetic journal edit on device A; let iCloud schedule the transfer and confirm it arrives independently on B. Compare matched export observations on A with matched import observations on B; repeat in the other direction. Relaunch to verify prior session observations disappear.
+Expected: Only successfully completed import/export events attributed to the actual journal store advance the observed timestamps. Setup, failures, unattributed events, and stale account observations do not. If the journal change arrives but events are unattributed, record that outcome; if neither a change nor events arrive, the result is inconclusive. No journal values, raw identifiers, or telemetry are recorded by the probe, and no Last synced claim is made until evidence is reviewed.
