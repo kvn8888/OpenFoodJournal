@@ -3,18 +3,24 @@
 set -euo pipefail
 
 project="OpenFoodJournal.xcodeproj"
-scheme="OpenFoodJournal"
 
 build_settings() {
+  local configuration="$1"
+  local requested_target="${2:-OpenFoodJournal}"
   xcodebuild \
     -project "${project}" \
-    -scheme "${scheme}" \
-    -configuration "$1" \
-    -destination generic/platform=iOS \
+    -target "${requested_target}" \
+    -configuration "${configuration}" \
+    -sdk iphoneos \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY= \
-    -showBuildSettings
+    -showBuildSettings | awk -v target="${requested_target}" '
+      /^[[:space:]]*Build settings for action / {
+        selected = ($0 ~ (" and target " target ":$")); next
+      }
+      selected { print }
+    '
 }
 
 setting_value() {
@@ -60,6 +66,9 @@ assert_flag_absent() {
 debug_settings="$(build_settings Debug)"
 preview_settings="$(build_settings Preview)"
 release_settings="$(build_settings Release)"
+widget_debug="$(build_settings Debug OpenFoodJournalWidgets)"
+widget_preview="$(build_settings Preview OpenFoodJournalWidgets)"
+widget_release="$(build_settings Release OpenFoodJournalWidgets)"
 
 # Debug (OFJ Dev — local Xcode sandbox)
 assert_setting "${debug_settings}" PRODUCT_BUNDLE_IDENTIFIER k3vnc.OpenFoodJournal.dev
@@ -88,11 +97,35 @@ assert_setting "${release_settings}" TARGETED_DEVICE_FAMILY "1,2"
 assert_flag_absent "${release_settings}" SWIFT_ACTIVE_COMPILATION_CONDITIONS DEBUG
 assert_flag_absent "${release_settings}" SWIFT_ACTIVE_COMPILATION_CONDITIONS PREVIEW
 
+# Native extension must remain within its host lane and have no shared data
+# capabilities. The URL scheme is likewise different for each installed app.
+assert_setting "${debug_settings}" OFJ_WIDGET_URL_SCHEME ofj-dev-widget
+assert_setting "${preview_settings}" OFJ_WIDGET_URL_SCHEME ofj-preview-widget
+assert_setting "${release_settings}" OFJ_WIDGET_URL_SCHEME ofj-widget
+assert_setting "${widget_debug}" PRODUCT_BUNDLE_IDENTIFIER k3vnc.OpenFoodJournal.dev.widgets
+assert_setting "${widget_preview}" PRODUCT_BUNDLE_IDENTIFIER k3vnc.OpenFoodJournal.preview.widgets
+assert_setting "${widget_release}" PRODUCT_BUNDLE_IDENTIFIER k3vnc.OpenFoodJournal.widgets
+for widget in "${widget_debug}" "${widget_preview}" "${widget_release}"; do
+  assert_setting "${widget}" APPLICATION_EXTENSION_API_ONLY YES
+  assert_setting "${widget}" SKIP_INSTALL YES
+  assert_setting "${widget}" CODE_SIGN_ENTITLEMENTS ""
+  assert_setting "${widget}" INFOPLIST_FILE OpenFoodJournalWidgets/Info.plist
+done
+assert_flag_present "${widget_debug}" SWIFT_ACTIVE_COMPILATION_CONDITIONS DEBUG
+assert_flag_absent "${widget_debug}" SWIFT_ACTIVE_COMPILATION_CONDITIONS PREVIEW
+assert_flag_present "${widget_preview}" SWIFT_ACTIVE_COMPILATION_CONDITIONS PREVIEW
+assert_flag_absent "${widget_preview}" SWIFT_ACTIVE_COMPILATION_CONDITIONS DEBUG
+assert_flag_absent "${widget_release}" SWIFT_ACTIVE_COMPILATION_CONDITIONS DEBUG
+assert_flag_absent "${widget_release}" SWIFT_ACTIVE_COMPILATION_CONDITIONS PREVIEW
+
 # Keep MARKETING_VERSION synchronized across all configurations.
 debug_version="$(setting_value "${debug_settings}" MARKETING_VERSION)"
 preview_version="$(setting_value "${preview_settings}" MARKETING_VERSION)"
 release_version="$(setting_value "${release_settings}" MARKETING_VERSION)"
-if [[ "${debug_version}" != "${release_version}" || "${preview_version}" != "${release_version}" ]]; then
+if [[ "${debug_version}" != "${release_version}" || "${preview_version}" != "${release_version}" ||
+      "$(setting_value "${widget_debug}" MARKETING_VERSION)" != "${debug_version}" ||
+      "$(setting_value "${widget_preview}" MARKETING_VERSION)" != "${preview_version}" ||
+      "$(setting_value "${widget_release}" MARKETING_VERSION)" != "${release_version}" ]]; then
   echo "MARKETING_VERSION mismatch across configurations: Debug=${debug_version}, Preview=${preview_version}, Release=${release_version}." >&2
   exit 1
 fi

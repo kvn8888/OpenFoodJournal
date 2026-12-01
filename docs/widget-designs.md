@@ -54,6 +54,68 @@ installs. WidgetKit schedules timeline refresh and may defer updates, so
 visible dates are calendar entry dates, not sync or journal freshness claims.
 Do not claim actual system rendering from a reference gallery PNG.
 
+## Native target and release isolation
+
+The native `OpenFoodJournalWidgets` App Extension uses the shared
+`OFJWidgetPresentation.swift` source, a date-only WidgetKit provider with
+successive local-midnight timeline entries, and ten unique kind identifiers.
+The host app embeds exactly one app extension. The extension has no
+entitlements file, App Group or private-data capability.
+
+| Lane | Widget extension ID | URL scheme | Signing |
+|---|---|---|---|
+| Debug | `k3vnc.OpenFoodJournal.dev.widgets` | `ofj-dev-widget` | unsigned hosted CI; separately provisioned only if needed |
+| Preview | `k3vnc.OpenFoodJournal.preview.widgets` | `ofj-preview-widget` | Preview App Store profile |
+| Release | `k3vnc.OpenFoodJournal.widgets` | `ofj-widget` | separately approved production App Store profile |
+
+Both signed lanes require a separate profile covering the widget ID and the
+**same existing distribution certificate** as the matching host profile.
+Use an App Store profile, team `83B48K23H4`, explicit widget App ID,
+no HealthKit, CloudKit, App Group, shared Keychain, or push capability.
+The existing main app profile and its data isolation remain unchanged.
+Set the protected environment secret `APPLE_WIDGET_PROVISIONING_PROFILE_B64`
+to the lane-specific profile when available.
+
+Owner authorization extends **only** to Preview's protected
+`testflight-internal` job running on `refs/heads/testflight` after
+validation of the Preview app record. If the dedicated widget profile secret is
+absent, `.github/scripts/resolve-preview-widget-profile.py` uses the existing
+ASC team key and parent profile to resolve an exact existing Preview App ID
+and a matching active App Store profile. It reuses valid profiles; if missing,
+it checks the parent's existing certificate and creates only that literal
+Preview App ID/profile, rereading on a create conflict. It does not create,
+revoke, replace or edit certificates; assign capabilities; mutate other App IDs;
+or change GitHub secrets. Credentials, JWTs, raw Apple responses and profile
+bytes never enter logs/artifacts. No production API mutations are authorized.
+
+The resolver uses publicly documented
+[Bundle ID listing](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-bundleids),
+[Bundle ID registration](https://developer.apple.com/documentation/appstoreconnectapi/post-v1-bundleids),
+[bundle-specific profiles](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-bundleids-_id_-profiles),
+[certificate listing](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-certificates),
+[profile creation](https://developer.apple.com/documentation/appstoreconnectapi/post-v1-profiles),
+and [ES256 team-key JWT authentication](https://developer.apple.com/documentation/appstoreconnectapi/generating-tokens-for-api-requests).
+It is fail-closed on malformed responses, permission errors, unexpected IDs,
+certificate mismatch, missing/expired profile, or shared/sensitive entitlements.
+Offline fixtures cover reuse, missing resource creation, conflict reread,
+wrong lane/cert, entitlement rejection and trusted-job guard; they make no
+Apple requests. Actual Apple API access is unverified until protected
+Preview execution. If access is denied, stop and supply the separate
+Preview profile secret through the protected environment, do not switch
+to a different lane or use production credentials.
+
+The signed IPA verifier checks extension count, exact lane bundle identity
+and matching build/marketing versions, WidgetKit entry point, embedded
+profile where present, and absence of sensitive/shared entitlements. Archive
+uses distinct per-target profile variables and export maps both bundles.
+Release provisioning remains manual: an authorized owner must configure its
+exact extension App ID/profile and production environment secret before
+promotion. Never auto-provision production.
+
+The design-gallery commit is deliberately independent of the native target
+and provisioning changes, so a Gallery-only Preview review can proceed with
+existing main-app signing should the extension be externally blocked.
+
 ## Platform references
 
 - [Apple — Create a widget extension](https://developer.apple.com/documentation/widgetkit/creating-a-widget-extension)

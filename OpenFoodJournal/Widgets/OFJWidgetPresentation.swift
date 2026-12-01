@@ -185,6 +185,7 @@ struct OFJWidgetPresentation: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     private var accent: Color { design.accent(in: scheme) }
     private var cardFill: Color { scheme == .dark ? .white.opacity(0.10) : design.accent(in: scheme).opacity(0.075) }
 
@@ -221,8 +222,16 @@ struct OFJWidgetPresentation: View {
             .minimumScaleFactor(0.75)
     }
 
+    private func format(_ value: Date, _ format: Date.FormatStyle) -> String {
+        var style = format
+        style.calendar = calendar
+        style.locale = locale
+        style.timeZone = calendar.timeZone
+        return style.format(value)
+    }
+
     private func dayNumber(size: CGFloat) -> some View {
-        Text(date.formatted(.dateTime.day()))
+        Text(format(date, .dateTime.day()))
             .font(.system(size: size, weight: .semibold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(accent)
@@ -231,7 +240,7 @@ struct OFJWidgetPresentation: View {
     }
 
     private func dateLine() -> some View {
-        Text(date.formatted(.dateTime.weekday(.wide).month(.abbreviated)))
+        Text(format(date, .dateTime.weekday(.wide).month(.abbreviated)))
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
             .lineLimit(2)
@@ -242,10 +251,10 @@ struct OFJWidgetPresentation: View {
             ForEach(OFJWidgetCalendar.week(containing: date, calendar: calendar), id: \.self) { day in
                 let selected = calendar.isDate(day, inSameDayAs: date)
                 VStack(spacing: 4) {
-                    Text(day.formatted(.dateTime.weekday(.narrow)))
+                    Text(format(day, .dateTime.weekday(.narrow)))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
-                    Text(day.formatted(.dateTime.day()))
+                    Text(format(day, .dateTime.day()))
                         .font(.system(.subheadline, design: .rounded, weight: selected ? .bold : .medium))
                         .monospacedDigit()
                         .foregroundStyle(selected ? accent : Color.primary)
@@ -259,7 +268,7 @@ struct OFJWidgetPresentation: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).month().day()))
+                .accessibilityLabel(format(day, .dateTime.weekday(.wide).month().day()))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
@@ -343,7 +352,7 @@ struct OFJWidgetPresentation: View {
         VStack(alignment: .leading, spacing: 10) {
             eyebrow("CALENDAR", symbol: "calendar")
             heading("This week")
-            Text(date.formatted(.dateTime.month(.wide).year()))
+            Text(format(date, .dateTime.month(.wide).year()))
                 .font(.subheadline).foregroundStyle(.secondary)
             calendarStrip()
                 .padding(.vertical, 8)
@@ -396,9 +405,9 @@ struct OFJWidgetPresentation: View {
     private var dateCard: some View {
         HStack(spacing: 15) {
             VStack(alignment: .leading, spacing: 5) {
-                eyebrow(date.formatted(.dateTime.month(.wide).year()), symbol: "calendar")
+                eyebrow(format(date, .dateTime.month(.wide).year()), symbol: "calendar")
                 dayNumber(size: 58)
-                Text(date.formatted(.dateTime.weekday(.wide)))
+                Text(format(date, .dateTime.weekday(.wide)))
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
             }
@@ -428,7 +437,7 @@ struct OFJWidgetPresentation: View {
             HStack {
                 eyebrow("THIS WEEK", symbol: "calendar")
                 Spacer(minLength: 0)
-                Text(date.formatted(.dateTime.month(.abbreviated).year()))
+                Text(format(date, .dateTime.month(.abbreviated).year()))
                     .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
             }
             calendarStrip()
@@ -472,7 +481,7 @@ struct OFJWidgetPresentation: View {
 
     private var miniJournal: some View {
         VStack(alignment: .leading, spacing: 5) {
-            eyebrow(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated)), symbol: "calendar")
+            eyebrow(format(date, .dateTime.weekday(.abbreviated).month(.abbreviated)), symbol: "calendar")
             dayNumber(size: 50)
             Spacer(minLength: 0)
             HStack {
