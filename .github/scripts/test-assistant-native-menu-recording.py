@@ -13,6 +13,15 @@ RUNTIME = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
 
 
 class SimulatorSelectionTests(unittest.TestCase):
+    def test_reasoning_only_is_independent_from_full_capture(self):
+        reasoning = record.selected_tests("reasoning")
+        full = record.selected_tests("all")
+        self.assertEqual(len(reasoning), 4)
+        self.assertTrue(all(name.startswith("testReasoning") for name in reasoning))
+        self.assertTrue(set(reasoning).isdisjoint(full))
+        with self.assertRaisesRegex(ValueError, "Unknown"):
+            record.selected_tests("invalid")
+
     def select(self, devices, types, create, boot=lambda _id, _name: None):
         return record.select_simulator(RUNTIME, {"devices": {RUNTIME: devices}}, {"devicetypes": types}, create, boot)
 

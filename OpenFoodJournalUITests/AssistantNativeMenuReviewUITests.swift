@@ -18,6 +18,20 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
     @MainActor
     func testSourceAfterGlass() throws { try recordVariant("sourceAfterGlass") }
 
+    // Independent reasoning recordings never depend on attachment staging,
+    // so every candidate gets a complete visual comparison of Fast/Smart.
+    @MainActor
+    func testReasoningCurrentCustomMorph() throws { try recordReasoningVariant("custom") }
+
+    @MainActor
+    func testReasoningNativeMenu() throws { try recordReasoningVariant("nativeMenu") }
+
+    @MainActor
+    func testReasoningSourceBeforeGlass() throws { try recordReasoningVariant("sourceBeforeGlass") }
+
+    @MainActor
+    func testReasoningSourceAfterGlass() throws { try recordReasoningVariant("sourceAfterGlass") }
+
     @MainActor
     func testSavedFoodsNativeToolbarMenus() throws {
         let app = launch(variant: "custom")
@@ -136,6 +150,74 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         capture("\(variant)-settled", app)
         XCTAssertTrue(field.exists)
         XCTAssertEqual(field.value as? String, draft, "Opening, dismissing, selecting an attachment and changing modes must preserve the draft.")
+    }
+
+    @MainActor
+    private func recordReasoningVariant(_ variant: String) throws {
+        let app = launch(variant: variant)
+        let field = app.textViews["assistant.input"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(field.isHittable, app.debugDescription)
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
+        let draft = "Synthetic reasoning draft"
+        field.typeText(draft)
+        XCTAssertEqual(field.value as? String, draft)
+        let mode = app.buttons["assistant.model-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        XCTAssertTrue(mode.isHittable, app.debugDescription)
+        let initial = mode.label.contains("Smart") ? "Smart" : "Fast"
+        let changed = initial == "Smart" ? "Fast" : "Smart"
+
+        func validateSettled(_ expected: String) {
+            XCTAssertTrue(mode.isHittable, app.debugDescription)
+            XCTAssertTrue(mode.label.contains(expected), "Expected \(expected), got \(mode.label)")
+            XCTAssertEqual(field.value as? String, draft)
+            XCTAssertTrue(keyboard.exists, "The reasoning menu should preserve keyboard focus.")
+        }
+
+        func openMenu(selecting label: String) -> XCUIElement {
+            mode.tap()
+            // For native Menu, prefer the real visible item label rather than
+            // reusing an AX object from a previous menu presentation.
+            let exactLabel = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            let item: XCUIElement
+            if variant == "nativeMenu" && exactLabel.waitForExistence(timeout: 3) {
+                item = exactLabel
+            } else {
+                item = menuAction("assistant.model-mode.\(label.lowercased())", label: label, app: app)
+            }
+            XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(item.isHittable, app.debugDescription)
+            pause()
+            return item
+        }
+
+        validateSettled(initial)
+        capture("\(variant)-reasoning-initial", app)
+        _ = openMenu(selecting: changed)
+        capture("\(variant)-reasoning-open", app)
+        dismissMenu(app)
+        pause()
+        // Closed custom/popover rows may remain in the AX tree despite
+        // being visually hidden; verify the trigger and unchanged draft
+        // instead of relying on disappearance of a hidden accessibility row.
+        validateSettled(initial)
+        capture("\(variant)-reasoning-dismissed", app)
+
+        let alternate = openMenu(selecting: changed)
+        alternate.tap()
+        pause()
+        validateSettled(changed)
+        capture("\(variant)-reasoning-selected-\(changed.lowercased())", app)
+
+        let original = openMenu(selecting: initial)
+        capture("\(variant)-reasoning-return-open", app)
+        original.tap()
+        pause()
+        validateSettled(initial)
+        capture("\(variant)-reasoning-return-selected", app)
     }
 
     @MainActor

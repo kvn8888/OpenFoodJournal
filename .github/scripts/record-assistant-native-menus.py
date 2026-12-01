@@ -9,7 +9,7 @@ import signal
 import subprocess
 import time
 
-TESTS = (
+FULL_TESTS = (
     "testCurrentCustomMorph",
     "testNativeMenu",
     "testSourceBeforeGlass",
@@ -17,7 +17,21 @@ TESTS = (
     "testSavedFoodsNativeToolbarMenus",
     "testTemporaryChatEndsWithoutCreatingHistory",
 )
+REASONING_TESTS = (
+    "testReasoningCurrentCustomMorph",
+    "testReasoningNativeMenu",
+    "testReasoningSourceBeforeGlass",
+    "testReasoningSourceAfterGlass",
+)
 DEVICE = "iPhone 18 Pro"
+
+
+def selected_tests(test_set):
+    if test_set == "all":
+        return FULL_TESTS
+    if test_set == "reasoning":
+        return REASONING_TESTS
+    raise ValueError(f"Unknown Assistant recording test set: {test_set}")
 
 
 def command(*args):
@@ -128,7 +142,8 @@ def main():
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "assistant-native-menu"
     output.mkdir(parents=True, exist_ok=True)
-    manifest = {"commit": command("git", "rev-parse", "HEAD"), "complete": False, "tests": []}
+    test_set = os.environ.get("ASSISTANT_RECORDING_TEST_SET", "all")
+    manifest = {"commit": command("git", "rev-parse", "HEAD"), "complete": False, "testSet": test_set, "tests": []}
 
     def save():
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -178,7 +193,7 @@ def main():
         plans = list(products.glob("OpenFoodJournalScreenshots*.xctestrun"))
         if len(plans) != 1:
             raise RuntimeError(f"Expected one screenshot UI-test plan; found {len(plans)}")
-        for test in TESTS:
+        for test in selected_tests(test_set):
             manifest["tests"].append(record(test, identifier, plans[0], output))
             save()
         manifest["complete"] = all(item["status"] == 0 and item["video"] is not None and "error" not in item
