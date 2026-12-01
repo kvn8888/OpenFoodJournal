@@ -13,7 +13,7 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error"])
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(Self.contextMenuPreviewScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -338,6 +338,9 @@ final class ScreenshotTests: XCTestCase {
         // Each route relaunches with an isolated fixture store and native motion.
         for screen in Self.journalInteractionScreens.sorted() where screens.contains(screen) {
             captureJournalInteraction(screen, in: app, capture: capture)
+        }
+        for screen in Self.contextMenuPreviewScreens.sorted() where screens.contains(screen) {
+            captureContextMenuPreview(screen, in: app, capture: capture)
         }
         if screens.contains("scan-add-angle") {
             // Relaunch with the existing camera-free Lightbox demo. A separate

@@ -25,7 +25,7 @@ Inputs are:
 | Input | Values | Default |
 | --- | --- | --- |
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient,whats-new,whats-new-previous` | `all` |
-| Opt-in Journal interactions | `container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
+| Opt-in Journal interactions | `container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return,journal-summary-menu,assistant-photo-menu,assistant-bubble-menu` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings, What’s New and scan-add-angle routes) | `iPhone 17 Pro` |
@@ -95,6 +95,20 @@ synthetic fixture only.
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return -f appearance=both
+```
+
+The context-menu preview routes capture the screen while a long-press menu is
+open, so the lifted preview's shape and platter are reviewable without a device
+recording (#227). `journal-summary-menu` long-presses the Journal calorie card;
+`assistant-photo-menu` and `assistant-bubble-menu` relaunch with the Debug
+`-ofj-composer-demo menuReview` transcript (in-memory store, no provider request)
+and long-press a sent photo and its text bubble. A `ci:screenshots` PR adds them
+to the standard gallery automatically when `MacroSummaryBar.swift` or
+`ChatView.swift` changes; otherwise select them explicitly:
+
+```bash
+gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
+  -f screens=journal-summary-menu,assistant-photo-menu,assistant-bubble-menu -f appearance=both
 ```
 
 For the real Lightbox specific to the Add Angle regression (#197), use:

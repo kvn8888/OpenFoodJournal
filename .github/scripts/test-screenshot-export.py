@@ -67,6 +67,10 @@ class ScreenshotExportTests(unittest.TestCase):
         self.assertEqual(screenshots.pr_screens([sheet, "docs/screenshots.md"]), "whats-new,whats-new-previous")
         self.assertEqual(screenshots.pr_screens([sheet, "OpenFoodJournal/ContentView.swift"]), "all")
         self.assertEqual(screenshots.pr_screens(["docs/screenshots.md"]), "all")
+        menus = screenshots.pr_screens(["OpenFoodJournal/Views/DailyLog/MacroSummaryBar.swift",
+                                        "OpenFoodJournal/Views/Chat/ChatView.swift"])
+        self.assertEqual(screenshots.screen_selections(menus),
+                         list(screenshots.SCREENS) + ["journal-summary-menu", "assistant-photo-menu", "assistant-bubble-menu"])
 
     def test_journal_interactions_are_explicit_and_exportable(self):
         self.assertEqual(screenshots.screen_selections("all"), list(screenshots.SCREENS))

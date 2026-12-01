@@ -20,7 +20,14 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
 INTERACTION_SCREENS = ("container-picker", "assistant-serving-error", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
-                       "journal-nutrition", "journal-nutrition-return")
+                       "journal-nutrition", "journal-nutrition-return",
+                       "journal-summary-menu", "assistant-photo-menu", "assistant-bubble-menu")
+# Long-press preview captures added to a labeled PR gallery when the view that
+# owns the menu changes, since the standard gallery never opens a menu.
+CONTEXT_MENU_SCREENS = {
+    "OpenFoodJournal/Views/DailyLog/MacroSummaryBar.swift": ("journal-summary-menu",),
+    "OpenFoodJournal/Views/Chat/ChatView.swift": ("assistant-photo-menu", "assistant-bubble-menu"),
+}
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
 
 
@@ -43,7 +50,8 @@ def pr_screens(paths):
     art = "OpenFoodJournal/Assets.xcassets/WhatsNew/"
     if app_paths and all(path == sheet or path.startswith(art) for path in app_paths):
         return "whats-new,whats-new-previous"
-    return "all"
+    menus = [screen for path, screens in CONTEXT_MENU_SCREENS.items() if path in app_paths for screen in screens]
+    return ",".join(SCREENS + tuple(menus)) if menus else "all"
 
 
 def export_images(export_root, output, selected, appearance):
