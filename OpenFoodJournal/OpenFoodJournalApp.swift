@@ -14,6 +14,9 @@ struct MacrosApp: App {
     private let runtimeModelCatalog: RuntimeModelCatalog
     private let isTestMode: Bool
     private let iCloudSyncStore: ICloudSyncStore
+    #if PREVIEW
+    private let previewICloudEventProbe: PreviewICloudEventProbe?
+    #endif
     @State private var nutritionStore: NutritionStore
     @State private var scanService: ScanService
     @State private var tursoMirrorService: TursoMirrorService
@@ -89,6 +92,9 @@ struct MacrosApp: App {
             )
             selectedSyncStore = .privateCloud(Self.cloudKitContainerIdentifier)
         }
+        #if PREVIEW
+        let eventProbe = PreviewICloudEventProbe(configuration: config, store: selectedSyncStore)
+        #endif
         let container: ModelContainer
         do {
             container = try ModelContainer(
@@ -116,6 +122,10 @@ struct MacrosApp: App {
         }
         modelContainer = container
         iCloudSyncStore = selectedSyncStore
+        #if PREVIEW
+        previewICloudEventProbe = eventProbe
+        eventProbe?.attach(to: container)
+        #endif
         let modelCatalog = RuntimeModelCatalog()
         runtimeModelCatalog = modelCatalog
         isTestMode = isTest
@@ -287,6 +297,9 @@ struct MacrosApp: App {
                     .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .environment(\.foodCollectionName, FoodCollectionName(usePantry: usePantry))
                     .environment(\.iCloudSyncStore, iCloudSyncStore)
+                    #if PREVIEW
+                    .environment(\.previewICloudEventProbe, previewICloudEventProbe)
+                    #endif
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -345,6 +358,9 @@ struct MacrosApp: App {
                     .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .environment(\.foodCollectionName, FoodCollectionName(usePantry: usePantry))
                     .environment(\.iCloudSyncStore, iCloudSyncStore)
+                    #if PREVIEW
+                    .environment(\.previewICloudEventProbe, previewICloudEventProbe)
+                    #endif
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -359,6 +375,9 @@ struct MacrosApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if !isTestMode && phase == .active {
+                #if PREVIEW
+                previewICloudEventProbe?.refreshAccount()
+                #endif
                 SiriAppRuntime.refreshShortcutParameters()
             }
         }

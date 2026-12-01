@@ -237,14 +237,20 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(row.waitForExistence(timeout: 10))
                 row.tap()
                 XCTAssertTrue(app.navigationBars["Data & Backup"].waitForExistence(timeout: 10))
-                let account = app.descendants(matching: .any)["settings.hub.icloud.account"]
+                let account = app.descendants(matching: .any)["settings.hub.icloud.account"].firstMatch
                 XCTAssertTrue(account.waitForExistence(timeout: 10))
-                // Debug screenshot mode has a local-only in-memory store; no
-                // account query or invented transfer success is permissible.
-                XCTAssertTrue(account.label.contains("Local store only") || app.staticTexts["Local store only"].exists)
-                XCTAssertTrue(app.descendants(matching: .any)["settings.hub.icloud.transfer"].exists)
-                XCTAssertFalse(app.descendants(matching: .any)["settings.hub.icloud.refresh"].exists)
+                let localOnly = "Local only"
+                XCTAssertTrue(account.label.contains(localOnly)
+                              || (account.value as? String)?.contains(localOnly) == true
+                              || app.staticTexts[localOnly].exists)
+                let explanation = app.staticTexts["This session keeps changes in memory until the app quits."]
+                XCTAssertFalse(explanation.exists)
                 capture("settings-data-sync")
+
+                account.tap()
+                XCTAssertTrue(explanation.waitForExistence(timeout: 5))
+                XCTAssertFalse(app.descendants(matching: .any)["settings.hub.icloud.transfer"].exists)
+                XCTAssertFalse(app.buttons["settings.hub.icloud.refresh"].exists)
                 app.navigationBars["Data & Backup"].buttons.element(boundBy: 0).tap()
                 XCTAssertTrue(settingsVisible())
                 for _ in 0..<6 { app.swipeDown() }
