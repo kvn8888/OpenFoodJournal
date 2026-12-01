@@ -8,6 +8,8 @@ python3 .github/scripts/test-widget-signing.py
 
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "${fixture_root}"' EXIT
+python3 .github/scripts/render-preview-test-notes.py --version test --build 1 \
+  --source metadata/preview/what-to-test.txt --output "${fixture_root}/preview-what-to-test.txt"
 
 release_runner="$(jq -r '.xcodeRunner' ci/release-config.json)"
 required_xcode_version="$(jq -r '.requiredXcodeVersion' ci/release-config.json)"
