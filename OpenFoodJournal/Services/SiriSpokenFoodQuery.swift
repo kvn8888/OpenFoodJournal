@@ -87,32 +87,12 @@ struct SiriSpokenFoodQuery {
 }
 
 enum SiriFoodUnits {
-    private static let aliases: [String: String] = [
-        "g": "g", "gram": "g", "grams": "g",
-        "oz": "oz", "ounce": "oz", "ounces": "oz",
-        "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
-        "kg": "kg", "kilogram": "kg", "kilograms": "kg",
-        "ml": "mL", "milliliter": "mL", "milliliters": "mL", "millilitre": "mL", "millilitres": "mL",
-        "l": "L", "liter": "L", "liters": "L", "litre": "L", "litres": "L",
-        "cup": "cup", "cups": "cup",
-        "tbsp": "tbsp", "tablespoon": "tbsp", "tablespoons": "tbsp",
-        "tsp": "tsp", "teaspoon": "tsp", "teaspoons": "tsp",
-        "fl oz": "fl oz", "fluid ounce": "fl oz", "fluid ounces": "fl oz",
-        "serving": "serving", "servings": "serving",
-        "slice": "slice", "slices": "slice",
-        "piece": "piece", "pieces": "piece",
-        "pie": "pie", "pies": "pie",
-        "scoop": "scoop", "scoops": "scoop"
-    ]
-
     static func normalized(_ unit: String) -> String {
-        let cleaned = unit.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return aliases[cleaned] ?? cleaned
+        ServingUnitCatalog.normalizedForSpeech(unit)
     }
 
     static func isKnown(_ unit: String) -> Bool {
-        let key = unit.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return aliases[key] != nil
+        ServingUnitCatalog.knownSpokenPrefix(unit) != nil
     }
 
     static func matches(_ lhs: String, _ rhs: String) -> Bool {
@@ -135,7 +115,7 @@ enum SiriFoodUnits {
         let words = text.split(whereSeparator: \.isWhitespace)
         for count in [2, 1] where words.count > count {
             let candidate = words.prefix(count).joined(separator: " ").lowercased()
-            if let unit = aliases[candidate] {
+            if let unit = ServingUnitCatalog.knownSpokenPrefix(candidate) {
                 return (unit, words.dropFirst(count).joined(separator: " "))
             }
         }
