@@ -43,6 +43,8 @@ struct AssistantComposerTextView: UIViewRepresentable {
     @Binding var isFocused: Bool
     var placeholder: String
     var tint: UIColor
+    /// nil for the regular draft; changes at every temporary session boundary.
+    var conversationIdentity: UUID? = nil
     var maximumLines = 5
     var controller: AssistantComposerTextController?
     /// Nil hides the Save as Prompt action (for example while streaming).
@@ -62,6 +64,7 @@ struct AssistantComposerTextView: UIViewRepresentable {
         view.isScrollEnabled = false
         view.alwaysBounceVertical = false
         view.keyboardDismissMode = .none
+        view.autocorrectionType = conversationIdentity == nil ? .default : .no
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.text = text
@@ -71,6 +74,16 @@ struct AssistantComposerTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
+        if context.coordinator.parent.conversationIdentity != conversationIdentity {
+            // An IME may still hold marked text from the previous mode.
+            // Finish/resign and replace before publishing the new binding;
+            // the old binding's session guard rejects any stale callbacks.
+            view.unmarkText()
+            view.resignFirstResponder()
+            view.text = text
+            view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+            view.autocorrectionType = conversationIdentity == nil ? .default : .no
+        }
         context.coordinator.parent = self
         // Never overwrite text while the keyboard is composing marked text
         // (Japanese, Chinese, Korean input), or the composition is lost.
