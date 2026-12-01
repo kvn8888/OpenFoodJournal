@@ -5,18 +5,19 @@ import Testing
 
 @MainActor
 struct ICloudSyncStatusTests {
-    @Test func publicAccountStatusesNeverClaimTransfers() {
-        let cases: [(CKAccountStatus, ICloudAccountAvailability)] = [
-            (.available, .available), (.noAccount, .noAccount),
-            (.restricted, .restricted), (.temporarilyUnavailable, .temporarilyUnavailable),
-            (.couldNotDetermine, .unknown)
+    @Test func publicAccountStatusesUseAccountLabels() {
+        let cases: [(CKAccountStatus, ICloudAccountAvailability, String)] = [
+            (.available, .available, "Account available"),
+            (.noAccount, .noAccount, "Signed out"),
+            (.restricted, .restricted, "Restricted"),
+            (.temporarilyUnavailable, .temporarilyUnavailable, "Unavailable"),
+            (.couldNotDetermine, .unknown, "Unknown")
         ]
-        for (status, expected) in cases {
+        for (status, expected, title) in cases {
             let availability = ICloudAccountAvailability(accountStatus: status)
             #expect(availability == expected)
-            #expect(availability.transferStatus == "Transfer status unavailable")
+            #expect(availability.title == title)
         }
-        #expect(ICloudAccountAvailability.available.title == "iCloud available")
     }
 
     @Test func localStoreNeverStartsAccountCheck() {
@@ -24,7 +25,7 @@ struct ICloudSyncStatusTests {
         let accountRequest = state.begin(store: .localOnly)
         #expect(accountRequest == nil)
         #expect(state.availability == .disabled)
-        #expect(state.availability.transferStatus == "Not enabled for this store")
+        #expect(state.availability.title == "Local only")
     }
 
     @Test func overlappingChecksIgnoreOlderCallbacksAndInvalidation() throws {

@@ -146,8 +146,9 @@ UI elements and preserve normal app behavior outside screenshot mode.
 
 Use `settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient` for the new Preview
 scope, with both appearances. These routes work on phone and iPad. The actual
-Data & Backup screen reports the Debug fixture's local-only store and never
-checks a real iCloud account or represents transfer completion. The gradient
+Data & Backup capture shows the collapsed native iCloud row with the Debug
+fixture’s “Local only” value. The route then expands the row and checks its
+in-memory explanation. The fixture makes no iCloud account request. The gradient
 capture explicitly selects Mint then restores Default; Pantry capture enables
 the toggle, visits the renamed settings page, then resets the choice. The
 fixture starts with the default collection name and adaptive gradient. These
