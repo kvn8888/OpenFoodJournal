@@ -1,9 +1,4 @@
-iCloud account status — compact native row
-Where: Journal → Settings → Data & Backup → iCloud.
-Test: Open Data & Backup, expand the single iCloud row, then collapse it. If Check account again is offered, tap it.
-Expected: A native disclosure replaces the long paragraph and permanently unavailable transfer row. Account availability is clearly distinguished from completed synchronization. Rechecking does not force a transfer; local-only stores are labeled Local only.
-
-Preview iCloud event attribution — diagnostic spike, not a customer-facing sync claim
-Where: Settings → Build Environment → Preview diagnostics → iCloud events.
-Test: On authorized OFJ Preview installations with a dedicated synthetic test journal on two devices using the same test Apple Account, note the starting counts. Make an ordinary synthetic journal edit on device A; let iCloud schedule the transfer and confirm it arrives independently on B. Compare matched export observations on A with matched import observations on B; repeat in the other direction. Relaunch to verify prior session observations disappear.
-Expected: Only successfully completed import/export events attributed to the actual journal store advance the observed timestamps. Setup, failures, unattributed events, and stale account observations do not. If the journal change arrives but events are unattributed, record that outcome; if neither a change nor events arrive, the result is inconclusive. No journal values, raw identifiers, or telemetry are recorded by the probe, and no Last synced claim is made until evidence is reviewed.
+Home Screen widgets — retired all existing designs
+Where: iOS Home Screen → Edit → Add Widget; OFJ Preview → Journal → Settings → About.
+Test: Update OFJ Preview to this build. Check the widget picker for OFJ Preview and the About screen. If you had an OFJ Preview Home Screen widget placed, check what iOS does to that existing placement. Open Journal and Saved Foods normally.
+Expected: OFJ Preview offers no Home Screen widgets or Widget Gallery. Existing widget placements may disappear or need to be removed from the Home Screen by iOS or the user. The app still opens normally, and journal, saved foods, iCloud, and Assistant data remain unchanged.

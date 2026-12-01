@@ -64,17 +64,6 @@ struct ContentView: View {
                 selectedTab = .assistant
             }
         }
-        .onOpenURL { url in
-            guard let destination = OFJWidgetDestination.parse(url) else { return }
-            // Select an existing root. Do not clear any draft, trigger a paid
-            // request, manipulate the journal date or replace an open sheet.
-            switch destination {
-            case .journal: selectedTab = .journal
-            case .savedFoods: selectedTab = .foodBank
-            case .history: selectedTab = .history
-            case .assistant: selectedTab = .assistant
-            }
-        }
         .tabBarMinimizeBehavior(.never)
         .ofjScrollEdges()
         .safeAreaInset(edge: .top, spacing: 0) {

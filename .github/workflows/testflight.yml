@@ -64,7 +64,6 @@ jobs:
       APPLE_DISTRIBUTION_CERTIFICATE_B64: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_B64 }}
       APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD }}
       APPLE_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_B64 }}
-      APPLE_WIDGET_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_WIDGET_PROVISIONING_PROFILE_B64 }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -229,9 +228,6 @@ jobs:
           printf 'source=%s\n' "$(jq -r '.source' "${RUNNER_TEMP}/release-notes-metadata.json")" >> "${GITHUB_OUTPUT}"
 
       - name: Install Preview distribution signing assets
-        env:
-          OFJ_EXPECTED_WIDGET_BUNDLE_ID: ${{ steps.preview_config.outputs.bundle_id }}.widgets
-          OFJ_ALLOW_PREVIEW_WIDGET_PROVISIONING: "1"
         run: bash .github/scripts/install-signing-assets.sh
 
       - name: Prepare Preview export configuration
@@ -242,9 +238,6 @@ jobs:
           cp ci/ExportOptions.plist "${export_options}"
           /usr/libexec/PlistBuddy \
             -c "Add :provisioningProfiles:${bundle_id} string ${OFJ_PROFILE_NAME}" \
-            "${export_options}"
-          /usr/libexec/PlistBuddy \
-            -c "Add :provisioningProfiles:${bundle_id}.widgets string ${OFJ_WIDGET_PROFILE_NAME}" \
             "${export_options}"
           /usr/libexec/PlistBuddy \
             -c "Set :signingCertificate ${signing_certificate}" \
@@ -271,7 +264,6 @@ jobs:
             --xcodebuild-flag="DEVELOPMENT_TEAM=${team_id}" \
             --xcodebuild-flag="CURRENT_PROJECT_VERSION=${{ steps.release.outputs.build_number }}" \
             --xcodebuild-flag="OFJ_APP_PROFILE_NAME=${OFJ_PROFILE_NAME}" \
-            --xcodebuild-flag="OFJ_WIDGET_PROFILE_NAME=${OFJ_WIDGET_PROFILE_NAME}" \
             --xcodebuild-flag="CODE_SIGN_IDENTITY=${signing_certificate}" \
             --output json
 
@@ -292,8 +284,7 @@ jobs:
             "${{ steps.preview_config.outputs.bundle_id }}" \
             "${team_id}" \
             "${{ steps.preview_config.outputs.cloudkit }}" \
-            "${{ steps.preview_config.outputs.display_name }}" \
-            "${{ steps.preview_config.outputs.bundle_id }}.widgets"
+            "${{ steps.preview_config.outputs.display_name }}"
 
       - name: Upload and distribute to OFJ Preview internal TestFlight
         run: |

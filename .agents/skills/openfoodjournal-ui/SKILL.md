@@ -158,17 +158,9 @@ Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `Na
 - Two columns when the measured page width is at least 640 pt and text is not at an accessibility size (iPad form sheets can report compact width); otherwise a single column. The sheet requests `.presentationSizing(.page)` so iPad has room for two columns; iPhone is unchanged. Accessibility sizes also stack each card's icon above its text. Increased Contrast uses primary detail text and a separator outline.
 - Copy is owner-approved; change it only with the release notes in `metadata/releases/<version>/`.
 
-### Home Screen widget designs
+### Home Screen widgets
 
-The shared `OFJWidgetPresentation` catalog owns three large, five medium,
-and two small launch/calendar layouts. Use neutral adaptive tints, actual
-calendar dates, clear labels and SF Symbols; never show fabricated nutrition
-values or intake judgments. These are WidgetKit content surfaces (no custom
-Liquid Glass or fake system chrome). Debug/Preview Settings → About → Widget
-Gallery uses the identical content views with a fixed calendar fixture and
-noninteractive links. The hosted Widget Design Artifacts workflow renders
-all layouts in Light and Dark; only an authorized Preview device test proves
-actual system appearance, placement and link behavior.
+All Home Screen widgets and the About widget gallery were retired at the owner's direction. Do not reintroduce them without approval. Use the existing opt-in `settings-about` screenshot route to verify the About page.
 
 ### Screenshot evidence
 
