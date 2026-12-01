@@ -569,6 +569,11 @@ struct SettingsHubKeyPage: View {
                     }
                 }
             }
+            if credential == .openAI || credential == .gemini || credential == .openAICompatible {
+                SettingsHubModule(footer: "When a suitable image provider is configured, generated icons for newly saved foods are on by default unless disabled. The provider receives the food name and brand and may bill your API account. Manage this in Food Icons. Saving a key does not backfill your library.") {
+                    SettingsHubNavigationRow(icon: .image, title: "Food Icons", route: .foodIcons, identifier: "settings.hub.key-food-icons")
+                }
+            }
             SettingsHubModule(footer: "Keys stay in the iOS Keychain on this device and are never exported.") {
                 SettingsHubLinkRow(icon: .export, title: credential.managementTitle, destination: credential.managementURL)
             }

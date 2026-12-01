@@ -1162,6 +1162,9 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// Resolves the selected image provider into a usable backend, or nil when
     /// its credential (or, for custom endpoints, the base URL) is missing.
     private func foodIconImageBackend() -> FoodIconImageBackend? {
+        #if DEBUG
+        if ScreenshotConfiguration.isEnabled { return nil }
+        #endif
         let provider = selectedFoodIconImageProvider
         guard let apiKey = KeychainService.load(for: provider.keychainAccount)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1706,6 +1709,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         guard FoodIconGenerationPolicy.shouldAutomaticallyGenerate(
             isGenerationEnabled: UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey),
             usesGeneratedImages: UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey),
+            hasUsableImageBackend: foodIconImageBackend() != nil,
             needsGeneratedImage: food.needsFoodBankGeneratedIconImage
         ) else { return }
         guard foodIconGenerationQueue.enqueue(foodID) else { return }
@@ -1718,9 +1722,9 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         startQueuedFoodIconGenerationIfPossible()
     }
 
-    /// Rechecks a queue that was waiting for credentials or another Food Bank
-    /// generation operation. Settings calls this after the Gemini key or image
-    /// generation preferences become usable.
+    /// Rechecks already accepted in-memory work after another generation
+    /// operation or a configuration change. Foods saved without a usable
+    /// image backend are not queued; use the explicit Generate Missing action.
     func resumeQueuedFoodIconImageGeneration() {
         startQueuedFoodIconGenerationIfPossible()
     }
@@ -1747,7 +1751,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
     private func processQueuedFoodIconImages() async {
         guard let modelContext,
-              let backend = foodIconImageBackend() else {
+              foodIconImageBackend() != nil else {
             foodIconGenerationWorker = nil
             return
         }
@@ -1775,7 +1779,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         while !Task.isCancelled,
               UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey),
               UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey),
-              foodIconImageBackend() != nil,
+              let backend = foodIconImageBackend(),
               let foodID = foodIconGenerationQueue.beginNext() {
             foodEmojiTotalCount = completedCount + foodIconGenerationQueue.outstandingCount
 

@@ -43,6 +43,18 @@ enum ScreenshotConfiguration {
         defaults.set(false, forKey: "healthkit.enabled")
         defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
         defaults.set(true, forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_DEFAULT_FOOD_ICONS"] == "1" {
+            // Exercise the real unset-preference policy with a synthetic
+            // credential presence. No secrets or image requests exist.
+            for key in [FoodBankEmojiSettings.autoGenerateKey, FoodBankEmojiSettings.useGeneratedIconImagesKey,
+                        AIProviderSettings.foodIconImageProviderKey] {
+                defaults.removeObject(forKey: key)
+            }
+            FoodBankEmojiSettings.initializeIconDefaults(
+                newlySavedAccount: KeychainService.openAIAPIKeyAccount,
+                hasCredential: { $0 == KeychainService.openAIAPIKeyAccount }
+            )
+        }
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)
         defaults.set(FoodCollectionName.defaultUsePantry, forKey: FoodCollectionName.usePantryKey)
         defaults.set(JournalPalette().encoded, forKey: JournalPalette.storageKey)

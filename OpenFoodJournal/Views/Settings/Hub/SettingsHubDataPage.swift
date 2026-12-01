@@ -88,6 +88,7 @@ struct SettingsHubBackupSettings: DynamicProperty {
             foodIconImageProvider: foodIconImageProvider,
             chatContextBudget: chatContextBudget,
             useGeneratedFoodIconImages: useGeneratedFoodIconImages,
+            autoGenerateFoodIcons: FoodBankEmojiSettings.storedGenerationPreference(),
             showJournalFoodImages: showJournalFoodImages,
             journalPalette: JournalPalette.read(journalPaletteData),
             pinnedMicronutrientIDs: PinnedMicronutrientSettings.decode(pinnedMicronutrientIDsRaw),
@@ -136,6 +137,9 @@ struct SettingsHubBackupSettings: DynamicProperty {
         foodIconImageProvider = settings.foodIconImageProvider
         chatContextBudget = settings.chatContextBudget
         useGeneratedFoodIconImages = settings.useGeneratedFoodIconImages
+        if let choice = settings.autoGenerateFoodIcons {
+            UserDefaults.standard.set(choice, forKey: FoodBankEmojiSettings.autoGenerateKey)
+        }
         journalPaletteData = settings.journalPalette?.encoded ?? Data()
         showJournalFoodImages = settings.showJournalFoodImages
         pinnedMicronutrientIDsRaw = PinnedMicronutrientSettings.encode(settings.pinnedMicronutrientIDs)

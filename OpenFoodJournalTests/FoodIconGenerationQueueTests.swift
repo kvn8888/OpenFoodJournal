@@ -6,26 +6,36 @@ import Testing
 @MainActor
 struct FoodIconGenerationQueueTests {
     @Test
-    func automaticPolicyRequiresOptInImageModeAndMissingImage() {
+    func automaticPolicyRequiresEnabledImageModeUsableBackendAndMissingImage() {
         #expect(FoodIconGenerationPolicy.shouldAutomaticallyGenerate(
             isGenerationEnabled: true,
             usesGeneratedImages: true,
+            hasUsableImageBackend: true,
             needsGeneratedImage: true
         ))
         #expect(!FoodIconGenerationPolicy.shouldAutomaticallyGenerate(
             isGenerationEnabled: false,
             usesGeneratedImages: true,
+            hasUsableImageBackend: true,
             needsGeneratedImage: true
         ))
         #expect(!FoodIconGenerationPolicy.shouldAutomaticallyGenerate(
             isGenerationEnabled: true,
             usesGeneratedImages: false,
+            hasUsableImageBackend: true,
             needsGeneratedImage: true
         ))
         #expect(!FoodIconGenerationPolicy.shouldAutomaticallyGenerate(
             isGenerationEnabled: true,
             usesGeneratedImages: true,
+            hasUsableImageBackend: true,
             needsGeneratedImage: false
+        ))
+        #expect(!FoodIconGenerationPolicy.shouldAutomaticallyGenerate(
+            isGenerationEnabled: true,
+            usesGeneratedImages: true,
+            hasUsableImageBackend: false,
+            needsGeneratedImage: true
         ))
     }
 

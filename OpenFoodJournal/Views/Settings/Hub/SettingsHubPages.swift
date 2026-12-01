@@ -382,9 +382,9 @@ struct SettingsHubFoodBankPage: View {
             }
             SettingsHubModule(
                 "Food icons",
-                footer: "Newly saved foods get icons automatically when generation is on. You can generate missing icons for older foods."
+                footer: "Generated icons are on by default when a suitable image key is configured, unless you turn them off. Only newly saved foods are generated automatically; older foods require Generate Missing."
             ) {
-                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons, identifier: "settings.hub.generate-food-icons")
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         if autoGenerateFoodIcons && useGeneratedImages {
@@ -444,19 +444,19 @@ struct SettingsHubFoodIconsPage: View {
 
     var body: some View {
         SettingsHubPage(title: "Food Icons") {
-            SettingsHubModule(footer: "New items get icons automatically. Generate missing icons below to include older items.") {
-                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
+            SettingsHubModule(footer: "On by default with a suitable image key unless disabled. New saved foods may use your provider credits. No automatic backfill; use Generate Missing for older foods.") {
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons, identifier: "settings.hub.generate-food-icons")
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         resumeIfNeeded()
                     }
-                SettingsHubToggleRow(icon: .image, title: "Use generated food images", isOn: $useGeneratedImages)
+                SettingsHubToggleRow(icon: .image, title: "Use generated food images", isOn: $useGeneratedImages, identifier: "settings.hub.use-generated-food-images")
                     .onChange(of: useGeneratedImages) {
                         tursoMirror.scheduleMirror(reason: "food_icon_mode_changed")
                         resumeIfNeeded()
                     }
                 if useGeneratedImages {
-                    SettingsHubPickerRow(icon: .settings, title: "Image provider", selection: $imageProviderRawValue) {
+                    SettingsHubPickerRow(icon: .settings, title: "Image provider", selection: $imageProviderRawValue, identifier: "settings.hub.food-icon-provider") {
                         ForEach(FoodIconImageProvider.allCases) { provider in
                             Text(provider.displayName).tag(provider.rawValue)
                         }
@@ -535,9 +535,9 @@ struct SettingsHubFoodIconsPage: View {
         case .openAI:
             return "OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
-            return "Gemini generates images with your API key. Icons are saved at 160 px."
+            return "Gemini receives the food name and brand, uses your API credits, and generates 160 px icons."
         case .openAICompatible:
-            return "Your image provider must support /images/generations. Icons are saved at 160 px."
+            return "Your image provider must support /images/generations. Food name and brand are sent to that endpoint and may use your API credits. Icons are saved at 160 px."
         }
     }
 

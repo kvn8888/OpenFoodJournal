@@ -80,6 +80,10 @@ struct OnboardingAIKeySections: View {
             }
             .font(.footnote)
             .padding(.top, OFJSpace.s4)
+            if provider == .openAI || provider == .gemini {
+                Text("New saved foods get generated icons by default with a suitable image key. Your food name and brand are sent to the image provider and generation may use your API credits. You can turn this off in Settings → \(foodCollectionName.title) → Food Icons. Existing foods are not generated automatically.")
+                    .font(.footnote)
+            }
         }
         .animation(.spring(duration: OFJMotion.standardDuration), value: savedProviders)
         .onChange(of: providerRawValue) { keyText = "" }
@@ -96,6 +100,7 @@ struct OnboardingAIKeySections: View {
             saveFailed = true
             return
         }
+        FoodBankEmojiSettings.initializeIconDefaults(newlySavedAccount: provider.keychainAccount)
         keyText = ""
         keyFieldFocused = false
         savedProviders.insert(provider)
