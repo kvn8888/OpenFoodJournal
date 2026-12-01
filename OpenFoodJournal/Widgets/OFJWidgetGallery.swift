@@ -4,13 +4,17 @@
 #if DEBUG || PREVIEW
 import SwiftUI
 
-/// Uses the same view tree as WidgetKit using a fixed calendar fixture. No
+/// Uses the same view tree as WidgetKit using labeled synthetic fixtures. No
 /// nutrition database, goals, Health, cloud data or external endpoints.
 struct OFJWidgetGallery: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var systemScheme
     @State private var selectedAppearance: ColorScheme?
     @State private var selectedFootprint: OFJWidgetFootprint = .large
+    @State private var showsData = true
+    @State private var layout: OFJWidgetDataLayout = .overview
+    @State private var nutrient: OFJWidgetMetric = .fiber
+    @State private var includeEnergy = false
 
     private var fixtureCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -23,10 +27,15 @@ struct OFJWidgetGallery: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    Text("Ten Home Screen layouts. These are reference previews of the widget content; system margins and rendering may vary. Widgets only open app destinations; no private journal values appear.")
+                    Text("Preview the configurable journal widgets using labeled sample data, never your private records. Quick-launch designs remain available separately. Actual system margins and rendering may vary.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: 500, alignment: .leading)
+                    Picker("Widget type", selection: $showsData) {
+                        Text("Journal data").tag(true)
+                        Text("Quick launch").tag(false)
+                    }
+                    .pickerStyle(.segmented)
                     Picker("Size", selection: $selectedFootprint) {
                         Text("4×4").tag(OFJWidgetFootprint.large)
                         Text("4×2").tag(OFJWidgetFootprint.medium)
@@ -39,21 +48,44 @@ struct OFJWidgetGallery: View {
                         Text("Dark").tag(ColorScheme.dark as ColorScheme?)
                     }
                     .pickerStyle(.segmented)
-                    ForEach(OFJWidgetDesign.allCases.filter { $0.footprint == selectedFootprint }) { design in
-                        VStack(spacing: 8) {
-                            Text(design.name).font(.headline)
-                            OFJWidgetPresentation(design: design, date: OFJWidgetCalendar.galleryDate, linksEnabled: false)
-                                .background { OFJWidgetBackground(design: design) }
-                                .frame(width: design.footprint.gallerySize.width, height: design.footprint.gallerySize.height)
-                                .clipShape(.rect(cornerRadius: 26))
-                                .environment(\.colorScheme, selectedAppearance ?? systemScheme)
-                                .environment(\.calendar, fixtureCalendar)
-                                .environment(\.timeZone, fixtureCalendar.timeZone)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 26).strokeBorder(.secondary.opacity(0.15), lineWidth: 1)
-                                }
-                                .accessibilityElement(children: .contain)
-                                .accessibilityIdentifier("widget.gallery.\(design.id)")
+                    if showsData {
+                        Picker("Content", selection: $layout) {
+                            ForEach(OFJWidgetDataLayout.allCases) { item in Text(item.title).tag(item) }
+                        }
+                        Picker("Focused nutrient", selection: $nutrient) {
+                            ForEach(OFJWidgetMetric.allCases) { item in Text(item.title).tag(item) }
+                        }
+                        Toggle("Show energy in nutrient overview", isOn: $includeEnergy)
+                        OFJWidgetDataPresentation(
+                            footprint: selectedFootprint,
+                            state: .fresh(OFJWidgetDataSnapshot.artworkFixture(calendar: fixtureCalendar)),
+                            selection: .init(layout: layout, nutrient: nutrient, includeEnergy: includeEnergy),
+                            artwork: true
+                        )
+                        .background { OFJWidgetDataBackground() }
+                        .frame(width: selectedFootprint.gallerySize.width, height: selectedFootprint.gallerySize.height)
+                        .clipShape(.rect(cornerRadius: 26))
+                        .environment(\.colorScheme, selectedAppearance ?? systemScheme)
+                        .environment(\.calendar, fixtureCalendar)
+                        .environment(\.timeZone, fixtureCalendar.timeZone)
+                        .accessibilityIdentifier("widget.gallery.configurable")
+                    } else {
+                        ForEach(OFJWidgetDesign.allCases.filter { $0.footprint == selectedFootprint }) { design in
+                            VStack(spacing: 8) {
+                                Text(design.name).font(.headline)
+                                OFJWidgetPresentation(design: design, date: OFJWidgetCalendar.galleryDate, linksEnabled: false)
+                                    .background { OFJWidgetBackground(design: design) }
+                                    .frame(width: design.footprint.gallerySize.width, height: design.footprint.gallerySize.height)
+                                    .clipShape(.rect(cornerRadius: 26))
+                                    .environment(\.colorScheme, selectedAppearance ?? systemScheme)
+                                    .environment(\.calendar, fixtureCalendar)
+                                    .environment(\.timeZone, fixtureCalendar.timeZone)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 26).strokeBorder(.secondary.opacity(0.15), lineWidth: 1)
+                                    }
+                                    .accessibilityElement(children: .contain)
+                                    .accessibilityIdentifier("widget.gallery.\(design.id)")
+                            }
                         }
                     }
                 }

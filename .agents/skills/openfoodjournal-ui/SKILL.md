@@ -161,11 +161,15 @@ Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `Na
 ### Home Screen widget designs
 
 The shared `OFJWidgetPresentation` catalog owns three large, five medium,
-and two small launch/calendar layouts. Use neutral adaptive tints, actual
+and two small launch/calendar layouts. Preview also offers three native configurable
+widget families and five selectable data layouts (activity, nutrient overview,
+focused nutrient, meal entries, seven-day history). Only explicit opt-in
+published aggregates may appear at runtime; show missing/partial coverage
+accurately, no targets or intake judgments. Use neutral adaptive tints, actual
 calendar dates, clear labels and SF Symbols; never show fabricated nutrition
 values or intake judgments. These are WidgetKit content surfaces (no custom
 Liquid Glass or fake system chrome). Debug/Preview Settings → About → Widget
-Gallery uses the identical content views with a fixed calendar fixture and
+Gallery uses the identical content views with labeled synthetic fixtures and
 noninteractive links. The hosted Widget Design Artifacts workflow renders
 all layouts in Light and Dark; only an authorized Preview device test proves
 actual system appearance, placement and link behavior.

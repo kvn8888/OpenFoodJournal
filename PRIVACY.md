@@ -18,6 +18,10 @@ The App may store:
 
 This information is stored locally with SwiftData and may sync through your Apple iCloud private database. OpenFoodJournal does not operate an account service and does not have access to your private iCloud database.
 
+### Home Screen journal widgets (Preview)
+
+Configurable journal widgets are off by default. If you enable **Settings → Appearance → Widget data sharing**, the App creates a small, device-local, file-protected summary of the last seven calendar days of journal entry counts and recorded nutrient amounts. It does not include food names, individual entries, notes, identifiers, photos, Apple Health data, goals, Assistant data, or credentials. Sharing is limited to the Preview app and its own widget extension; the summary is excluded from backup and no new service receives it. Widget data can be visible to anyone who sees your Home Screen. You choose the information displayed using Edit Widget. Disabling sharing removes the summary and requests a widget refresh; iOS may temporarily retain an older rendered widget. Remove the widget from the Home Screen to hide its cached display immediately.
+
 ### Temporary Chat (Preview)
 
 Temporary Chat is a text-only, session-memory mode in OFJ Preview’s existing Assistant tab. Its messages and replies are not saved to the App's conversation history, iCloud, backup, or App diagnostics and usage totals. It does not use Journal or Apple Health data, attachments, custom instructions, saved prompts, web research, or write actions. Leaving or ending the session, or backgrounding the App, discards its in-app transcript. The selected AI provider still receives the submitted text and the prior turns needed for the reply; it may retain or bill requests according to its own policies. Temporary Chat does not imply provider-side deletion, zero retention, or anonymity.

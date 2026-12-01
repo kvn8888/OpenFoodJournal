@@ -195,6 +195,9 @@ struct SettingsHubAppearancePage: View {
                 SettingsHubToggleRow(icon: .image, title: "Show food images", isOn: $showFoodImages, identifier: "settings.hub.show-food-images")
                     .onChange(of: showFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
             }
+            #if PREVIEW
+            WidgetDataSharingModule()
+            #endif
         }
     }
 
@@ -202,6 +205,45 @@ struct SettingsHubAppearancePage: View {
         JournalGradientPreset.displayName(for: palette)
     }
 }
+
+#if PREVIEW
+/// Explicit consent for publishing a small local aggregate outside the app.
+private struct WidgetDataSharingModule: View {
+    @Environment(WidgetSnapshotPublisher.self) private var publisher
+    @State private var confirmEnable = false
+
+    private var status: String {
+        switch publisher.status {
+        case .disabled: "Off"
+        case .unavailable: "Unavailable"
+        case .published(let date): date.formatted(.dateTime.hour().minute())
+        }
+    }
+
+    var body: some View {
+        SettingsHubModule("Widgets",
+            footer: "Off by default. Shares only recorded seven-day totals and meal entry counts with OFJ Preview's Home Screen widgets on this device. No food names, targets, Health data, or cloud upload. Edit Widget lets you choose the layout and nutrient. Widget updates are managed by iOS.") {
+            SettingsHubToggleRow(icon: .privacy, title: "Share journal summary with widgets",
+                subtitle: "Visible outside the app", isOn: Binding(get: { publisher.enabled }, set: { value in
+                    if value { confirmEnable = true }
+                    else { publisher.setEnabled(false) }
+                }), identifier: "settings.hub.widget-data")
+            SettingsHubValueRow(icon: .info, title: "Last publication", value: status)
+            if publisher.enabled {
+                SettingsHubActionRow(icon: .journal, title: "Refresh widget data", tone: .standard) {
+                    publisher.publish()
+                }
+            }
+        }
+        .confirmationDialog("Show recorded journal data on your Home Screen?", isPresented: $confirmEnable, titleVisibility: .visible) {
+            Button("Enable Widget Data") { publisher.setEnabled(true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("People who can see your device may see your selected journal totals. You can turn sharing off at any time. iOS may briefly retain an already rendered widget; remove it to hide immediately.")
+        }
+    }
+}
+#endif
 
 /// Four inner-color bands, one per calorie state.
 private struct SettingsHubPaletteChip: View {
@@ -869,7 +911,7 @@ struct SettingsHubAboutPage: View {
                     showWhatsNew = true
                 }
                 #if DEBUG || PREVIEW
-                SettingsHubActionRow(icon: .appearance, title: "Widget Gallery", subtitle: "10 Home Screen layouts · design preview", tone: .standard, identifier: "settings.hub.about.widget-gallery") {
+                SettingsHubActionRow(icon: .appearance, title: "Widget Gallery", subtitle: "Journal data and quick-launch designs · sample preview", tone: .standard, identifier: "settings.hub.about.widget-gallery") {
                     showWidgetGallery = true
                 }
                 #endif

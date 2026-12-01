@@ -124,8 +124,8 @@ nonisolated enum OFJWidgetDesign: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Only calendar dates are rendered outside the app. No health, journal, goal,
-/// saved-food or Assistant data crosses the app-extension boundary.
+/// Quick-launch calendar fixtures have no journal, Health, goal or saved-food data.
+/// The separate opt-in Preview snapshot powers configurable data widgets.
 nonisolated enum OFJWidgetCalendar {
     static func week(containing date: Date, calendar: Calendar = .autoupdatingCurrent) -> [Date] {
         let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start

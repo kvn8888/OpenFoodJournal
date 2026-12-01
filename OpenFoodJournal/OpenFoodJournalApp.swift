@@ -15,6 +15,7 @@ struct MacrosApp: App {
     private let isTestMode: Bool
     private let iCloudSyncStore: ICloudSyncStore
     @State private var nutritionStore: NutritionStore
+    @State private var widgetSnapshotPublisher: WidgetSnapshotPublisher
     @State private var scanService: ScanService
     @State private var tursoMirrorService: TursoMirrorService
     @State private var healthKitService: HealthKitService
@@ -42,6 +43,12 @@ struct MacrosApp: App {
     // source-entitlements contract without launching CloudKit.
     static var cloudKitContainerIdentifier: String {
         OFJBuildEnvironment.current.cloudKitContainerIdentifier
+    }
+
+    /// Keep the original unnamed private store location. Adding an App Group
+    /// must never switch SwiftData's automatic location to a group container.
+    static func journalStoreConfiguration(cloudKitDatabase: ModelConfiguration.CloudKitDatabase) -> ModelConfiguration {
+        ModelConfiguration(groupContainer: .none, cloudKitDatabase: cloudKitDatabase)
     }
 
     init() {
@@ -79,15 +86,13 @@ struct MacrosApp: App {
         var selectedSyncStore: ICloudSyncStore = .localOnly
         if isTest {
             // Tests use in-memory store without CloudKit
-            config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+            config = ModelConfiguration(isStoredInMemoryOnly: true, groupContainer: .none, cloudKitDatabase: .none)
         } else {
             // Sync via CloudKit private database. Debug builds ship a separate
             // entitlements file naming a different container, so a developer
             // build can never read or write the production dataset. This is
             // declared here rather than inferred from the signing environment.
-            config = ModelConfiguration(
-                cloudKitDatabase: .private(Self.cloudKitContainerIdentifier)
-            )
+            config = Self.journalStoreConfiguration(cloudKitDatabase: .private(Self.cloudKitContainerIdentifier))
             selectedSyncStore = .privateCloud(Self.cloudKitContainerIdentifier)
         }
         let container: ModelContainer
@@ -106,7 +111,7 @@ struct MacrosApp: App {
             do {
                 container = try ModelContainer(
                     for: NutritionEntry.self, DailyLog.self, SavedFood.self, TrackedContainer.self, Preferences.self, GeminiScanLog.self, GeminiCostAccumulator.self, ChatThread.self, ChatMessage.self, ChatAttachment.self, AssistantPhotoDeletion.self, ChatContextCheckpoint.self, ChatSourceArtifact.self, ChatAgentRun.self, ChatWriteExecutionRecord.self, ChatDiagnosticSpan.self, ChatUsageDailyAggregate.self,
-                    configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+                    configurations: ModelConfiguration(isStoredInMemoryOnly: true, groupContainer: .none, cloudKitDatabase: .none)
                 )
             } catch {
                 fatalError("Failed to create in-memory ModelContainer: \(error)")
@@ -116,6 +121,10 @@ struct MacrosApp: App {
             #endif
         }
         modelContainer = container
+        _widgetSnapshotPublisher = State(initialValue: WidgetSnapshotPublisher(
+            modelContext: container.mainContext,
+            supported: !isTest && OFJBuildEnvironment.current == .preview
+        ))
         iCloudSyncStore = selectedSyncStore
         let modelCatalog = RuntimeModelCatalog()
         runtimeModelCatalog = modelCatalog
@@ -290,6 +299,7 @@ struct MacrosApp: App {
                     .environment(\.iCloudSyncStore, iCloudSyncStore)
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
+                    .environment(widgetSnapshotPublisher)
                     .environment(scanService)
                     .environment(chatService)
                     .environment(navigation)
@@ -303,6 +313,7 @@ struct MacrosApp: App {
                         chatService.photoStore?.schedule()
                         // Keep entry/day relationships healthy after CloudKit sync or app updates.
                         nutritionStore.repairDailyLogEntryRelationships()
+                        widgetSnapshotPublisher.refresh()
                         await reconcilePendingHealthKitEntries()
 
                         // One-time migration: link old entries to SavedFoods and dedup mappings
@@ -318,12 +329,20 @@ struct MacrosApp: App {
                         }
                     }
                     .onReceive(foodBankSaveNotifications) { notification in
+                        widgetSnapshotPublisher.refresh()
                         if !isTestMode && SiriAppRuntime.foodBankWasSaved(notification) {
                             SiriAppRuntime.refreshShortcutParameters()
                         }
                     }
+                    .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                        widgetSnapshotPublisher.refresh()
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                        widgetSnapshotPublisher.refresh()
+                    }
                     .onChange(of: scenePhase) { _, phase in
                         if phase == .active {
+                            widgetSnapshotPublisher.refresh()
                             chatService.photoStore?.schedule()
                             chatService.applicationDidBecomeActive()
                             tursoMirrorService.scheduleMirror(reason: "app_foreground")
@@ -348,6 +367,7 @@ struct MacrosApp: App {
                     .environment(\.iCloudSyncStore, iCloudSyncStore)
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
+                    .environment(widgetSnapshotPublisher)
                     .environment(scanService)
                     .environment(chatService)
                     .environment(tursoMirrorService)

@@ -6,6 +6,7 @@ on:
     branches: [testflight, 'codex/preview-batch-*']
     paths:
       - 'OpenFoodJournal/Widgets/**'
+      - 'OpenFoodJournalWidgets/**'
       - 'OpenFoodJournalTests/WidgetGalleryArtifactTests.swift'
       - '.github/workflows/widget-artifacts.yml'
       - '.github/scripts/export-widget-artifacts.py'
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   render:
-    name: Render ten widget layouts
+    name: Render launch and configurable data widgets
     runs-on: xcode-27
     timeout-minutes: 35
     env:

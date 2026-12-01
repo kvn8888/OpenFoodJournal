@@ -79,6 +79,9 @@ private struct OFJLauncherWidget<Variant: OFJWidgetVariant>: Widget {
 struct OFJWidgetBundle: WidgetBundle {
     @WidgetBundleBuilder
     var body: some Widget {
+        #if PREVIEW
+        OFJDataWidgetGroup().body
+        #endif
         largeAndFirstMedium
         remainingMediumAndSmall
     }

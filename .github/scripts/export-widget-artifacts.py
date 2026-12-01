@@ -16,6 +16,11 @@ SIZES = {
     "weekStrip": (1014, 474), "nutrientReview": (1014, 474),
     "reflection": (1014, 474), "miniJournal": (474, 474),
     "miniSavedFoods": (474, 474),
+    "dataActivityLarge": (1014, 1062), "dataOverviewLarge": (1014, 1062),
+    "dataNutrientLarge": (1014, 1062), "dataActivityMedium": (1014, 474),
+    "dataOverviewMedium": (1014, 474), "dataNutrientMedium": (1014, 474),
+    "dataMealsMedium": (1014, 474), "dataHistoryMedium": (1014, 474),
+    "dataActivitySmall": (474, 474), "dataNutrientSmall": (474, 474),
 }
 
 
@@ -74,7 +79,7 @@ def export(source, output):
         'main{max-width:1200px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,'
         'minmax(240px,1fr));gap:20px}figure{margin:0}img{max-width:100%;height:auto}'
         'figcaption{margin:8px 0 16px;color:#555}</style><main><h1>OpenFoodJournal widget designs</h1>'
-        '<p>Ten layouts · Light and Dark · fixed calendar date · no private data. '
+        '<p>Ten quick-launch layouts and ten journal-data examples · Light and Dark · labeled synthetic fixture · no private data. '
         'Actual system widget margins and rendering require device UAT.</p>'
         f'<div class="grid">{cards}</div></main></html>'
     )

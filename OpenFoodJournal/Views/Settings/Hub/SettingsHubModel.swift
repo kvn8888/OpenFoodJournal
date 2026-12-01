@@ -500,6 +500,9 @@ enum SettingsHubSearchIndex {
         #if !PREVIEW || OFF_LABEL_UPLOAD
         entries.append(.init(icon: .integrations, title: "Open Food Facts", crumb: "Health & connections", route: .connections, keywords: "contribute upload barcode off"))
         #endif
+        if environment == .preview {
+            entries.append(.init(icon: .privacy, title: "Share journal summary with widgets", crumb: "Appearance", route: .appearance, keywords: "widget home screen privacy data publication nutrients meal entries"))
+        }
         if environment != .release {
             entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
         }

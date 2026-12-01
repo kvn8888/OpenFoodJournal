@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		0F1D6E700000000000000003 /* OpenFoodJournalWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0F1D6E700000000000000005 /* OpenFoodJournalWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0F1D6E70000000000000000A /* OFJWidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F1D6E700000000000000008 /* OFJWidgetPresentation.swift */; };
+		0F1D6E700000000000000201 /* OFJWidgetDataSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F1D6E700000000000000101 /* OFJWidgetDataSnapshot.swift */; };
+		0F1D6E700000000000000202 /* OFJWidgetDataPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F1D6E700000000000000102 /* OFJWidgetDataPresentation.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -55,6 +57,8 @@
 		0EC7C2E32F6CD5D40012BC87 /* OpenFoodJournalUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OpenFoodJournalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0F1D6E700000000000000005 /* OpenFoodJournalWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenFoodJournalWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0F1D6E700000000000000008 /* OFJWidgetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OFJWidgetPresentation.swift; path = OpenFoodJournal/Widgets/OFJWidgetPresentation.swift; sourceTree = SOURCE_ROOT; };
+		0F1D6E700000000000000101 /* OFJWidgetDataSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OFJWidgetDataSnapshot.swift; path = OpenFoodJournal/Widgets/OFJWidgetDataSnapshot.swift; sourceTree = SOURCE_ROOT; };
+		0F1D6E700000000000000102 /* OFJWidgetDataPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OFJWidgetDataPresentation.swift; path = OpenFoodJournal/Widgets/OFJWidgetDataPresentation.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -155,7 +159,7 @@
 		};
 		0F1D6E700000000000000009 /* Widget Shared Sources */ = {
 			isa = PBXGroup;
-			children = (0F1D6E700000000000000008 /* OFJWidgetPresentation.swift */, );
+			children = (0F1D6E700000000000000008 /* OFJWidgetPresentation.swift */, 0F1D6E700000000000000102 /* OFJWidgetDataPresentation.swift */, 0F1D6E700000000000000101 /* OFJWidgetDataSnapshot.swift */, );
 			name = "Widget Shared Sources";
 			sourceTree = "<group>";
 		};
@@ -352,7 +356,7 @@
 		0F1D6E70000000000000000D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (0F1D6E70000000000000000A /* OFJWidgetPresentation.swift in Sources */, );
+			files = (0F1D6E70000000000000000A /* OFJWidgetPresentation.swift in Sources */, 0F1D6E700000000000000202 /* OFJWidgetDataPresentation.swift in Sources */, 0F1D6E700000000000000201 /* OFJWidgetDataSnapshot.swift in Sources */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */

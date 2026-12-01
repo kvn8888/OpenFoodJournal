@@ -1,11 +1,49 @@
 # Home Screen widget designs (#190)
 
-The 1.6.1 first pass is a privacy-safe launch and calendar collection, not a live
-nutrition-data surface. It uses public WidgetKit and SwiftUI APIs. The
-extension never reads/writes SwiftData, CloudKit, Apple Health, Turso, the
-Keychain or other shared data. There are no App Groups, personal values, energy
-targets, fake measurements, or rewarded low-intake states. Nutrition layouts
-are entry points to **History**, where real nutrition data stays inside the app.
+The ten quick-launch/calendar designs remain available. Preview adds three
+native configurable journal data widget families using AppIntentConfiguration.
+This is an opt-in local snapshot, not an extension with access to the journal
+database. The widget can show today's actual recorded entry count, meal entry
+counts, nutrient totals, a selected nutrient and seven-day history. Edit Widget
+selects the content, focused nutrient and whether to include energy in the
+overview. Energy is hidden by default. No goals, remaining allowances,
+intake grades, deficit states or fabricated live values are shown.
+
+## Configurable journal data widgets (Preview)
+
+| Family | Native widget | Selectable content |
+|---|---|---|
+| Large (4×4) | Journal Dashboard | Activity, recorded nutrients, focused nutrient, meal entries, seven-day history |
+| Medium (4×2) | Journal Overview | Same five layouts |
+| Small (2×2) | Journal Snapshot | Same five compact layouts |
+
+Enable **Settings → Appearance → Widget data sharing** to publish recorded
+data. The disabled/unavailable/stale states are distinct; the Apple gallery
+does not show personal journal content. The separate developer gallery displays
+explicitly labeled sample data, not private journal data. The app computes
+aggregates using History's canonical units, preferred daily logs and UUID
+deduplication. Missing readings show a gap rather than zero; partial readings
+carry coverage information. The snapshot has seven days, schema version/lane,
+publication time, local time zone, bounded entry counts and readings, no
+food names, raw entry identifiers, notes, photographs, Health data, Assistant
+contents, goals or credentials. It is atomically written with complete file
+protection and backup exclusion, only to the Preview App Group. It is refreshed
+on app foreground, context save and significant local time change; open the
+app to refresh later imports. Data expires at local midnight or eight hours,
+whichever is earlier. WidgetKit may defer refresh, so revoking sharing deletes
+the cache and requests refresh but does not promise instantaneous removal of
+iOS-rendered images. Remove the Home Screen widget to hide cached content.
+The extension never accesses SwiftData, CloudKit, HealthKit, network,
+Turso or Keychain.
+
+The host's original unnamed SwiftData configuration explicitly sets
+`groupContainer: .none` to preserve the private store and CloudKit isolation;
+there is no store migration or copied database. The group holds only
+`journal-widget-summary-v1.json` (64 KiB maximum). Actual signed-device
+testing must demonstrate an existing Preview journal remains at its prior
+private URL and is intact after upgrading; Debug tests compare the original
+automatic private URL with the explicit non-group URL without creating an
+on-disk store. Release and Debug may not resolve the Preview group.
 
 ## Ten addable designs
 
@@ -30,9 +68,10 @@ preserved. Widget wording remains static (not dependent on local preferences).
 
 ## Review and artifacts
 
-Debug/Preview **Journal → Settings → About → Widget Gallery** shows all ten
-shared production SwiftUI layouts, with a size picker and Light/Dark selection,
-using a fixed synthetic calendar date. The gallery does not install widgets
+Debug/Preview **Journal → Settings → About → Widget Gallery** offers both quick-launch and configurable
+data designs using the shared production SwiftUI layouts, including size,
+content, nutrient, energy visibility, and Light/Dark controls, using a fixed
+synthetic calendar date and labeled hypothetical data. The gallery does not install widgets
 and is independent of extension signing. It intentionally hides link
 interaction. Gallery uses reference point dimensions, not a claim that those
 are the actual WidgetKit sizes on every device.
@@ -40,14 +79,15 @@ are the actual WidgetKit sizes on every device.
 On hosted Xcode, run the manual **Widget Design Artifacts** workflow. It runs
 `WidgetGalleryArtifactTests/testRenderAllWidgetDesigns` on the pinned iPhone
 simulator, renders the exact shared SwiftUI view with ImageRenderer at
-3×, validates 20 unique PNGs (ten designs × two appearances), and exports
+3×, validates 40 unique PNGs (ten launch and ten configurable combinations × two appearances), and exports
 `widget-designs-<run id>` with the originals, contact sheet `index.html` and
 commit/hash/dimensions manifest. No app-local build or real device use. These
 are production content renders, not SpringBoard screenshots.
 
 Once actual WidgetKit embedding is available in the signed Preview build,
-verify all 10 names/sizes in Apple's gallery and add each widget on an iPhone
-and iPad, exercise destination links, local-midnight/daylight-saving and time
+verify all 13 native names/sizes in Apple's gallery and add each widget on an iPhone
+and iPad, exercise Edit Widget, data opt-in/revocation, actual recorded data, missing and
+partial values, locked-device handling, destination links, local-midnight/daylight-saving and time
 zone updates, Home Screen appearances (light/dark/tinted/clear), text
 legibility, VoiceOver, cold launch/onboarding, and distinct Preview/Release
 installs. WidgetKit schedules timeline refresh and may defer updates, so
@@ -59,8 +99,9 @@ Do not claim actual system rendering from a reference gallery PNG.
 The native `OpenFoodJournalWidgets` App Extension uses the shared
 `OFJWidgetPresentation.swift` source, a date-only WidgetKit provider with
 successive local-midnight timeline entries, and ten unique kind identifiers.
-The host app embeds exactly one app extension. The extension has no
-entitlements file, App Group or private-data capability.
+The host app embeds exactly one app extension. The three configurable
+Preview widget kinds read a protected, bounded snapshot; Debug and Release
+retain the ten launch/calendar kinds and no App Group.
 
 | Lane | Widget extension ID | URL scheme | Signing |
 |---|---|---|---|
@@ -123,6 +164,5 @@ existing main-app signing should the extension be externally blocked.
 - [Apple — Keep widgets up to date](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)
 - [Apple — ImageRenderer](https://developer.apple.com/documentation/swiftui/imagerenderer)
 
-Future data-bearing widgets require a separate approved design with an
-opt-in protected per-lane App Group snapshot and stale/missing behavior.
-Adding an App Group must not silently change the existing SwiftData store URL.
+- [Apple — Make a configurable widget](https://developer.apple.com/documentation/widgetkit/making-a-configurable-widget)
+- [Apple — SwiftData GroupContainer.none](https://developer.apple.com/documentation/swiftdata/modelconfiguration/groupcontainer-swift.struct/none)
