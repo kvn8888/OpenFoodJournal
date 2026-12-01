@@ -90,7 +90,8 @@ struct GeminiFoodIconContractTests {
                 UIColor.white.setFill()
                 canvas.fill(CGRect(x: 0, y: 0, width: width, height: 64))
             }
-            #expect(ScanService.hasVisibleTransparency(in: png) == (width == 32))
+            let original = ScanService.transparentProviderPNG(from: .init(data: png, mimeType: "image/png"))
+            #expect(original == (width == 32 ? png : nil))
         }
     }
 

@@ -2698,25 +2698,30 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     }
 
     private func prepareFoodIcon(_ generated: GeminiGeneratedFoodIconPayload) async -> (GeminiGeneratedFoodIconPayload, String) {
-        if generated.mimeType == Self.foodIconTransparentMimeType,
-           Self.hasVisibleTransparency(in: generated.data) {
-            return (Self.storedFoodIconPayload(from: generated, semanticMaskData: generated.data), "provider_alpha")
+        if let png = Self.transparentProviderPNG(from: generated) {
+            return (Self.storedFoodIconPayload(from: generated, semanticMaskData: png), "provider_alpha")
         }
         let mask = await foodIconForegroundMasker.transparentPNG(from: generated.data, maximumPixelDimension: .greatestFiniteMagnitude)
         return (Self.storedFoodIconPayload(from: generated, semanticMaskData: mask), mask == nil ? "none" : "vision_foreground_instance")
     }
 
-    /// An RGBA PNG may still have a completely opaque background. Sample its alpha plane
-    /// before deciding whether the provider has already isolated the subject.
-    static func hasVisibleTransparency(in data: Data) -> Bool {
-        guard let image = UIImage(data: data), imageHasAlpha(image), let cgImage = image.cgImage,
-              let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8,
-                                      bytesPerRow: 64, space: nil, bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue),
-              let buffer = context.data else { return false }
+    /// An alpha channel alone can describe a fully opaque image. Inspect decoded pixels
+    /// before bypassing Vision, and keep the original bytes when the provider sent PNG.
+    static func transparentProviderPNG(from generated: GeminiGeneratedFoodIconPayload) -> Data? {
+        guard generated.mimeType != "image/jpeg", let image = UIImage(data: generated.data),
+              imageHasAlpha(image), let cgImage = image.cgImage else { return nil }
+        let side = 64
+        let rowBytes = side * 4
+        let rgba = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+                                      bytesPerRow: rowBytes, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: rgba),
+              let data = context.data else { return nil }
         context.setBlendMode(.copy)
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 64, height: 64))
-        let samples = UnsafeBufferPointer(start: buffer.assumingMemoryBound(to: UInt8.self), count: 64 * 64)
-        return samples.contains { $0 < 255 } && samples.contains { $0 > 0 }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
+        let alpha = stride(from: 3, to: side * rowBytes, by: 4).lazy.map { bytes[$0] }
+        guard alpha.contains(where: { $0 < 255 }), alpha.contains(where: { $0 > 0 }) else { return nil }
+        return generated.mimeType == foodIconTransparentMimeType ? generated.data : image.pngData()
     }
 
     /// Vision failure must never discard a successfully generated icon or cause
