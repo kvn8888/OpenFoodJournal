@@ -215,32 +215,10 @@ struct LogFoodSheet: View {
                 Text(food.name)
                     .font(.headline)
                     .lineLimit(2)
-
-                Text(identitySubtitle)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-
-    private var identitySubtitle: String {
-        var parts = [sourceLabel]
-        if let servingDescription {
-            parts.append(servingDescription)
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    private var servingDescription: String? {
-        guard let servingSize = food.servingSize, !servingSize.isEmpty else {
-            return nil
-        }
-        let quantity = food.servingQuantity ?? 1
-        let unit = food.servingUnit ?? "serving"
-        return "\(formattedQuantity(quantity)) \(LogFoodPresentation.unitLabel(unit, quantity: quantity)) = \(servingSize)"
     }
 
     // MARK: - Nutrition
@@ -502,11 +480,13 @@ struct LogFoodSheet: View {
                 VStack(alignment: .leading, spacing: OFJSpace.s3) {
                     Text(LogFoodPresentation.unitLabel(selectedUnit, quantity: quantity))
                         .font(.subheadline.weight(.medium))
-                    Text(quantityTotalText)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .monospacedDigit()
-                        .ofjNumericTextTransition(value: quantity)
+                    if let quantityTotalText {
+                        Text(quantityTotalText)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .monospacedDigit()
+                            .ofjNumericTextTransition(value: quantity)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -591,7 +571,8 @@ struct LogFoodSheet: View {
         quantityText = formattedQuantity(quantity)
     }
 
-    private var quantityTotalText: String {
+    private var quantityTotalText: String? {
+        guard selectedUnit.caseInsensitiveCompare("g") != .orderedSame else { return nil }
         if let grams = LogFoodPresentation.convertedAmount(
             quantity,
             from: selectedUnit,
@@ -601,6 +582,7 @@ struct LogFoodSheet: View {
             return "\(formattedQuantity(grams)) g total"
         }
 
+        guard selectedUnit.caseInsensitiveCompare(converter.baseUnit) != .orderedSame else { return nil }
         let baseAmount = LogFoodPresentation.convertedQuantity(
             quantity,
             from: selectedUnit,
@@ -754,22 +736,6 @@ struct LogFoodSheet: View {
     /// Replaces an existing mapping and propagates to all linked entries.
     private func updateMapping(at index: Int, with mapping: ServingMapping) {
         nutritionStore.replaceMapping(at: index, with: mapping, on: food)
-    }
-
-    // MARK: - Helpers
-
-    /// Human-readable label for the food's origin
-    private var sourceLabel: String {
-        if food.kind == .composite {
-            return "Composite Food"
-        }
-
-        return switch food.originalScanMode {
-        case .label: "Label Scan"
-        case .foodPhoto: "Food Photo"
-        case .barcode: "Barcode Scan"
-        case .manual: "Manual Entry"
-        }
     }
 }
 
