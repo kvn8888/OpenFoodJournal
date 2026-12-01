@@ -2,6 +2,7 @@
 // AGPL-3.0 License
 
 import Foundation
+import SwiftData
 import Testing
 @testable import OpenFoodJournal
 
@@ -88,20 +89,40 @@ struct LogFoodPresentationTests {
         )
     }
 
-    @Test("quantity unit chevron appears only when the choices overflow")
-    func quantityUnitOverflowIndicator() {
-        #expect(LogFoodPresentation.shouldShowUnitOverflowIndicator(
-            contentWidth: 420,
-            viewportWidth: 280
-        ))
-        #expect(!LogFoodPresentation.shouldShowUnitOverflowIndicator(
-            contentWidth: 280,
-            viewportWidth: 280
-        ))
-        #expect(!LogFoodPresentation.shouldShowUnitOverflowIndicator(
-            contentWidth: 420,
-            viewportWidth: 0
-        ))
+    @Test("Day bar fractions use the entire goal or the entire projected day", arguments: [
+        (0.0, 25.0, 100.0, 0.0, 0.25, 0.0),
+        (25, 25, 100, 0.25, 0.25, 0),
+        (75, 25, 100, 0.75, 0.25, 0),
+        (75, 50, 100, 0.6, 0.2, 0.2),
+        (150, 50, 100, 0.5, 0, 0.5),
+        (0, 0, 0, 0, 0, 0)
+    ])
+    func calorieSegments(_ earlier: Double, _ food: Double, _ goal: Double,
+                         _ logged: Double, _ added: Double, _ over: Double) {
+        let segments = LogFoodCalorieSegments(logged: earlier, added: food, goal: goal)
+        #expect(segments.logged == logged)
+        #expect(segments.added == added)
+        #expect(segments.over == over)
+    }
+
+    @Test func addingWeightFromTheMenuSelectsItAndPreservesThePortion() throws {
+        let container = try ModelContainer(for: SavedFood.self, NutritionEntry.self, DailyLog.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let store = NutritionStore(modelContext: container.mainContext)
+        let food = SavedFood(name: "Milk", calories: 240, protein: 10, carbs: 32, fat: 8,
+                             servingQuantity: 1, servingUnit: "cup")
+        let carton = ServingMapping(from: .init(value: 1, unit: "cup"), to: .init(value: 0.25, unit: "carton"))
+        food.servingMappings = [carton]
+        #expect(store.addSavedFood(food))
+        let weight = ServingMapping(from: .init(value: 1, unit: "cup"), to: .init(value: 247, unit: "g"))
+        #expect(!ServingConverter(food: food).availableUnits.contains("oz"))
+        let result = LogFoodPresentation.addUnit(weight, to: food, store: store, quantity: 2, unit: "cup")
+        #expect(result.unit == "g")
+        #expect(result.quantity == 494)
+        #expect(food.servingMappings == [carton, weight])
+        let converter = ServingConverter(food: food)
+        #expect(converter.availableUnits.contains("oz"))
+        #expect(converter.scaledCalories(quantity: result.quantity, unit: result.unit) == 480)
     }
 
     @Test("macro calorie shares use Atwater factors and stay bounded")

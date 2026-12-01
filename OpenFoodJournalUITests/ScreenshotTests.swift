@@ -187,6 +187,17 @@ final class ScreenshotTests: XCTestCase {
                 food.tap()
                 XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
                 capture("log-food")
+                let expand = app.buttons["Show larger food image"]
+                XCTAssertTrue(expand.exists)
+                expand.tap()
+                let collapse = app.buttons["Show smaller food image"]
+                XCTAssertTrue(collapse.waitForExistence(timeout: 3))
+                let expanded = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                expanded.name = "Expanded Log Food " + appearance
+                expanded.lifetime = .keepAlways
+                add(expanded)
+                collapse.tap()
+                XCTAssertTrue(expand.waitForExistence(timeout: 3))
                 app.buttons["Cancel"].tap()
                 XCTAssertTrue(food.waitForExistence(timeout: 10))
             }
