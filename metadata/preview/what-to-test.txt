@@ -2,3 +2,8 @@ Home Screen widgets — retired all existing designs
 Where: iOS Home Screen → Edit → Add Widget; OFJ Preview → Journal → Settings → About.
 Test: Update OFJ Preview to this build. Check the widget picker for OFJ Preview and the About screen. If you had an OFJ Preview Home Screen widget placed, check what iOS does to that existing placement. Open Journal and Saved Foods normally.
 Expected: OFJ Preview offers no Home Screen widgets or Widget Gallery. Existing widget placements may disappear or need to be removed from the Home Screen by iOS or the user. The app still opens normally, and journal, saved foods, iCloud, and Assistant data remain unchanged.
+
+Containers — refreshed native sheet and shared food rows
+Where: Journal → bottom + menu → Containers.
+Test: Open the sheet with a completed and an active container. Inspect the top handle/title and scroll the list. Tap Weigh on an active row (then Cancel), tap a completed row to start tracking another container of that food (then Cancel), and tap Start Tracking at the bottom to open Pick a Food. Also check the empty sheet, if you have no tracked containers.
+Expected: The native drag indicator is visible without custom top padding; no top-right plus. One full-width blue Start Tracking pill stays accessible at the bottom. Completed rows use the same Saved Foods icon/brand/name and three colored macro-pill layout with consumed grams and calories from the container snapshot, including after changes to the saved food. Active rows show starting weight and Weigh instead of inventing consumption. Existing actions and tracking calculations stay unchanged.

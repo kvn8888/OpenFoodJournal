@@ -65,3 +65,59 @@ struct ContainerFoodLinkTests {
         #expect(JournalFoodImageLookup.food(in: [source], entryID: entry.id, savedFoodID: entry.savedFoodID)?.id == source.id)
     }
 }
+
+@MainActor
+struct FoodRowPresentationTests {
+    @Test func completedRowShowsConsumedSnapshotNotCurrentFood() throws {
+        let food = SavedFood(name: "Cashews", brand: "Original brand",
+                             calories: 160, protein: 5, carbs: 9, fat: 13)
+        let container = TrackedContainer.from(food, startWeight: 300, gramsPerServing: 30)
+        container.finalWeight = 240
+        food.name = "Renamed"
+        food.brand = "Renamed brand"
+        food.calories = 999
+        food.protein = 99
+        let summary = FoodRowPresentation(container: container)
+        #expect(summary.name == "Cashews")
+        #expect(summary.brand == "Original brand")
+        #expect(summary.detail == "Consumed 60 g")
+        #expect(!summary.isOnShelf)
+        #expect(summary.kind == nil)
+        let nutrition = try #require(summary.nutrition)
+        #expect(nutrition.calories == 320)
+        #expect(nutrition.protein == 10)
+        #expect(nutrition.carbs == 18)
+        #expect(nutrition.fat == 26)
+    }
+
+    @Test func unmeasuredActiveRowHasNoConsumedNutrition() {
+        let food = SavedFood(name: "Cashews", calories: 160, protein: 5, carbs: 9, fat: 13)
+        let container = TrackedContainer.from(food, startWeight: 300, gramsPerServing: 30)
+        let summary = FoodRowPresentation(container: container, now: container.startDate)
+        #expect(summary.detail == "Start: 300 g · Started today")
+        #expect(summary.nutrition == nil)
+    }
+
+    @Test func unlinkedCompletedRecordStillDisplaysMeasuredWeightWithoutFabricatingInvalidNutrition() {
+        let food = SavedFood(name: "Cashews", calories: 160, protein: 5, carbs: 9, fat: 13)
+        let container = TrackedContainer.from(food, startWeight: 300, gramsPerServing: 30)
+        container.finalWeight = 240
+        container.savedFoodID = nil
+        container.gramsPerServing = 0
+        let summary = FoodRowPresentation(container: container)
+        #expect(summary.name == "Cashews")
+        #expect(summary.detail == "Consumed 60 g")
+        #expect(summary.nutrition == nil)
+    }
+
+    @Test func savedFoodAdapterPreservesServingAndShelfDetails() {
+        let food = SavedFood(name: "Cashews", calories: 160, protein: 5, carbs: 9, fat: 13)
+        food.serving = .mass(grams: 30)
+        food.isOnShelf = true
+        let summary = FoodRowPresentation(food: food)
+        #expect(summary.detail == food.servingSize)
+        #expect(summary.isOnShelf)
+        #expect(summary.kind == food.kind)
+        #expect(summary.nutrition?.calories == food.calories)
+    }
+}

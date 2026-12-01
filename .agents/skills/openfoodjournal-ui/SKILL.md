@@ -508,6 +508,10 @@ Before merging any new view:
 
 ## UI Roadmap
 
+### Containers list
+
+The native Containers sheet retains its system title spacing and shows the native drag indicator. The toolbar plus is replaced by one pinned, text-only Start Tracking pill, reusing the Ask Assistant primary pill style and the standard bottom safe-area bar. Use `FoodSummaryRowView` for Saved Foods and container rows: completed entries show snapshot brand/name, linked food icon (or neutral placeholder), consumed grams, actual consumed calories, and `FoodMacroPill`. Active rows show the starting weight and tracking duration with Weigh, not unmeasured consumption. Keep native List sections, deletion, and existing completion/retracking paths unchanged.
+
 ### Containers picker
 
 Pick a Food retains its two native List sections. Recently Used is the unique top eight by latest container activity (start or completion); All Foods uses global Saved Foods Last Used order, including newly created items. Search shows one list in the same global order. A Recent shortcut can also appear at its naturally ranked position in the complete library. Do not broaden search or change archive/eligibility policy as part of ordering.
