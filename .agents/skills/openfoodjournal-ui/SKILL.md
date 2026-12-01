@@ -158,6 +158,18 @@ Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `Na
 - Two columns when the measured page width is at least 640 pt and text is not at an accessibility size (iPad form sheets can report compact width); otherwise a single column. The sheet requests `.presentationSizing(.page)` so iPad has room for two columns; iPhone is unchanged. Accessibility sizes also stack each card's icon above its text. Increased Contrast uses primary detail text and a separator outline.
 - Copy is owner-approved; change it only with the release notes in `metadata/releases/<version>/`.
 
+### Home Screen widget designs
+
+The shared `OFJWidgetPresentation` catalog owns three large, five medium,
+and two small launch/calendar layouts. Use neutral adaptive tints, actual
+calendar dates, clear labels and SF Symbols; never show fabricated nutrition
+values or intake judgments. These are WidgetKit content surfaces (no custom
+Liquid Glass or fake system chrome). Debug/Preview Settings → About → Widget
+Gallery uses the identical content views with a fixed calendar fixture and
+noninteractive links. The hosted Widget Design Artifacts workflow renders
+all layouts in Light and Dark; only an authorized Preview device test proves
+actual system appearance, placement and link behavior.
+
 ### Screenshot evidence
 
 The optional `Generate Screenshots` workflow captures real simulator views using Debug-only sample data. Preserve `journal.settings` and `food-bank.food.<UUID>` accessibility identifiers when refactoring navigation. Calendar/date controls use `AppPresentationDate.now`, which remains real time outside explicitly enabled screenshot mode; do not move persistence or network-service clocks onto it. The standard captures are Journal, Scan, Food Bank, Log Food, History, Assistant, and Settings; Modular Hub captures (`settings-bottom`, `settings-search`, `settings-goals`, `settings-appearance`, `settings-ai`, `settings-data-sync`, `settings-gradient`, `settings-pantry`, `settings-onboarding-gradient`) are also selectable. The gallery supports `whats-new` and `whats-new-previous` from Settings → About on iPhone and iPad. Compatible retakes reuse simulator test products; each run still drives the real interface. All use Large text size in light/dark appearance. Explicit iPhone routes `journal-edit-swipe`, `journal-delete-swipe`, `journal-entry-menu`, `journal-nutrition`, and `journal-nutrition-return` exercise native gestures in the synthetic fixture store with Berry Purple and motion enabled. They are not included in the standard `all` gallery. Extend the capture routes and deterministic fixtures together; never replace a production view with a mock screenshot-only layout. See `docs/screenshots.md`.
