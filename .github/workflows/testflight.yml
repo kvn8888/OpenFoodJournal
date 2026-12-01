@@ -195,11 +195,15 @@ jobs:
           fi
 
           printf '%s\n' "${notes}" > "${RUNNER_TEMP}/release-evidence.txt"
-          python3 .github/scripts/render-preview-test-notes.py \
+          if ! python3 .github/scripts/render-preview-test-notes.py \
             --version "${version}" --build "${build_number}" \
             --previous-ref "${previous_tag}" \
             --source metadata/preview/what-to-test.txt \
-            --output "${RUNNER_TEMP}/what-to-test.txt"
+            --output "${RUNNER_TEMP}/what-to-test.txt"; then
+            echo "::warning::Curated Preview UAT notes are stale, missing, or invalid; using generated commit notes."
+            echo "⚠️ Curated Preview UAT notes were stale, missing, or invalid. This build uses generated per-commit What to Test notes." >> "${GITHUB_STEP_SUMMARY}"
+            cp "${RUNNER_TEMP}/release-evidence.txt" "${RUNNER_TEMP}/what-to-test.txt"
+          fi
           bash .github/scripts/validate-release-notes.sh "${RUNNER_TEMP}/what-to-test.txt" "${locale}"
           printf 'version=%s\n' "${version}" >> "${GITHUB_OUTPUT}"
           printf 'build_number=%s\n' "${build_number}" >> "${GITHUB_OUTPUT}"

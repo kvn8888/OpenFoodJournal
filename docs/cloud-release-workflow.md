@@ -342,13 +342,15 @@ for exact IDs, guards, API references and validation.
 
 ### Detailed Preview TestFlight descriptions
 
-Every changed Preview source tree must update `metadata/preview/what-to-test.txt`
+For user-visible Preview changes, prefer updating `metadata/preview/what-to-test.txt`
 with human-authored UAT instructions: a concrete feature/change heading, the exact
 screen or Settings path on the `Where:` line, a reproducible `Test:` action, and the
 observable `Expected:` behavior/benefit (including limitations or review gates).
-The protected Preview workflow checks that the file changed since the last
+The protected Preview workflow checks whether the file changed since the last
 successful Preview tag (same-tree retry is allowed), prefixes the version/build,
-and validates the 4,000-character TestFlight limit. This is the actual What to
+and validates the 4,000-character TestFlight limit. Stale, absent, malformed, or
+oversized curated notes warn in the job summary and fall back to generated
+per-commit notes without blocking the build. Valid curated notes populate the actual What to
 Test field and immutable Preview prerelease; it is not generic git history or the
 public What's New marketing copy. The latter remains separately generated from
-source evidence. Do not ship a changed Preview tree with stale or abstract UAT notes.
+source evidence.

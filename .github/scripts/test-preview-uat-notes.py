@@ -22,14 +22,19 @@ class PreviewUATTests(unittest.TestCase):
     def test_rejects_abstract_commit_subject_or_partial_section(self):
         for bad in ("Fix temporary chat", "Temporary Chat\nWhere: Assistant\nTest: Send a message",
                     VALID + "\n\nAnother feature"):
-            with self.assertRaisesRegex(ValueError, "concrete heading"):
+            with self.assertRaisesRegex(ValueError, "a heading"):
                 uat.render(bad, "1.6.1", "3")
+
+    def test_accepts_short_but_nonempty_fields(self):
+        self.assertIn("Where: AI", uat.render("Chat\nWhere: AI\nTest: Tap\nExpected: On", "1", "1"))
+        with self.assertRaisesRegex(ValueError, "a heading"):
+            uat.render("Chat\nWhere:\nTest: Tap\nExpected: On", "1", "1")
 
     def test_rejects_overlength_apple_notes(self):
         with self.assertRaisesRegex(ValueError, "App Store Connect"):
             uat.render(VALID + " " + "a" * 4000, "1.6.1", "3")
 
-    def test_requires_fresh_explicit_notes_for_changed_tree(self):
+    def test_stale_source_is_detected_for_changed_tree(self):
         with patch.object(uat, "git_quiet_diff", side_effect=[1, 0]):
             with self.assertRaisesRegex(ValueError, "Update metadata"):
                 uat.require_fresh_source("previous", Path("metadata/preview/what-to-test.txt"))

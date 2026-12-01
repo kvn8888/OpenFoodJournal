@@ -423,12 +423,13 @@ When a user has enabled Turso mirroring and provides credentials, use `.agents/s
 
 ## Preview UAT descriptions
 
-For each changed source tree going to `testflight`, update
+When preparing a Preview with user-visible changes, prefer updating
 `metadata/preview/what-to-test.txt` in the same PR. Each feature section needs a
 clear change heading, `Where:` (exact tab/menu), `Test:` (concrete actions), and
 `Expected:` (observable result/benefit and limitations). Keep total under 4,000
-characters including the generated version/build title. CI rejects absent,
-stale, abstract or oversized notes. The protected workflow sends these exact
+characters including the generated version/build title. If curated notes are absent,
+stale, malformed or oversized, the job summary warns and the workflow uses
+generated per-commit notes instead; never block Preview solely for notes. The protected workflow sends valid curated
 notes to internal TestFlight and the Preview release manifest; public What's
 New is separate. See [release workflow](../../../docs/cloud-release-workflow.md).
 
