@@ -103,6 +103,10 @@ struct AssistantMotionComposer: View {
     let onAddButtonFrame: (CGRect) -> Void
     let onToggleMenu: () -> Void
     let onToggleModelMode: () -> Void
+    let menuExperiment: AssistantComposerMenuExperiment
+    let attachmentOptions: [AssistantAttachmentMenuOption]
+    let onNativeAttachment: (AssistantAttachmentMenuOption.Action) -> Void
+    let onNativeMode: (ChatModelPreference) -> Void
     let onRemove: (ChatDraftAttachment) -> Void
     let onSend: () -> Void
     let onStop: () -> Void
@@ -110,6 +114,9 @@ struct AssistantMotionComposer: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ofjAccentTheme) private var accentTheme
+    @Namespace private var experimentNamespace
+    @State private var attachmentPopover = false
+    @State private var modelPopover = false
 
     private typealias M = AssistantMotionComposerMetrics
 
@@ -192,16 +199,43 @@ struct AssistantMotionComposer: View {
     }
 
     private var addButton: some View {
-        Button(action: onToggleMenu) {
-            Image(systemName: "plus")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(.circle)
+        Group {
+            switch menuExperiment {
+            case .custom:
+                Button(action: onToggleMenu) { addLabel }
+            case .nativeMenu:
+                Menu {
+                    ForEach(attachmentOptions) { option in
+                        Button {
+                            onNativeAttachment(option.action)
+                        } label: {
+                            Label(option.title, systemImage: option.systemImage)
+                        }
+                        .disabled(!option.isEnabled)
+                        .accessibilityIdentifier(option.identifier)
+                    }
+                } label: {
+                    addLabel
+                }
+                .menuIndicator(.hidden)
+            case .sourceBeforeGlass, .sourceAfterGlass:
+                experimentSource(
+                    Button {
+                        modelPopover = false
+                        attachmentPopover = true
+                    } label: { addLabel },
+                    id: "composer.add",
+                    shape: Circle()
+                )
+                .popover(isPresented: $attachmentPopover) {
+                    attachmentPopoverContent
+                        .presentationCompactAdaptation(.popover)
+                }
+            }
         }
         .buttonStyle(.plain)
-        // The surface takes over the control's pixels while the panel is up.
-        .opacity(hidesAddControl ? 0 : 1)
+        // The custom surface takes over the control's pixels while open.
+        .opacity(hidesAddControl && menuExperiment == .custom ? 0 : 1)
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(AssistantComposerStage.coordinateSpace))
         } action: { frame in
@@ -213,6 +247,56 @@ struct AssistantMotionComposer: View {
         .accessibilityLabel(isMenuOpen ? "Close attachment menu" : "Add attachment")
         .accessibilityAddTraits(isMenuOpen ? .isSelected : [])
         .accessibilityIdentifier("assistant.attach")
+    }
+
+    private var addLabel: some View {
+        Image(systemName: "plus")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.circle)
+    }
+
+    @ViewBuilder
+    private func experimentSource<V: View, S: Shape>(_ control: V, id: String, shape: S) -> some View {
+        // Compare the two modifier orders on the same real popover. This is
+        // not a documented guarantee that arbitrary overlays get menu morphs.
+        if menuExperiment == .sourceBeforeGlass {
+            control
+                .matchedTransitionSource(id: id, in: experimentNamespace)
+                .glassEffect(.regular.interactive(), in: shape)
+        } else {
+            control
+                .glassEffect(.regular.interactive(), in: shape)
+                .matchedTransitionSource(id: id, in: experimentNamespace)
+        }
+    }
+
+    private var attachmentPopoverContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(attachmentOptions) { option in
+                Button {
+                    attachmentPopover = false
+                    onNativeAttachment(option.action)
+                } label: {
+                    HStack(spacing: 16) {
+                        AssistantAttachmentBadge(symbol: option.systemImage, enabled: option.isEnabled)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(option.title).font(.body.weight(.medium))
+                            Text(option.subtitle).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 66)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!option.isEnabled)
+                .accessibilityIdentifier(option.identifier)
+            }
+        }
+        .padding(14)
+        .frame(idealWidth: M.panelWidth)
     }
 
     private var textField: some View {
@@ -244,11 +328,42 @@ struct AssistantMotionComposer: View {
     }
 
     private var modelChip: some View {
-        Button(action: onToggleModelMode) {
-            AssistantModeTriggerLabel(selection: modelPreference)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .contentShape(Capsule())
+        Group {
+            switch menuExperiment {
+            case .custom:
+                Button(action: onToggleModelMode) { modelChipLabel }
+                    .anchorPreference(key: AssistantModelChipAnchor.self, value: .bounds) { $0 }
+            case .nativeMenu:
+                Menu {
+                    ForEach(ChatModelPreference.allCases) { mode in
+                        Button {
+                            onNativeMode(mode)
+                        } label: {
+                            Label(mode.displayName, systemImage: mode == modelPreference ? "checkmark" : mode.composerSymbol)
+                        }
+                        .accessibilityIdentifier("assistant.model-mode.\(mode.rawValue)")
+                    }
+                } label: { modelChipLabel }
+                .menuIndicator(.hidden)
+            case .sourceBeforeGlass, .sourceAfterGlass:
+                experimentSource(
+                    Button {
+                        attachmentPopover = false
+                        modelPopover = true
+                    } label: { modelChipLabel },
+                    id: "composer.mode",
+                    shape: Capsule()
+                )
+                .popover(isPresented: $modelPopover) {
+                    AssistantModelModePanel(selection: modelPreference) { mode in
+                        modelPopover = false
+                        onNativeMode(mode)
+                    }
+                    .padding(8)
+                    .frame(idealWidth: 280)
+                    .presentationCompactAdaptation(.popover)
+                }
+            }
         }
         .buttonStyle(.plain)
         .opacity(isExpanded && !isStreaming && !isModelPanelOpen ? 1 : 0)
@@ -258,7 +373,13 @@ struct AssistantMotionComposer: View {
         .accessibilityLabel("Assistant mode, \(modelPreference.displayName)")
         .accessibilityHint("Choose between Fast and Smart reasoning modes")
         .accessibilityIdentifier("assistant.model-mode")
-        .anchorPreference(key: AssistantModelChipAnchor.self, value: .bounds) { $0 }
+    }
+
+    private var modelChipLabel: some View {
+        AssistantModeTriggerLabel(selection: modelPreference)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .contentShape(Capsule())
     }
 
     @ViewBuilder

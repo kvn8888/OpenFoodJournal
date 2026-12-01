@@ -7,6 +7,7 @@ import UIKit
 import SwiftData
 
 struct CompositeFoodBuilderView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(NutritionStore.self) private var nutritionStore
@@ -91,7 +92,7 @@ struct CompositeFoodBuilderView: View {
                     dismiss()
                 }
             } message: {
-                Text("This composite will be removed from Saved Foods. Journal entries that used it won't be affected.")
+                Text("This composite will be removed from \(foodCollectionName.title). Journal entries that used it won't be affected.")
             }
         }
     }
@@ -197,6 +198,7 @@ struct CompositeFoodBuilderView: View {
 }
 
 private struct CompositeIngredientPickerView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(\.dismiss) private var dismiss
 
     @Query(sort: \SavedFood.createdAt, order: .reverse)
@@ -212,9 +214,7 @@ private struct CompositeIngredientPickerView: View {
             .filter { food in
                 food.id != excludedFoodID && matchesSearch(food)
             }
-            .sorted { lhs, rhs in
-                lhs.lastUsedAt > rhs.lastUsedAt
-            }
+            .sorted { SavedFood.isMoreRecentlyUsed($0, $1) }
     }
 
     var body: some View {
@@ -252,7 +252,7 @@ private struct CompositeIngredientPickerView: View {
             }
             .navigationTitle("Add Ingredient")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, prompt: "Search saved foods")
+            .searchable(text: $searchText, prompt: foodCollectionName.searchPrompt)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

@@ -9,12 +9,13 @@ final class ScreenshotTests: XCTestCase {
             throw XCTSkip("Screenshot generation is an explicit CI action.")
         }
         continueAfterFailure = false
-        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai"]
+        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai", "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient"]
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
-        let supported = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
+        let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
-        let screens = selection == "all" ? supported : Set(selection.split(separator: ",").map(String.init))
+        let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
         XCTAssertFalse(screens.isEmpty)
         XCTAssertTrue(screens.isSubset(of: supported), "Unknown screenshot selection: \(selection)")
@@ -23,7 +24,16 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
         app.launchEnvironment["OFJ_SCREENSHOT_MODE"] = "1"
+        if environment["OFJ_SCREENSHOT_RECORD_VIDEO"] == "1" {
+            app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
+        }
         app.launchEnvironment["TZ"] = "UTC"
+        if screens.contains("container-picker") {
+            app.launchEnvironment["OFJ_FIXTURE_CONTAINER_PICKER"] = "1"
+        }
+        if screens.contains("assistant-serving-error") {
+            app.launchEnvironment["OFJ_FIXTURE_SERVING_ERROR"] = "1"
+        }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
@@ -86,6 +96,28 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Exit camera"].tap()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 10))
         }
+        if screens.contains("container-picker") {
+            let add = app.descendants(matching: .any)["journal.add"]
+            XCTAssertTrue(add.waitForExistence(timeout: 10))
+            add.press(forDuration: 0.1)
+            let containers = app.descendants(matching: .any)["journal.action.containers"]
+            XCTAssertTrue(containers.waitForExistence(timeout: 10))
+            containers.tap()
+            let start = app.buttons["container.start"]
+            XCTAssertTrue(start.waitForExistence(timeout: 10))
+            start.tap()
+            XCTAssertTrue(app.navigationBars["Pick a Food"].waitForExistence(timeout: 10))
+            let recent = app.buttons["container.picker.recent.00000000-0000-4000-8000-000000000006"]
+            let firstAll = app.buttons["container.picker.all.00000000-0000-4000-8000-000000000001"]
+            XCTAssertTrue(recent.waitForExistence(timeout: 10))
+            XCTAssertTrue(firstAll.waitForExistence(timeout: 10))
+            capture("container-picker")
+            // Avoid relying on a drag gesture to close two nested sheets.
+            // Each screenshot-mode launch has a fresh isolated in-memory store.
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
+        }
         if screens.contains("food-bank") || screens.contains("log-food") {
             tab("Saved Foods")
             let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
@@ -108,6 +140,22 @@ final class ScreenshotTests: XCTestCase {
             tab("Assistant")
             XCTAssertTrue(app.navigationBars["Today's nutrition"].waitForExistence(timeout: 10))
             capture("assistant")
+        }
+        if screens.contains("assistant-serving-error") {
+            tab("Assistant")
+            let input = app.textViews["assistant.input"]
+            XCTAssertTrue(input.waitForExistence(timeout: 10))
+            input.tap()
+            input.typeText("Review this serving mapping")
+            app.buttons["assistant.send"].tap()
+            let errorReply = app.staticTexts["The serving weight is inconsistent: 100 g cannot equal 50 g. Nothing was saved."]
+            XCTAssertTrue(errorReply.waitForExistence(timeout: 15), "Validation must fail before requesting approval")
+            XCTAssertFalse(app.buttons["Allow"].exists)
+            let activity = app.buttons["assistant.tool-activity"].firstMatch
+            XCTAssertTrue(activity.waitForExistence(timeout: 10))
+            activity.tap()
+            XCTAssertTrue(app.staticTexts["Failed · save food"].waitForExistence(timeout: 5))
+            capture("assistant-serving-error")
         }
         if screens.contains("settings") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
             // iPad has no tab bar; the Journal is already showing after launch.
@@ -140,6 +188,111 @@ final class ScreenshotTests: XCTestCase {
             }
             if screens.contains("settings-appearance") {
                 openHub("settings.hub.appearance", title: "Appearance", screen: "settings-appearance")
+            }
+            if screens.contains("settings-data-sync") {
+                let row = app.descendants(matching: .any)["settings.hub.data"]
+                for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+                XCTAssertTrue(row.waitForExistence(timeout: 10))
+                row.tap()
+                XCTAssertTrue(app.navigationBars["Data & Backup"].waitForExistence(timeout: 10))
+                let account = app.descendants(matching: .any)["settings.hub.icloud.account"]
+                XCTAssertTrue(account.waitForExistence(timeout: 10))
+                // Debug screenshot mode has a local-only in-memory store; no
+                // account query or invented transfer success is permissible.
+                XCTAssertTrue(account.label.contains("Local store only") || app.staticTexts["Local store only"].exists)
+                XCTAssertTrue(app.descendants(matching: .any)["settings.hub.icloud.transfer"].exists)
+                XCTAssertFalse(app.descendants(matching: .any)["settings.hub.icloud.refresh"].exists)
+                capture("settings-data-sync")
+                app.navigationBars["Data & Backup"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible())
+                for _ in 0..<6 { app.swipeDown() }
+            }
+            if screens.contains("settings-gradient") || screens.contains("settings-pantry") {
+                let appearanceRow = app.descendants(matching: .any)["settings.hub.appearance"]
+                for _ in 0..<6 where !(appearanceRow.exists && appearanceRow.isHittable) { app.swipeUp() }
+                XCTAssertTrue(appearanceRow.waitForExistence(timeout: 10))
+                appearanceRow.tap()
+                XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+                if screens.contains("settings-gradient") {
+                    let gradient = app.descendants(matching: .any)["settings.hub.journal-background"]
+                    for _ in 0..<4 where !(gradient.exists && gradient.isHittable) { app.swipeUp() }
+                    XCTAssertTrue(gradient.waitForExistence(timeout: 10))
+                    gradient.tap()
+                    XCTAssertTrue(app.navigationBars["Background gradient"].waitForExistence(timeout: 10))
+                    let mint = app.buttons["settings.gradient.mint"]
+                    XCTAssertTrue(mint.waitForExistence(timeout: 10))
+                    mint.tap()
+                    XCTAssertTrue(mint.isSelected)
+                    capture("settings-gradient")
+                    let original = app.buttons["settings.gradient.appDefault"]
+                    XCTAssertTrue(original.exists)
+                    original.tap()
+                    XCTAssertTrue(original.isSelected)
+                    app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
+                    XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+                }
+                if screens.contains("settings-pantry") {
+                    let preference = app.switches["settings.hub.use-pantry"]
+                    for _ in 0..<4 where !(preference.exists && preference.isHittable) { app.swipeUp() }
+                    XCTAssertTrue(preference.waitForExistence(timeout: 10))
+                    XCTAssertEqual(preference.value as? String, "0")
+                    preference.tap()
+                    XCTAssertEqual(preference.value as? String, "1")
+                    capture("settings-pantry")
+                    app.navigationBars["Appearance"].buttons.element(boundBy: 0).tap()
+                    XCTAssertTrue(settingsVisible())
+                    let collection = app.descendants(matching: .any)["settings.hub.food-bank"]
+                    for _ in 0..<4 where !(collection.exists && collection.isHittable) { app.swipeUp() }
+                    XCTAssertTrue(collection.waitForExistence(timeout: 10))
+                    collection.tap()
+                    XCTAssertTrue(app.navigationBars["Pantry"].waitForExistence(timeout: 10))
+                    app.navigationBars["Pantry"].buttons.element(boundBy: 0).tap()
+                    XCTAssertTrue(settingsVisible())
+                    for _ in 0..<6 { app.swipeDown() }
+                    for _ in 0..<6 where !(appearanceRow.exists && appearanceRow.isHittable) { app.swipeUp() }
+                    appearanceRow.tap()
+                    XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+                    for _ in 0..<4 where !(preference.exists && preference.isHittable) { app.swipeUp() }
+                    XCTAssertEqual(preference.value as? String, "1")
+                    preference.tap()
+                    XCTAssertEqual(preference.value as? String, "0")
+                }
+                app.navigationBars["Appearance"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible())
+                for _ in 0..<6 { app.swipeDown() }
+            }
+            if screens.contains("settings-onboarding-gradient") {
+                let about = app.descendants(matching: .any)["settings.hub.about"]
+                for _ in 0..<6 where !(about.exists && about.isHittable) { app.swipeUp() }
+                XCTAssertTrue(about.waitForExistence(timeout: 10))
+                about.tap()
+                XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
+                let onboarding = app.descendants(matching: .any)["settings.hub.about.onboarding"]
+                XCTAssertTrue(onboarding.waitForExistence(timeout: 10))
+                onboarding.tap()
+                let skipPractice = app.buttons["onboarding.skipPractice"]
+                XCTAssertTrue(skipPractice.waitForExistence(timeout: 10))
+                skipPractice.tap()
+                let skipTargets = app.buttons["onboarding.targets.skip"]
+                XCTAssertTrue(skipTargets.waitForExistence(timeout: 10))
+                skipTargets.tap()
+                let gradient = app.descendants(matching: .any)["onboarding.background-gradient"]
+                for _ in 0..<5 where !(gradient.exists && gradient.isHittable) { app.swipeUp() }
+                XCTAssertTrue(gradient.waitForExistence(timeout: 10))
+                capture("settings-onboarding-gradient")
+                gradient.tap()
+                XCTAssertTrue(app.navigationBars["Background gradient"].waitForExistence(timeout: 10))
+                let original = app.buttons["settings.gradient.appDefault"]
+                XCTAssertTrue(original.waitForExistence(timeout: 10))
+                XCTAssertTrue(original.isSelected, "Skipping customization must leave the saved palette untouched")
+                app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
+                let finish = app.buttons["onboarding.finish"]
+                XCTAssertTrue(finish.waitForExistence(timeout: 10))
+                finish.tap()
+                XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10))
+                app.navigationBars["About"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible())
+                for _ in 0..<6 { app.swipeDown() }
             }
             // What's New, opened from Settings → About like a user would.
             if !screens.isDisjoint(with: whatsNewScreens) {
@@ -180,6 +333,67 @@ final class ScreenshotTests: XCTestCase {
                 search.typeText("food")
                 capture("settings-search")
             }
+        }
+        // Interaction evidence is opt-in, separate from the established gallery.
+        // Each route relaunches with an isolated fixture store and native motion.
+        for screen in Self.journalInteractionScreens.sorted() where screens.contains(screen) {
+            captureJournalInteraction(screen, in: app, capture: capture)
+        }
+        if screens.contains("scan-add-angle") {
+            // Relaunch with the existing camera-free Lightbox demo. A separate
+            // process keeps the usual white/inert `scan` gallery unchanged.
+            app.terminate()
+            app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ACCENT_THEME")
+            app.launchEnvironment["OFJ_SCAN_REVIEW_DEMO"] = "interactive"
+            app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
+            app.launch()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+
+            let shutter = app.buttons["Capture photo"]
+            let addAngle = app.buttons["scan.review.add-angle"]
+            let chip = app.descendants(matching: .any)["scan.camera.intent"]
+            let hero = app.descendants(matching: .any)["scan.review.hero"]
+
+            func waitForTap(_ element: XCUIElement) {
+                let ready = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "exists == true AND hittable == true"),
+                    object: element
+                )
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed,
+                               "Missing tappable Lightbox control: \(element.debugDescription)")
+            }
+
+            // The demo opens the actual Journal scan sheet with a generated
+            // meal; no camera permission, Photos access, or provider calls.
+            waitForTap(shutter)
+            shutter.tap()
+            waitForTap(addAngle)
+            XCTAssertTrue(hero.waitForExistence(timeout: 5))
+            XCTAssertEqual(hero.label, "Photo 1 of 1")
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 10))
+            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            waitForTap(shutter)
+            // Capture settled motion, not a valid intermediate mask frame.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+            capture("scan-add-angle")
+
+            // Cancel an additional angle; the first photo must survive.
+            app.buttons["Exit camera"].tap()
+            XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
+            waitForTap(addAngle)
+            XCTAssertEqual(hero.label, "Photo 1 of 1")
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 5))
+            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            waitForTap(shutter)
+            shutter.tap()
+            waitForTap(addAngle)
+            XCTAssertEqual(hero.label, "Photo 2 of 2")
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 5))
+            XCTAssertEqual(chip.label, "Angle 3 of 4")
+            app.buttons["Exit camera"].tap()
         }
         app.terminate()
     }

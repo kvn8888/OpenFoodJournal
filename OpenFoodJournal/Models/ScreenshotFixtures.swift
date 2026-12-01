@@ -44,7 +44,13 @@ enum ScreenshotConfiguration {
         defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
         defaults.set(true, forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)
-        defaults.set(OFJAccentTheme.systemBlue.rawValue, forKey: OFJAccentTheme.storageKey)
+        defaults.set(FoodCollectionName.defaultUsePantry, forKey: FoodCollectionName.usePantryKey)
+        defaults.set(JournalPalette().encoded, forKey: JournalPalette.storageKey)
+        // Only explicitly selected native interaction captures use a non-default
+        // accent. The normal screenshot gallery remains Blue.
+        let requestedAccent = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ACCENT_THEME"]
+            ?? OFJAccentTheme.systemBlue.rawValue
+        defaults.set(OFJAccentTheme.resolved(from: requestedAccent).rawValue, forKey: OFJAccentTheme.storageKey)
         // The fixture tracks fiber, sodium and potassium, so pinning one leaves
         // the other two in the full scroller and the History capture shows both
         // the Pinned row and the unpinned one.
@@ -98,6 +104,22 @@ enum ScreenshotFixtures {
             )
             context.insert(food)
             foods.append(food)
+        }
+
+        // Independent container recency, intentionally unlike global use.
+        // Only the picker review opts into this history.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_CONTAINER_PICKER"] == "1" {
+            for (index, foodIndex) in [3, 5].enumerated() {
+                let food = foods[foodIndex]
+                let container = TrackedContainer.from(food, startWeight: 500, gramsPerServing: nutrition[foodIndex].4)
+                container.id = id(3_000 + index)
+                container.startDate = date.addingTimeInterval(-3_600 * Double(index + 1))
+                if index == 1 {
+                    container.finalWeight = 350
+                    container.completedDate = date
+                }
+                context.insert(container)
+            }
         }
 
         // Fixed meals over four weeks populate both calendar and trend views.

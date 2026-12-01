@@ -1,0 +1,75 @@
+// OpenFoodJournal — Debug/Preview visual review only
+// AGPL-3.0 License
+
+#if DEBUG || PREVIEW
+import SwiftUI
+
+/// Uses the same view tree as WidgetKit using a fixed calendar fixture. No
+/// nutrition database, goals, Health, cloud data or external endpoints.
+struct OFJWidgetGallery: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var systemScheme
+    @State private var selectedAppearance: ColorScheme?
+    @State private var selectedFootprint: OFJWidgetFootprint = .large
+
+    private var fixtureCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 1
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    Text("Ten Home Screen layouts. These are reference previews of the widget content; system margins and rendering may vary. Widgets only open app destinations; no private journal values appear.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: 500, alignment: .leading)
+                    Picker("Size", selection: $selectedFootprint) {
+                        Text("4×4").tag(OFJWidgetFootprint.large)
+                        Text("4×2").tag(OFJWidgetFootprint.medium)
+                        Text("2×2").tag(OFJWidgetFootprint.small)
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Preview appearance", selection: $selectedAppearance) {
+                        Text("System").tag(nil as ColorScheme?)
+                        Text("Light").tag(ColorScheme.light as ColorScheme?)
+                        Text("Dark").tag(ColorScheme.dark as ColorScheme?)
+                    }
+                    .pickerStyle(.segmented)
+                    ForEach(OFJWidgetDesign.allCases.filter { $0.footprint == selectedFootprint }) { design in
+                        VStack(spacing: 8) {
+                            Text(design.name).font(.headline)
+                            OFJWidgetPresentation(design: design, date: OFJWidgetCalendar.galleryDate, linksEnabled: false)
+                                .background { OFJWidgetBackground(design: design) }
+                                .frame(width: design.footprint.gallerySize.width, height: design.footprint.gallerySize.height)
+                                .clipShape(.rect(cornerRadius: 26))
+                                .environment(\.colorScheme, selectedAppearance ?? systemScheme)
+                                .environment(\.calendar, fixtureCalendar)
+                                .environment(\.timeZone, fixtureCalendar.timeZone)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 26).strokeBorder(.secondary.opacity(0.15), lineWidth: 1)
+                                }
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("widget.gallery.\(design.id)")
+                        }
+                    }
+                }
+                .frame(maxWidth: 500)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 20)
+                .padding(.top, 8)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Widget Gallery")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}
+#endif

@@ -14,7 +14,9 @@ struct ScanCaptureView: View {
 
     var body: some View {
         #if DEBUG
-        if ScreenshotConfiguration.isEnabled {
+        // The Add Angle screenshot uses the real Lightbox on the existing
+        // Debug-only synthetic camera, not the inert controls-only fixture.
+        if ScreenshotConfiguration.isEnabled && !ScanLightboxDemo.isActive {
             ScreenshotScanCaptureView()
         } else {
             LiveScanCaptureView(logDate: logDate)
@@ -108,7 +110,7 @@ private struct LiveScanCaptureView: View {
     @State private var captureFeedbackCount = 0
     @State private var showCaptureFlash = false
 
-    // Lightbox review (Preview/Debug Scan Food and Food Label)
+    // Lightbox review (Scan Food and Food Label)
     /// Non-nil while the camera is open over existing photos (Add Angle or
     /// Retake). The photos stay untouched until the shutter fires.
     @State private var lightboxCamera: ScanLightboxCameraIntent?
@@ -139,7 +141,8 @@ private struct LiveScanCaptureView: View {
             }
 
             if usesLightboxReview && !capturedPhotos.isEmpty {
-                // The camera extends beneath the sheet's safe area, beyond the review mask.
+                // Keep the home-indicator area dark during review. This
+                // independent cover fades fully away as the camera opens.
                 Color.black
                     .ignoresSafeArea(.container)
                     .opacity(1 - cameraReveal)
@@ -494,8 +497,8 @@ private struct LiveScanCaptureView: View {
 
     // MARK: - Lightbox Review
 
-    /// Preview/Debug Scan Food and Food Label use the Lightbox review and the
-    /// Assistant handoff. Release and barcode keep the legacy overlay.
+    /// Scan Food and Food Label use the Lightbox review and the Assistant
+    /// handoff when enabled. Barcode keeps the legacy overlay.
     private var usesLightboxReview: Bool { assistantHandoffEnabled }
 
     /// Synthetic, network-free camera for the Debug Lightbox demo.
@@ -562,13 +565,17 @@ private struct LiveScanCaptureView: View {
             if reduceMotion {
                 Rectangle().padding(-4_000)
             } else {
-                ScanLightboxCameraRevealMask(
-                    progress: cameraReveal,
-                    origin: cameraRevealOrigin,
-                    originRadius: cameraRevealOriginRadius,
-                    viewfinder: viewfinderFrame
-                )
-                .fill(style: FillStyle(eoFill: true))
+                GeometryReader { proxy in
+                    ScanLightboxCameraRevealMask(
+                        progress: cameraReveal,
+                        origin: cameraRevealOrigin,
+                        originRadius: cameraRevealOriginRadius,
+                        viewfinder: viewfinderFrame,
+                        reviewFrame: proxy.frame(in: .named(ScanLightboxMetrics.coordinateSpace)),
+                        safeArea: proxy.safeAreaInsets
+                    )
+                    .fill(style: FillStyle(eoFill: true))
+                }
             }
         }
         .opacity(reduceMotion ? 1 - cameraReveal : 1)
@@ -760,8 +767,8 @@ private struct LiveScanCaptureView: View {
 
     private static let reviewPhotoCornerRadius: CGFloat = 16
 
-    /// Preview/Debug only, and only for the two Gemini modes. Barcode keeps
-    /// its direct Open Food Facts lookup in every build.
+    /// The two photo modes use the Assistant handoff when enabled. Barcode
+    /// keeps its direct Open Food Facts lookup in every build.
     private var assistantHandoffEnabled: Bool {
         AssistantScanHandoffFeature.isEnabled() && AssistantScanHandoffSource(scanMode: mode) != nil
     }

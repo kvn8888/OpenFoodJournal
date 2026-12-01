@@ -6,6 +6,25 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		0F1D6E700000000000000003 /* OpenFoodJournalWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0F1D6E700000000000000005 /* OpenFoodJournalWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0F1D6E70000000000000000A /* OFJWidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F1D6E700000000000000008 /* OFJWidgetPresentation.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0F1D6E700000000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				0F1D6E700000000000000003 /* OpenFoodJournalWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXContainerItemProxy section */
 		0EC7C2DA2F6CD5D40012BC87 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,12 +40,21 @@
 			remoteGlobalIDString = 0EC7C2C62F6CD5D30012BC87;
 			remoteInfo = OpenFoodJournal;
 		};
+		0F1D6E700000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0EC7C2BF2F6CD5D30012BC87 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0F1D6E70000000000000000E;
+			remoteInfo = OpenFoodJournalWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		0EC7C2C72F6CD5D30012BC87 /* OpenFoodJournal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenFoodJournal.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0EC7C2D92F6CD5D40012BC87 /* OpenFoodJournalTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OpenFoodJournalTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0EC7C2E32F6CD5D40012BC87 /* OpenFoodJournalUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OpenFoodJournalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0F1D6E700000000000000005 /* OpenFoodJournalWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenFoodJournalWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0F1D6E700000000000000008 /* OFJWidgetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OFJWidgetPresentation.swift; path = OpenFoodJournal/Widgets/OFJWidgetPresentation.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -36,6 +64,11 @@
 				Info.plist,
 			);
 			target = 0EC7C2C62F6CD5D30012BC87 /* OpenFoodJournal */;
+		};
+		0F1D6E700000000000000007 /* Exceptions for "OpenFoodJournalWidgets" folder in "OpenFoodJournalWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (Info.plist, );
+			target = 0F1D6E70000000000000000E /* OpenFoodJournalWidgets */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -56,6 +89,12 @@
 		0EC7C2E62F6CD5D40012BC87 /* OpenFoodJournalUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = OpenFoodJournalUITests;
+			sourceTree = "<group>";
+		};
+		0F1D6E700000000000000006 /* OpenFoodJournalWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (0F1D6E700000000000000007, );
+			path = OpenFoodJournalWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -82,6 +121,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0F1D6E70000000000000000B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -91,6 +136,8 @@
 				0EC7C2C92F6CD5D30012BC87 /* OpenFoodJournal */,
 				0EC7C2DC2F6CD5D40012BC87 /* OpenFoodJournalTests */,
 				0EC7C2E62F6CD5D40012BC87 /* OpenFoodJournalUITests */,
+				0F1D6E700000000000000006 /* OpenFoodJournalWidgets */,
+				0F1D6E700000000000000009 /* Widget Shared Sources */,
 				0EC7C2C82F6CD5D30012BC87 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -101,8 +148,15 @@
 				0EC7C2C72F6CD5D30012BC87 /* OpenFoodJournal.app */,
 				0EC7C2D92F6CD5D40012BC87 /* OpenFoodJournalTests.xctest */,
 				0EC7C2E32F6CD5D40012BC87 /* OpenFoodJournalUITests.xctest */,
+				0F1D6E700000000000000005 /* OpenFoodJournalWidgets.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		0F1D6E700000000000000009 /* Widget Shared Sources */ = {
+			isa = PBXGroup;
+			children = (0F1D6E700000000000000008 /* OFJWidgetPresentation.swift */, );
+			name = "Widget Shared Sources";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -115,10 +169,12 @@
 				0EC7C2C32F6CD5D30012BC87 /* Sources */,
 				0EC7C2C42F6CD5D30012BC87 /* Frameworks */,
 				0EC7C2C52F6CD5D30012BC87 /* Resources */,
+				0F1D6E700000000000000004 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				0F1D6E700000000000000002 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				0EC7C2C92F6CD5D30012BC87 /* OpenFoodJournal */,
@@ -176,6 +232,23 @@
 			productReference = 0EC7C2E32F6CD5D40012BC87 /* OpenFoodJournalUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		0F1D6E70000000000000000E /* OpenFoodJournalWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F1D6E70000000000000000F /* Build configuration list for PBXNativeTarget "OpenFoodJournalWidgets" */;
+			buildPhases = (
+				0F1D6E70000000000000000D /* Sources */,
+				0F1D6E70000000000000000B /* Frameworks */,
+				0F1D6E70000000000000000C /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (0F1D6E700000000000000006 /* OpenFoodJournalWidgets */, );
+			name = OpenFoodJournalWidgets;
+			packageProductDependencies = ();
+			productName = OpenFoodJournalWidgets;
+			productReference = 0F1D6E700000000000000005 /* OpenFoodJournalWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -186,6 +259,9 @@
 				LastSwiftUpdateCheck = 2620;
 				LastUpgradeCheck = 2620;
 				TargetAttributes = {
+					0F1D6E70000000000000000E = {
+						CreatedOnToolsVersion = 27.2;
+					};
 					0EC7C2C62F6CD5D30012BC87 = {
 						CreatedOnToolsVersion = 26.2;
 					};
@@ -216,6 +292,7 @@
 				0EC7C2C62F6CD5D30012BC87 /* OpenFoodJournal */,
 				0EC7C2D82F6CD5D40012BC87 /* OpenFoodJournalTests */,
 				0EC7C2E22F6CD5D40012BC87 /* OpenFoodJournalUITests */,
+				0F1D6E70000000000000000E /* OpenFoodJournalWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -242,6 +319,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0F1D6E70000000000000000C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -266,6 +349,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0F1D6E70000000000000000D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (0F1D6E70000000000000000A /* OFJWidgetPresentation.swift in Sources */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -278,6 +367,11 @@
 			isa = PBXTargetDependency;
 			target = 0EC7C2C62F6CD5D30012BC87 /* OpenFoodJournal */;
 			targetProxy = 0EC7C2E42F6CD5D40012BC87 /* PBXContainerItemProxy */;
+		};
+		0F1D6E700000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0F1D6E70000000000000000E /* OpenFoodJournalWidgets */;
+			targetProxy = 0F1D6E700000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -466,6 +560,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_DISPLAY_NAME = "OFJ Dev";
+				OFJ_WIDGET_URL_SCHEME = ofj-dev-widget;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "OpenFoodJournal/OpenFoodJournal-Debug.entitlements";
@@ -507,6 +602,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_DISPLAY_NAME = OpenFoodJournal;
+				OFJ_WIDGET_URL_SCHEME = ofj-widget;
+				PROVISIONING_PROFILE_SPECIFIER = "$(OFJ_APP_PROFILE_NAME)";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = OpenFoodJournal/OpenFoodJournal.entitlements;
@@ -546,6 +643,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_DISPLAY_NAME = "OFJ Preview";
+				OFJ_WIDGET_URL_SCHEME = ofj-preview-widget;
+				PROVISIONING_PROFILE_SPECIFIER = "$(OFJ_APP_PROFILE_NAME)";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconPreview;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "OpenFoodJournal/OpenFoodJournal-Preview.entitlements";
@@ -701,6 +800,68 @@
 			};
 			name = Preview;
 		};
+		0F1D6E700000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 0;
+				DEVELOPMENT_TEAM = 83B48K23H4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OpenFoodJournalWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				MARKETING_VERSION = 1.6.1;
+				OFJ_WIDGET_DISPLAY_NAME = "OFJ Dev Widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = k3vnc.OpenFoodJournal.dev.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		0F1D6E700000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 10;
+				DEVELOPMENT_TEAM = 83B48K23H4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OpenFoodJournalWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				MARKETING_VERSION = 1.6.1;
+				OFJ_WIDGET_DISPLAY_NAME = "OpenFoodJournal Widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = k3vnc.OpenFoodJournal.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(OFJ_WIDGET_PROFILE_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		0F1D6E700000000000000012 /* Preview */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 0;
+				DEVELOPMENT_TEAM = 83B48K23H4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OpenFoodJournalWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				MARKETING_VERSION = 1.6.1;
+				OFJ_WIDGET_DISPLAY_NAME = "OFJ Preview Widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = k3vnc.OpenFoodJournal.preview.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(OFJ_WIDGET_PROFILE_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Preview;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -740,6 +901,16 @@
 				0EC7C2F42F6CD5D40012BC87 /* Debug */,
 				0EC7C3132F6CD5D40012BC87 /* Preview */,
 				0EC7C2F52F6CD5D40012BC87 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0F1D6E70000000000000000F /* Build configuration list for PBXNativeTarget "OpenFoodJournalWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0F1D6E700000000000000010 /* Debug */,
+				0F1D6E700000000000000012 /* Preview */,
+				0F1D6E700000000000000011 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

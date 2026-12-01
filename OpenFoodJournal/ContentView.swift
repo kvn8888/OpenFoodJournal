@@ -14,6 +14,7 @@ enum AppTab: String, CaseIterable, Hashable {
 }
 
 struct ContentView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(UserGoals.self) private var userGoals
     @Environment(ChatService.self) private var chatService
@@ -35,7 +36,7 @@ struct ContentView: View {
             Tab("Journal", image: "JournalTab", value: .journal) {
                 DailyLogView()
             }
-            Tab("Saved Foods", image: "FoodBankTab", value: .foodBank) {
+            Tab(foodCollectionName.title, image: "FoodBankTab", value: .foodBank) {
                 FoodBankView()
             }
             Tab("History", image: "HistoryTab", value: .history) {
@@ -61,6 +62,17 @@ struct ContentView: View {
             if handoffID != nil {
                 showWhatsNew = false
                 selectedTab = .assistant
+            }
+        }
+        .onOpenURL { url in
+            guard let destination = OFJWidgetDestination.parse(url) else { return }
+            // Select an existing root. Do not clear any draft, trigger a paid
+            // request, manipulate the journal date or replace an open sheet.
+            switch destination {
+            case .journal: selectedTab = .journal
+            case .savedFoods: selectedTab = .foodBank
+            case .history: selectedTab = .history
+            case .assistant: selectedTab = .assistant
             }
         }
         .tabBarMinimizeBehavior(.never)

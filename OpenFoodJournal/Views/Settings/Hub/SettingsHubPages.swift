@@ -16,7 +16,7 @@ struct SettingsHubDestination: View {
         switch route {
         case .environment: SettingsHubEnvironmentPage()
         case .appearance: SettingsHubAppearancePage()
-        case .journalBackground: JournalBackgroundEditor()
+        case .journalBackground: JournalBackgroundPresetsPage()
         case .goalsMeals: SettingsHubGoalsMealsPage()
         case .micronutrientGoals: MicronutrientGoalsPage()
         case .ai: SettingsHubAIPage()
@@ -43,6 +43,7 @@ struct SettingsHubDestination: View {
 
 #if PREVIEW
 private struct PreviewSampleJournalModule: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(\.modelContext) private var context
     @State private var available = false
     @State private var message: String?
@@ -53,7 +54,7 @@ private struct PreviewSampleJournalModule: View {
                 do {
                     let added = try PreviewSampleJournal.addIfEmpty(to: context)
                     available = false
-                    message = added ? "Sample meals are ready in Journal, History, and Saved Foods." : "This Preview app already contains data."
+                    message = added ? "Sample meals are ready in Journal, History, and \(foodCollectionName.title)." : "This Preview app already contains data."
                 } catch {
                     message = "Couldn’t add the sample journal. Try again."
                 }
@@ -131,9 +132,11 @@ struct SettingsHubEnvironmentPage: View {
 // MARK: - Appearance
 
 struct SettingsHubAppearancePage: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Environment(\.journalPalette) private var palette
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue = OFJAccentTheme.defaultTheme.rawValue
+    @AppStorage(FoodCollectionName.usePantryKey) private var usePantry = FoodCollectionName.defaultUsePantry
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) private var showFoodImages = JournalAppearanceSettings.defaultShowFoodImages
 
     var body: some View {
@@ -171,20 +174,24 @@ struct SettingsHubAppearancePage: View {
                 }
             }
 
+            SettingsHubModule("Collection name", footer: "Changes the collection name on this device. Your saved foods stay the same.") {
+                SettingsHubToggleRow(icon: .foodBank, title: "Use Pantry instead of Saved Foods", isOn: $usePantry, identifier: "settings.hub.use-pantry")
+            }
+
             SettingsHubModule(
                 "Journal",
-                footer: "Shows images from Saved Foods beside journal entries without generating images or making AI requests."
+                footer: "Shows images from \(foodCollectionName.title) beside journal entries without generating images or making AI requests."
             ) {
                 SettingsHubNavigationRow(
                     icon: .journal,
                     title: "Background gradient",
-                    subtitle: "\(paletteSummary) · Follows calorie progress",
+                    subtitle: paletteSummary,
                     route: .journalBackground,
                     identifier: "settings.hub.journal-background"
                 ) {
                     SettingsHubPaletteChip(palette: palette)
                 }
-                .accessibilityHint("Glow behind your day that follows calorie progress")
+                .accessibilityHint("Choose an appearance preset or customize gradient colors")
                 SettingsHubToggleRow(icon: .image, title: "Show food images", isOn: $showFoodImages, identifier: "settings.hub.show-food-images")
                     .onChange(of: showFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
             }
@@ -192,7 +199,7 @@ struct SettingsHubAppearancePage: View {
     }
 
     private var paletteSummary: String {
-        palette.strength == 0 ? "Off" : palette == JournalPalette() ? "Default" : "Custom"
+        JournalGradientPreset.displayName(for: palette)
     }
 }
 
@@ -353,6 +360,7 @@ private struct SettingsHubGoalField: View {
 // MARK: - Food Bank
 
 struct SettingsHubFoodBankPage: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(ScanService.self) private var scanService
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Query private var preferences: [Preferences]
@@ -361,12 +369,12 @@ struct SettingsHubFoodBankPage: View {
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = false
 
     var body: some View {
-        SettingsHubPage(title: "Saved Foods") {
+        SettingsHubPage(title: foodCollectionName.title) {
             SettingsHubModule("Suggestions") {
                 SettingsHubNavigationRow(
                     icon: .foodBank,
                     title: "Shelf recommendations",
-                    subtitle: "Good Fits at the top of Saved Foods",
+                    subtitle: "Good Fits at the top of \(foodCollectionName.title)",
                     value: (preferences.first?.shelfRecommendationsEnabled ?? true) ? "On" : "Off",
                     route: .shelf,
                     identifier: "settings.hub.shelf"
@@ -847,16 +855,24 @@ struct SettingsHubSafetyPage: View {
 struct SettingsHubAboutPage: View {
     @State private var showOnboarding = false
     @State private var showWhatsNew = false
+    #if DEBUG || PREVIEW
+    @State private var showWidgetGallery = false
+    #endif
 
     var body: some View {
         SettingsHubPage(title: "About") {
             SettingsHubModule {
-                SettingsHubActionRow(icon: .about, title: "Show onboarding", tone: .standard) {
+                SettingsHubActionRow(icon: .about, title: "Show onboarding", tone: .standard, identifier: "settings.hub.about.onboarding") {
                     showOnboarding = true
                 }
                 SettingsHubActionRow(icon: .whatsNew, title: "What’s New", tone: .standard, identifier: "settings.hub.about.whats-new") {
                     showWhatsNew = true
                 }
+                #if DEBUG || PREVIEW
+                SettingsHubActionRow(icon: .appearance, title: "Widget Gallery", subtitle: "10 Home Screen layouts · design preview", tone: .standard, identifier: "settings.hub.about.widget-gallery") {
+                    showWidgetGallery = true
+                }
+                #endif
                 SettingsHubValueRow(icon: .info, title: "Version", value: SettingsHubAppInfo.version)
             }
             SettingsHubModule {
@@ -865,6 +881,9 @@ struct SettingsHubAboutPage: View {
             }
         }
         .sheet(isPresented: $showWhatsNew) { WhatsNewSheet() }
+        #if DEBUG || PREVIEW
+        .sheet(isPresented: $showWidgetGallery) { OFJWidgetGallery() }
+        #endif
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
         }

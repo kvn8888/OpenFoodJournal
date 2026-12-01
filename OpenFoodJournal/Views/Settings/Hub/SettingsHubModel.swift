@@ -462,10 +462,11 @@ struct SettingsHubSearchEntry: Identifiable, Equatable {
 /// About 20 indexed settings, matched when every typed word appears in the
 /// title, breadcrumb, or keywords (case-insensitive).
 enum SettingsHubSearchIndex {
-    static func entries(in environment: OFJBuildEnvironment = .current) -> [SettingsHubSearchEntry] {
+    static func entries(in environment: OFJBuildEnvironment = .current, collection: FoodCollectionName = .savedFoods) -> [SettingsHubSearchEntry] {
         var entries: [SettingsHubSearchEntry] = [
             .init(icon: .appearance, title: "Accent color", crumb: "Appearance", route: .appearance, keywords: "color theme blue orange green purple tint"),
             .init(icon: .journal, title: "Journal background gradient", crumb: "Appearance", route: .journalBackground, keywords: "color colour gradient glow background tint calorie state below near met over strength intensity theme ring"),
+            .init(icon: .foodBank, title: "Use Pantry instead of Saved Foods", crumb: "Appearance", route: .appearance, keywords: "rename collection naming pantry saved foods food bank"),
             .init(icon: .image, title: "Show food images", crumb: "Appearance", route: .appearance, keywords: "journal photos pictures thumbnails"),
             .init(icon: .goals, title: "Daily goals", crumb: "Goals & meals", route: .goalsMeals, keywords: "calories protein carbs fat macro targets kcal"),
             .init(icon: .goals, title: "Micronutrient goals", crumb: "Goals & meals", route: .micronutrientGoals, keywords: "daily value personal target " + KnownMicronutrients.all.map(\.name).joined(separator: " ")),
@@ -474,11 +475,12 @@ enum SettingsHubSearchIndex {
             .init(icon: .research, title: "Web research", crumb: "AI & models", route: .research, keywords: "tavily parallel exa search sources citations"),
             .init(icon: .key, title: "API keys", crumb: "AI & models", route: .keys, keywords: "keychain secret token credential gemini openrouter anthropic openai azure"),
             .init(icon: .usage, title: "Usage & cost", crumb: "AI & models", route: .usage, keywords: "tokens requests billing reset spend estimate"),
-            .init(icon: .foodBank, title: "Saved Foods", crumb: "Settings", route: .foodBank, keywords: "food bank reusable foods"),
-            .init(icon: .foodBank, title: "Shelf recommendations", crumb: "Saved Foods", route: .shelf, keywords: "good fits suggestions sodium caps intent"),
-            .init(icon: .image, title: "Food icons", crumb: "Saved Foods", route: .foodIcons, keywords: "emoji generate images missing storage"),
+            .init(icon: .foodBank, title: collection.title, crumb: "Settings", route: .foodBank, keywords: "food bank reusable foods saved foods pantry"),
+            .init(icon: .foodBank, title: "Shelf recommendations", crumb: collection.title, route: .shelf, keywords: "good fits suggestions sodium caps intent saved foods pantry"),
+            .init(icon: .image, title: "Food icons", crumb: collection.title, route: .foodIcons, keywords: "emoji generate images missing storage saved foods pantry"),
             .init(icon: .health, title: "Apple Health", crumb: "Health & connections", route: .appleHealth, keywords: "healthkit sync repair write"),
             .init(icon: .cloud, title: "Turso mirror", crumb: "Health & connections", route: .turso, keywords: "database libsql sync migrations mirror"),
+            .init(icon: .cloud, title: "iCloud sync", crumb: "Data & backup", route: .data, keywords: "icloud cloudkit sync account status transfer available"),
             .init(icon: .export, title: "Export & backup", crumb: "Data & backup", route: .data, keywords: "csv spreadsheet json import restore"),
             .init(icon: .diagnostics, title: "AI diagnostics", crumb: "Data & backup", route: .data, keywords: "logs clear export debug"),
             .init(icon: .privacy, title: "Privacy & safety", crumb: "Settings", route: .safety, keywords: "medical disclaimer data handling keychain"),
@@ -503,10 +505,10 @@ enum SettingsHubSearchIndex {
         return entries
     }
 
-    static func results(for query: String, in environment: OFJBuildEnvironment = .current) -> [SettingsHubSearchEntry] {
+    static func results(for query: String, in environment: OFJBuildEnvironment = .current, collection: FoodCollectionName = .savedFoods) -> [SettingsHubSearchEntry] {
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         guard !terms.isEmpty else { return [] }
-        return entries(in: environment).filter { entry in
+        return entries(in: environment, collection: collection).filter { entry in
             let haystack = "\(entry.title) \(entry.crumb) \(entry.keywords)".lowercased()
             return terms.allSatisfy { haystack.contains($0) }
         }

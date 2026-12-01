@@ -1767,7 +1767,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                     : "Queued food image generation finished. \(failedCount.formatted()) failed."
             } else if !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey)
                         || !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey) {
-                foodEmojiProgressMessage = "\(foodIconGenerationQueue.outstandingCount.formatted()) food image\(foodIconGenerationQueue.outstandingCount == 1 ? "" : "s") queued. Re-enable generated images in Saved Foods to continue."
+                foodEmojiProgressMessage = "\(foodIconGenerationQueue.outstandingCount.formatted()) food image\(foodIconGenerationQueue.outstandingCount == 1 ? "" : "s") queued. Re-enable generated images in Settings to continue."
             }
             startQueuedFoodIconGenerationIfPossible()
         }
@@ -1856,7 +1856,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         }
 
         let descriptor = FetchDescriptor<SavedFood>(
-            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse)]
+            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse), SortDescriptor(\.id)]
         )
         let foods = (try? modelContext.fetch(descriptor)) ?? []
         let missingFoods = foods.filter(\.needsFoodBankEmoji)
@@ -1955,7 +1955,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         }
 
         let descriptor = FetchDescriptor<SavedFood>(
-            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse)]
+            sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse), SortDescriptor(\.id)]
         )
         let foods = (try? modelContext.fetch(descriptor)) ?? []
         let optimizedExistingCount = optimizeStoredFoodIconImages(in: foods)

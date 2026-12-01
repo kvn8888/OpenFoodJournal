@@ -114,10 +114,16 @@ enum OFJColor {
 
         func backgroundGradientColors(for scheme: ColorScheme, palette: JournalPalette = JournalPalette()) -> [Color] {
             let dark = scheme == .dark
-            let opacity: (Double, Double) = switch self {
-            case .belowGoal, .approachingGoal: dark ? (0.20, 0.20) : (0.13, 0.08)
-            case .goalMet: dark ? (0.20, 0.10) : (0.14, 0.05)
-            case .overGoal: dark ? (0.20, 0.15) : (0.15, 0.10)
+            let opacity: (Double, Double)
+            if JournalGradientPreset.usesUniformGlow(palette) {
+                // New aesthetic presets do not vary by how much was logged.
+                opacity = dark ? (0.20, 0.14) : (0.14, 0.08)
+            } else {
+                opacity = switch self {
+                case .belowGoal, .approachingGoal: dark ? (0.20, 0.20) : (0.13, 0.08)
+                case .goalMet: dark ? (0.20, 0.10) : (0.14, 0.05)
+                case .overGoal: dark ? (0.20, 0.15) : (0.15, 0.10)
+                }
             }
             let strength = Double(palette.strength) / 100
             return [

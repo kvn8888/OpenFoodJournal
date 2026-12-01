@@ -13,7 +13,7 @@ struct FoodBankArchiveView: View {
 
     let logDate: Date
 
-    @Query(sort: \SavedFood.lastUsedAt, order: .reverse)
+    @Query(sort: [SortDescriptor(\SavedFood.lastUsedAt, order: .reverse), SortDescriptor(\SavedFood.id)])
     private var allFoods: [SavedFood]
 
     @State private var searchText = ""

@@ -31,6 +31,17 @@ Report compilation and test status based on observed results, not an unrun build
 | Turso mirror | User opt-in | Optional; dedicated Preview database only | Disabled |
 | Build number | Allocated by CI | Allocated by CI (`0` in project) | `0` |
 
+The launch-only Home Screen widget extension has a separate identifier in
+each lane (`<app bundle identifier>.widgets`) and no data-sharing, CloudKit
+or HealthKit entitlement. Signed distribution requires a separate widget
+profile bound to the host's existing distribution certificate. Only the
+owner-approved protected Preview TestFlight workflow may resolve/create the
+specific Preview extension App ID/profile; Release must have a separately
+approved profile secret. The signed IPA contract validates the nested
+extension identity, version and least privilege. Debug/Preview's in-app
+Widget Gallery is independently reviewable without extension provisioning.
+See [widget designs](../../../../docs/widget-designs.md).
+
 Do not collapse these identities or let Debug or Preview reach the production CloudKit container. CloudKit separation is by container identifier, not just the signing environment. HealthKit is shared on a device: Preview explicitly warns before opt-in and skips the onboarding step; do not enable it for routine UAT. New external services must preserve the same isolation. The [build isolation contract checks](../../../../.github/scripts/test-debug-isolation.sh) run in Cloud CI.
 
 ## Release verification is not deployment

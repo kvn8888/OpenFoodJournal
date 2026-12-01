@@ -309,15 +309,11 @@ nonisolated enum AssistantSidebarSections {
     static func title(for bucket: Bucket, now: Date, calendar: Calendar, locale: Locale) -> String {
         switch bucket {
         case .today, .yesterday:
-            let formatter = DateFormatter()
-            formatter.calendar = calendar
-            formatter.timeZone = calendar.timeZone
-            formatter.locale = locale
-            formatter.dateStyle = .medium
-            formatter.doesRelativeDateFormatting = true
-            let today = calendar.startOfDay(for: now)
-            let day = bucket == .today ? today : (calendar.date(byAdding: .day, value: -1, to: today) ?? today)
-            return formatter.string(from: day)
+            return AssistantTranscriptDates.relativeDayTitle(
+                daysAgo: bucket == .today ? 0 : 1,
+                calendar: calendar,
+                locale: locale
+            )
         case .previousWeek:
             return String(localized: "Previous 7 Days")
         case .previousMonth:

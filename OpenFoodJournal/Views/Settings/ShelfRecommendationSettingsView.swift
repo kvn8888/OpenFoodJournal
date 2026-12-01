@@ -4,6 +4,7 @@ import SwiftData
 import SwiftUI
 
 struct ShelfRecommendationSettingsView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(\.modelContext) private var modelContext
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Bindable var preferences: Preferences
@@ -39,7 +40,7 @@ struct ShelfRecommendationSettingsView: View {
             } header: {
                 Text("Shelf Recommendations")
             } footer: {
-                Text("Good Fits appear at the top of Saved Foods after the selected day's calories reach this point.")
+                Text("Good Fits appear at the top of \(foodCollectionName.title) after the selected day's calories reach this point.")
             }
 
             Section {

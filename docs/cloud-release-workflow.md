@@ -324,3 +324,18 @@ This removes ongoing Xcode/DerivedData/archive growth from the local SSD while p
 - [GitHub: Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 - [GitHub: Prevent changes to releases](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes)
 - [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI)
+
+## Widget extension profiles
+
+The host and `OpenFoodJournalWidgets.appex` are separate signed targets.
+Keep the host profile unchanged and use the lane-specific explicit widget
+App ID `<host bundle ID>.widgets`, same existing distribution certificate,
+and a dedicated App Store profile without shared data capabilities. In
+`app-store-production`, configure `APPLE_WIDGET_PROVISIONING_PROFILE_B64`
+before promotion. No production auto-provisioning is allowed. In the trusted
+`testflight-internal` job, the same secret is optional because the
+owner-approved resolver can reuse an active exact Preview profile or
+register/create only the Preview extension App ID/profile. Apple access
+failure stops the upload; no credentials are logged. See
+[widget designs](widget-designs.md#native-target-and-release-isolation)
+for exact IDs, guards, API references and validation.

@@ -35,6 +35,12 @@ class ScreenshotExportTests(unittest.TestCase):
         self.assertEqual(result[0]["file"], "journal-light.png")
         self.assertEqual((result[0]["width"], result[0]["height"]), (1, 1))
 
+    def test_exports_add_angle_route(self):
+        selected = screenshots.screen_selections("scan-add-angle")
+        self.manifest("ofj--scan-add-angle--dark.png")
+        result = screenshots.export_images(self.exported, self.output, selected, "dark")
+        self.assertEqual(result[0]["file"], "scan-add-angle-dark.png")
+
     def test_missing_requested_screen_fails(self):
         self.manifest()
         with self.assertRaisesRegex(ValueError, "missing"):
@@ -61,6 +67,15 @@ class ScreenshotExportTests(unittest.TestCase):
         self.assertEqual(screenshots.pr_screens([sheet, "docs/screenshots.md"]), "whats-new,whats-new-previous")
         self.assertEqual(screenshots.pr_screens([sheet, "OpenFoodJournal/ContentView.swift"]), "all")
         self.assertEqual(screenshots.pr_screens(["docs/screenshots.md"]), "all")
+
+    def test_journal_interactions_are_explicit_and_exportable(self):
+        self.assertEqual(screenshots.screen_selections("all"), list(screenshots.SCREENS))
+        self.assertTrue(set(screenshots.INTERACTION_SCREENS).isdisjoint(screenshots.SCREENS))
+        for screen in screenshots.INTERACTION_SCREENS:
+            self.assertEqual(screenshots.screen_selections(screen), [screen])
+            self.manifest(f"ofj--{screen}--dark.png")
+            exported = screenshots.export_images(self.exported, self.output, [screen], "dark")
+            self.assertEqual(exported[0]["file"], f"{screen}-dark.png")
 
     def test_input_selection_rejects_unknown_and_duplicate_values(self):
         for value in ["", "journal,journal", "../secret", "journal; echo nope"]:

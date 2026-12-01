@@ -9,6 +9,7 @@ import UIKit
 import SwiftData
 
 struct EditFoodSheet: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     // ── Environment ───────────────────────────────────────────────
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -110,7 +111,7 @@ struct EditFoodSheet: View {
                     dismiss()
                 }
             } message: {
-                Text("This food will be removed from Saved Foods. Journal entries that used it won't be affected.")
+                Text("This food will be removed from \(foodCollectionName.title). Journal entries that used it won't be affected.")
             }
             .navigationTitle("Edit Food")
             .navigationBarTitleDisplayMode(.inline)

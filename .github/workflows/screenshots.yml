@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       screens:
-        description: all, or comma-separated journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous
+        description: all, or comma-separated journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient,whats-new,whats-new-previous; opt-in container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return
         type: string
         default: all
         required: true
@@ -13,6 +13,10 @@ on:
         type: choice
         options: [both, light, dark]
         default: both
+      record:
+        description: Also record the native simulator interactions (MP4 per appearance)
+        type: boolean
+        default: false
       device:
         description: Hosted simulator device
         type: choice
@@ -44,6 +48,7 @@ jobs:
       SCREENSHOT_SCREENS: ${{ inputs.screens || 'all' }}
       SCREENSHOT_APPEARANCE: ${{ inputs.appearance || 'both' }}
       SCREENSHOT_DEVICE: ${{ inputs.device || 'iPhone 17 Pro' }}
+      SCREENSHOT_RECORD_VIDEO: ${{ inputs.record || false }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,7 +121,7 @@ jobs:
           SCREENSHOT_PRODUCT_SOURCE: ${{ steps.prepare.outputs.source }}
           SCREENSHOT_PRODUCT_KEY: ${{ steps.products.outputs.key }}
         run: python3 .github/scripts/generate-screenshots.py
-      - name: Upload PNG gallery and source manifest
+      - name: Upload PNG gallery, optional native recordings, and source manifest
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -146,6 +151,6 @@ jobs:
               with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
                   summary.write('## Screenshot gallery\n\n')
                   summary.write(f"Complete: {data['complete']}\n\nSource: `{data['commit']}`\n\n")
-                  summary.write(f"{len(data['images'])} images on {data['device']}. Synthetic data only.\n\n")
+                  summary.write(f"{len(data['images'])} images and {len(data.get('videos', []))} native recordings on {data['device']}. Synthetic data only.\n\n")
                   summary.write('Download the screenshots artifact, unzip it, and open `index.html`.\n')
           PY
