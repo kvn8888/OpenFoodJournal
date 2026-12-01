@@ -24,6 +24,19 @@ INTERACTION_SCREENS = ("container-picker", "assistant-serving-error", "assistant
                        "journal-nutrition", "journal-nutrition-return")
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPad Pro 13-inch (M5)")
 
+GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
+TEMPORARY_ROUTES = {"assistant-temporary-inline", "assistant-temporary-inline-reply"}
+TEMPORARY_TESTS = (
+    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryChatEndsWithoutCreatingHistory",
+    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryDraftClearsOnBackground",
+)
+
+
+def selected_tests(screens):
+    # Opt-in Temporary Chat proof combines the standard PNG route with its
+    # two dedicated UI regressions; other galleries remain one test.
+    return (GALLERY_TEST, *TEMPORARY_TESTS) if TEMPORARY_ROUTES.intersection(screens) else (GALLERY_TEST,)
+
 
 def selections(value, allowed):
     result = list(allowed) if value == "all" else [part.strip() for part in value.split(",")]
@@ -166,11 +179,13 @@ def main():
     diagnostics = temporary / "screenshot-diagnostics"
     output.mkdir(parents=True, exist_ok=False)
     diagnostics.mkdir(parents=True, exist_ok=True)
+    tests = selected_tests(selected)
     manifest = {"commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                 "device": device_name, "screens": selected, "appearances": appearances,
                 "fixtureDate": "2026-08-12T12:00:00Z", "locale": "en_US", "dynamicType": "Large",
                 "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "complete": False, "images": [], "videos": [], "recordVideo": record, "tests": {}}
+                "complete": False, "images": [], "videos": [], "recordVideo": record, "tests": {},
+                "selectedTests": list(tests)}
     if "scan" in selected:
         manifest["scanPreview"] = "White placeholder; simulated zoom/torch; no camera, Photos, or inference access"
     if "scan-add-angle" in selected:
@@ -235,9 +250,9 @@ def main():
                                 "TEST_RUNNER_OFJ_SCREENSHOT_APPEARANCE": theme})
             bundle = diagnostics / f"screenshots-{theme}.xcresult"
             def capture():
-                return run(f"test-{theme}", test + ["-resultBundlePath", str(bundle),
-                             "-only-testing:OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens",
-                             "test-without-building"], environment, check=False)
+                return run(f"test-{theme}", test + ["-resultBundlePath", str(bundle)]
+                           + [f"-only-testing:{case}" for case in tests]
+                           + ["test-without-building"], environment, check=False)
 
             if record:
                 environment["TEST_RUNNER_OFJ_SCREENSHOT_RECORD_VIDEO"] = "1"
@@ -254,8 +269,8 @@ def main():
                 results = json.loads(summary)
                 manifest["tests"][theme] = {key: results.get(key) for key in ["passedTests", "failedTests", "skippedTests"]}
                 manifest["images"].extend(export_images(exported, output, selected, theme))
-                if results.get("passedTests") != 1 or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
-                    raise RuntimeError(f"{theme} screenshot test did not pass without skips")
+                if results.get("passedTests") != len(tests) or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
+                    raise RuntimeError(f"{theme} did not pass all {len(tests)} selected UI tests without skips")
             if code:
                 raise RuntimeError(f"{theme} screenshot test failed; inspect test-{theme}.log")
         if len(manifest["images"]) != len(selected) * len(appearances):

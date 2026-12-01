@@ -42,7 +42,10 @@ deny both overlays without dropping input. It does not prove a provider's retent
 policy. The existing native UI test proves inline toggling, a separate empty
 draft, text-only send/reply, restoration of the normal draft and generated
 sample attachment, reopening empty and leaving the tab. A second UI test covers
-background cancellation and history selection. UI checks use the
+background cancellation and history selection. The opt-in existing screenshot
+workflow routes `assistant-temporary-inline` and `assistant-temporary-inline-reply`
+require both dedicated cases and the screenshot route to pass; `record=true`
+also retains one native MP4 per appearance. UI checks use the
 scripted, network-free fixture only.
 
 ## Native composer menu comparison

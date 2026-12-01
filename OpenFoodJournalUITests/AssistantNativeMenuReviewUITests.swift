@@ -50,6 +50,9 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         add.tap()
         let library = app.buttons["assistant.attach.library"]
         XCTAssertTrue(library.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"), object: library
+        )], timeout: 5), .completed, "The sample action must be hittable in the opened panel.")
         library.tap() // generated sample photo; no real Photos access
         let removeAttachment = app.buttons["assistant.attachment.remove"].firstMatch
         XCTAssertTrue(removeAttachment.waitForExistence(timeout: 10), app.debugDescription)
