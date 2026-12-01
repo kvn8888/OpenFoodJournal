@@ -320,6 +320,8 @@ final class ScreenshotTests: XCTestCase {
                 if screens.contains("food-icon-default") {
                     tapRow("settings.food-icon.default-style.toggle")
                     XCTAssertTrue(app.staticTexts["settings.food-icon.default-style"].exists)
+                    // Capture the fully expanded native disclosure.
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.65))
                     capture("food-icon-default")
                     tapRow("settings.food-icon.default-style.toggle")
                 }

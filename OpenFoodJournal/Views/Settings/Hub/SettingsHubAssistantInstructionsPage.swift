@@ -73,6 +73,7 @@ struct SettingsHubAssistantInstructionsPage: View {
                 Text(text)
                     .font(.footnote.monospaced())
                     .foregroundStyle(SettingsHubColor.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 8)
