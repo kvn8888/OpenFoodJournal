@@ -474,9 +474,19 @@ final class ScreenshotTests: XCTestCase {
             waitForHero("Photo 10 of 10")
             let ask = app.buttons["scan.ask-assistant"]
             waitForTap(ask)
+            // The native accessibility target must belong to the visible
+            // capsule, not the aspect-filled backdrop. A previous screenshot
+            // run tapped the upper-left corner of the review instead.
+            let context = app.textFields["scan.review.context"]
+            XCTAssertTrue(context.exists)
+            XCTAssertTrue(app.frame.contains(ask.frame), "Ask Assistant accessibility frame exceeds the screen: \(ask.frame)")
+            XCTAssertGreaterThanOrEqual(ask.frame.minY, context.frame.maxY - 1,
+                                        "Ask Assistant accessibility frame overlaps the review")
+            XCTAssertTrue(ask.isEnabled)
             ask.tap()
-            let attachments = app.descendants(matching: .any)["assistant.attachments"].firstMatch
-            XCTAssertTrue(attachments.waitForExistence(timeout: 15))
+            XCTAssertTrue(ask.waitForNonExistence(timeout: 20), "Ask Assistant did not dismiss the scan review")
+            let attachments = app.scrollViews["assistant.attachments"].firstMatch
+            XCTAssertTrue(attachments.waitForExistence(timeout: 15), "The scan handoff did not reach the composer")
             let final = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label BEGINSWITH %@", "Photo 10 of 10")).firstMatch
             // A 10-photo strip is wider than the composer; its final image

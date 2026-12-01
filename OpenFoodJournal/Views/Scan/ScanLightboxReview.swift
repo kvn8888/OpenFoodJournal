@@ -108,6 +108,10 @@ struct ScanLightboxReview: View {
             undoTask?.cancel()
             onHeroFrame(.zero)
         }
+        // Keep the escape action on the review container, not the primary
+        // button. Otherwise SwiftUI can merge the backdrop's much larger
+        // accessibility frame into Ask Assistant.
+        .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onDismiss)
     }
 

@@ -517,6 +517,9 @@ private struct LiveScanCaptureView: View {
             #endif
         }
         .ignoresSafeArea()
+        // The camera is behind the review rather than an accessible sibling
+        // while reviewing: its aspect-filled image can exceed the screen.
+        .accessibilityHidden(usesLightboxReview && !capturedPhotos.isEmpty && lightboxCamera == nil)
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(ScanLightboxMetrics.coordinateSpace))
         } action: { frame in
