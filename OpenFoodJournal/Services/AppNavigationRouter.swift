@@ -33,8 +33,8 @@ final class AppNavigationRouter {
         return prompt
     }
 
-    /// Stages scan photos for the composer. Release builds ignore the call so
-    /// the legacy scan path remains the only production behavior.
+    /// Stages an entire scan photo batch for the composer; the remaining
+    /// slots include images already in its draft and any reserved import.
     @discardableResult
     func openAssistant(
         withPhotos handoff: AssistantPhotoHandoff,
@@ -42,8 +42,9 @@ final class AppNavigationRouter {
     ) -> Bool {
         guard AssistantScanHandoffFeature.isEnabled(in: environment ?? .current),
               !handoff.attachments.isEmpty,
+              handoff.attachments.allSatisfy(\.isImage),
               pendingAssistantPhotoHandoff == nil,
-              handoff.attachments.filter(\.isImage).count <= assistantRemainingImageSlots
+              handoff.attachments.count <= assistantRemainingImageSlots
         else { return false }
         pendingAssistantPhotoHandoff = handoff
         return true

@@ -69,6 +69,8 @@ struct ChatView: View {
     @State private var showPhotoPicker = false
     @State private var showCameraPicker = false
     @State private var photoPickerItems: [PhotosPickerItem] = []
+    /// One ordered library batch is prepared off-main before staging any of it.
+    @State private var photoImportID: UUID?
     @State private var showFileImporter = false
     /// Where staged photos came from when they arrived from a Journal scan;
     /// drives the contextual suggestion tray. Cleared on send.
@@ -302,7 +304,7 @@ struct ChatView: View {
                             Image(systemName: isTemporary ? "eye.slash.fill" : "eye.slash")
                                 .foregroundStyle(isTemporary ? Color.accentColor : Color.primary)
                         }
-                        .disabled(!isTemporary && (chatService.hasActiveRun || chatService.isStreaming
+                        .disabled(!isTemporary && (photoImportID != nil || chatService.hasActiveRun || chatService.isStreaming
                                   || !chatService.titleGenerationThreadIDs.isEmpty))
                         .accessibilityLabel(isTemporary ? "End Temporary Chat" : "Temporary Chat")
                         .accessibilityHint(isTemporary ? "Discard this session and return to your previous chat." : "Start a private in-app session without saving history.")
@@ -364,6 +366,7 @@ struct ChatView: View {
                 isPresented: $showPhotoPicker,
                 selection: $photoPickerItems,
                 maxSelectionCount: max(1, remainingImageAttachmentSlots),
+                selectionBehavior: .ordered,
                 matching: .images
             )
             .onChange(of: photoPickerItems) {
@@ -1310,6 +1313,12 @@ struct ChatView: View {
                 )
             }
 
+            if photoImportID != nil && !isTemporary {
+                Label("Preparing photos…", systemImage: "photo.stack")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             GlassEffectContainer(spacing: 8) {
                 HStack(alignment: .bottom, spacing: 8) {
                     Button {
@@ -1490,6 +1499,12 @@ struct ChatView: View {
                         ? .opacity
                         : .opacity.combined(with: .move(edge: .bottom))
                 )
+            }
+
+            if photoImportID != nil && !isTemporary {
+                Label("Preparing photos…", systemImage: "photo.stack")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             AssistantMotionComposer(
@@ -1686,6 +1701,7 @@ struct ChatView: View {
         case .camera:
             openComposerCamera()
         case .library:
+            guard remainingImageAttachmentSlots > 0 else { return }
             #if DEBUG
             if AssistantComposerDemo.isActive {
                 dismissComposerOverlay()
@@ -1830,7 +1846,7 @@ struct ChatView: View {
             return
         }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !pendingAttachments.isEmpty else { return }
+        guard photoImportID == nil, !text.isEmpty || !pendingAttachments.isEmpty else { return }
 
         // Capture every source before anything changes.
         let draftImages = pendingAttachments.filter(\.isImage)
@@ -2040,17 +2056,15 @@ struct ChatView: View {
     }
 
     private var sendDisabled: Bool {
-        isComposerStreaming
+        (!isTemporary && photoImportID != nil) || isComposerStreaming
             || (displayedDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && displayedAttachments.isEmpty)
     }
 
     private var remainingImageAttachmentSlots: Int {
-        if isTemporary { return 0 }
-        return max(
-            0,
-            Self.maximumImageAttachments
-                - pendingAttachments.lazy.filter(\.isImage).count
-        )
+        // Reserve the draft's image slots while the ordered library batch is
+        // loading. The Journal handoff uses these same advertised slots.
+        guard !isTemporary, photoImportID == nil else { return 0 }
+        return AssistantImageLimits.remainingSlots(in: pendingAttachments)
     }
 
     // MARK: - Attachment Loading
@@ -2059,20 +2073,49 @@ struct ChatView: View {
         let items = photoPickerItems
         guard !items.isEmpty else { return }
         photoPickerItems = []
+        guard photoImportID == nil, items.count <= remainingImageAttachmentSlots else {
+            scanHandoffNotice = "Choose only the remaining image slots."
+            return
+        }
+        let request = UUID()
+        photoImportID = request
+        navigation.updateAssistantImageSlots(0)
+        let threadID = currentThread?.id
+        let editID = editingMessageID
         Task {
-            for item in items {
-                guard remainingImageAttachmentSlots > 0 else { break }
-                guard let data = try? await item.loadTransferable(type: Data.self),
-                      let jpeg = ChatService.downscaledJPEG(from: data)
-                else { continue }
-                guard remainingImageAttachmentSlots > 0 else { break }
-                withAnimation(composerSurfaceAnimation) {
-                    pendingAttachments.append(ChatDraftAttachment(
-                        data: jpeg,
-                        mimeType: "image/jpeg",
-                        filename: "photo.jpg"
-                    ))
+            defer {
+                if photoImportID == request {
+                    photoImportID = nil
+                    navigation.updateAssistantImageSlots(remainingImageAttachmentSlots)
                 }
+            }
+            var prepared: [ChatDraftAttachment] = []
+            for item in items {
+                guard photoImportID == request else { return }
+                guard let data = try? await item.loadTransferable(type: Data.self),
+                      let jpeg = await Task.detached(priority: .userInitiated, operation: {
+                          AssistantPhotoCache.jpeg(data, pixels: Int(AssistantPhotoHandoffEncoder.maxUploadDimension),
+                                                   quality: Double(AssistantPhotoHandoffEncoder.uploadQuality))
+                      }).value
+                else {
+                    if photoImportID == request {
+                        scanHandoffNotice = "Could not load every selected photo. Your existing draft is unchanged."
+                    }
+                    return
+                }
+                prepared.append(ChatDraftAttachment(data: jpeg, mimeType: "image/jpeg", filename: "photo.jpg"))
+            }
+            guard photoImportID == request, !isTemporary,
+                  currentThread?.id == threadID, editingMessageID == editID,
+                  prepared.count <= AssistantImageLimits.remainingSlots(in: pendingAttachments)
+            else {
+                if photoImportID == request {
+                    scanHandoffNotice = "The draft changed while loading photos. No selected photos were added; choose them again."
+                }
+                return
+            }
+            withAnimation(composerSurfaceAnimation) {
+                pendingAttachments.append(contentsOf: prepared)
             }
         }
     }
@@ -2217,7 +2260,7 @@ struct ChatView: View {
     /// the composer and returns the new user message's ID.
     @discardableResult
     private func submitDraft(_ text: String) -> UUID? {
-        guard !isTemporary else { return nil }
+        guard !isTemporary, photoImportID == nil else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !pendingAttachments.isEmpty, !chatService.isStreaming else { return nil }
 
@@ -2244,6 +2287,10 @@ struct ChatView: View {
             result = chatService.submit(trimmed, attachments: attachments, in: thread)
         }
 
+        if case .rejectedImageLimit(let maximum) = result {
+            scanHandoffNotice = "Choose up to \(maximum) images per message. Your draft is unchanged."
+            return nil
+        }
         guard case .accepted(_, let messageID) = result else { return nil }
         withAnimation(composerSurfaceAnimation) {
             pendingAttachments = []

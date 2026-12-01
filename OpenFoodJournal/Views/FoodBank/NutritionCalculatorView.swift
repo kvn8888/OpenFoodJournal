@@ -660,7 +660,7 @@ private struct CalculatorIngredientEditorSheet: View {
     }
 
     private var remainingImageSlots: Int {
-        max(ScanService.maxImagesPerScan - pendingImageCount, 0)
+        max(ScanService.maxImagesPerCalculatorOCR - pendingImageCount, 0)
     }
 
     var body: some View {
@@ -702,7 +702,7 @@ private struct CalculatorIngredientEditorSheet: View {
             }
             .sheet(isPresented: $showCameraCapture) {
                 CalculatorCameraCaptureView { image in
-                    guard pendingImageCount < ScanService.maxImagesPerScan else { return }
+                    guard pendingImageCount < ScanService.maxImagesPerCalculatorOCR else { return }
                     capturedImages.append(image)
                 }
             }

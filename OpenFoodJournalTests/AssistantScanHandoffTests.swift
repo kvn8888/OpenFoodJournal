@@ -167,25 +167,47 @@ struct AssistantScanHandoffTests {
     func mergeDeduplicates() {
         let existing = Self.image("existing")
         let incoming = Self.image("scan")
-        let first = AssistantComposerHandoffReducer.merge([incoming], into: [existing], maximumImages: 4)
+        let first = AssistantComposerHandoffReducer.merge([incoming], into: [existing], maximumImages: AssistantImageLimits.maximumImages)
         #expect(first.attachments.map(\.id) == [existing.id, incoming.id])
         #expect(first.addedIDs == [incoming.id])
 
-        let replay = AssistantComposerHandoffReducer.merge([incoming], into: first.attachments, maximumImages: 4)
+        let replay = AssistantComposerHandoffReducer.merge([incoming], into: first.attachments, maximumImages: AssistantImageLimits.maximumImages)
         #expect(replay.attachments.map(\.id) == [existing.id, incoming.id])
         #expect(replay.addedIDs.isEmpty)
         #expect(replay.droppedCount == 0)
     }
 
-    @Test("merge honours the image limit without counting PDFs")
+    @Test("merge honours ten total image slots without counting PDFs; removing one frees a slot")
     func mergeLimit() {
-        let staged = [Self.pdf(), Self.image("1"), Self.image("2"), Self.image("3")]
-        let incoming = [Self.image("4"), Self.image("5"), Self.image("6")]
-        let result = AssistantComposerHandoffReducer.merge(incoming, into: staged, maximumImages: 4)
+        let staged = [Self.pdf()] + (1...9).map { Self.image("\($0)") }
+        let incoming = (10...12).map { Self.image("\($0)") }
+        #expect(AssistantImageLimits.remainingSlots(in: staged) == 1)
+        let result = AssistantComposerHandoffReducer.merge(incoming, into: staged, maximumImages: AssistantImageLimits.maximumImages)
         #expect(result.addedIDs == [incoming[0].id])
         #expect(result.droppedCount == 2)
-        #expect(result.attachments.filter(\.isImage).count == 4)
-        #expect(result.attachments.count == 5)
+        #expect(result.attachments.filter(\.isImage).count == 10)
+        #expect(result.attachments.count == 11)
+        #expect(AssistantImageLimits.remainingSlots(in: result.attachments) == 0)
+        let remaining = Array(result.attachments.dropLast())
+        #expect(AssistantImageLimits.remainingSlots(in: remaining) == 1)
+        let refill = AssistantComposerHandoffReducer.merge([incoming[1]], into: remaining, maximumImages: AssistantImageLimits.maximumImages)
+        #expect(refill.attachments.map(\.id) == remaining.map(\.id) + [incoming[1].id])
+    }
+
+    @Test("router stages ten photos only when the whole batch fits")
+    func routerTenPhotos() {
+        let router = AppNavigationRouter()
+        let ten = Self.handoff(attachments: (1...10).map { Self.image("\($0)") })
+        let eleven = Self.handoff(attachments: (1...11).map { Self.image("\($0)") })
+        #expect(router.assistantRemainingImageSlots == 10)
+        #expect(!router.openAssistant(withPhotos: eleven))
+        #expect(router.pendingAssistantPhotoHandoff == nil)
+        router.updateAssistantImageSlots(9)
+        #expect(!router.openAssistant(withPhotos: ten))
+        #expect(router.pendingAssistantPhotoHandoff == nil)
+        router.updateAssistantImageSlots(10)
+        #expect(router.openAssistant(withPhotos: ten))
+        #expect(router.takeAssistantPhotoHandoff()?.attachmentIDs == ten.attachmentIDs)
     }
 
     @Test("draft keeps user text and otherwise carries scan context")
@@ -246,6 +268,28 @@ struct AssistantScanHandoffTests {
         #expect(max(decoded.width, decoded.height) == Int(AssistantPhotoHandoffEncoder.maxUploadDimension))
         let snapshot = try #require(payload.transitionSnapshot?.cgImage)
         #expect(max(snapshot.width, snapshot.height) <= Int(AssistantPhotoHandoffEncoder.snapshotDimension))
+    }
+
+    @Test("ten photo encodes preserve order while eleven or an invalid image fails atomically")
+    func encodeTenPhotos() async throws {
+        let images = (0..<10).map { AssistantScanHandoffFixture.image(seed: $0, size: CGSize(width: 140, height: 200)) }
+        let payload = await AssistantPhotoHandoffEncoder.prepare(images: images, leadIndex: 9)
+        #expect(payload.attachments.map(\.filename) == (1...10).map { "scan-photo-\($0).jpg" })
+        #expect(payload.leadAttachmentID == payload.attachments.last?.id)
+        #expect(Set(payload.attachments.map(\.id)) == Set(payload.transitionSnapshots.keys))
+        let oversized = await AssistantPhotoHandoffEncoder.prepare(images: images + [images[0]], leadIndex: 0)
+        #expect(oversized.attachments.isEmpty)
+        let invalid = await AssistantPhotoHandoffEncoder.prepare(images: [images[0], UIImage()], leadIndex: 0)
+        #expect(invalid.attachments.isEmpty)
+    }
+
+    @Test("library review image dimensions are bounded with aspect ratio intact")
+    func boundedReviewImage() throws {
+        let source = AssistantScanHandoffFixture.image(seed: 0, size: CGSize(width: 2700, height: 1800))
+        let bytes = try #require(source.jpegData(compressionQuality: 0.9))
+        let image = try #require(AssistantImageLimits.reviewImage(from: bytes)?.cgImage)
+        #expect(max(image.width, image.height) <= Int(AssistantImageLimits.maximumReviewDimension))
+        #expect(abs(Double(image.width) / Double(image.height) - 1.5) < 0.01)
     }
 
     // MARK: Transition plan

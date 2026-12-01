@@ -8,6 +8,7 @@
 
 import Foundation
 import UIKit
+import ImageIO
 
 // MARK: - Feature gate
 
@@ -57,9 +58,33 @@ struct AssistantComposerSuggestion: Identifiable, Equatable, Sendable {
     let symbol: String
 }
 
+/// One shared per-message image budget for Journal capture/review, handoff,
+/// and the Assistant composer. PDFs do not consume image slots.
+nonisolated enum AssistantImageLimits {
+    static let maximumImages = 10
+    // Bound ten decoded review images, while retaining the exact captured
+    // viewfinder crop and more pixels than the 1200 px upload.
+    static let maximumReviewDimension: CGFloat = 2048
+
+    static func remainingSlots(in attachments: [ChatDraftAttachment]) -> Int {
+        max(0, maximumImages - attachments.filter(\.isImage).count)
+    }
+
+    /// Library photos are downsampled without first decoding the full image.
+    static func reviewImage(from data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: Int(maximumReviewDimension)
+              ] as CFDictionary) else { return nil }
+        return UIImage(cgImage: image, scale: 1, orientation: .up)
+    }
+}
+
 /// One scan's worth of photos on its way to the Assistant composer.
 struct AssistantPhotoHandoff: Identifiable, Sendable {
-    static let maximumImages = 4
+    static let maximumImages = AssistantImageLimits.maximumImages
     let id: UUID
     let source: AssistantScanHandoffSource
     /// Already downscaled to the Assistant's upload policy. Attachment IDs are
@@ -334,7 +359,7 @@ nonisolated enum AssistantPhotoHandoffEncoder {
         return min(longest, maximumLeadSnapshotDimension, max(snapshotDimension, needed))
     }
 
-    /// Encodes off the main actor so a four-photo handoff does not stall the
+    /// Encodes off the main actor so a ten-photo handoff does not stall the
     /// review screen. Drawing through UIGraphicsImageRenderer bakes in the
     /// EXIF orientation, so uploads and snapshots are all upright.
     static func prepare(
@@ -342,14 +367,20 @@ nonisolated enum AssistantPhotoHandoffEncoder {
         leadIndex: Int,
         leadSnapshotDimension: CGFloat = snapshotDimension
     ) async -> AssistantPhotoHandoffPayload {
-        await Task.detached(priority: .userInitiated) {
+        guard !images.isEmpty, images.count <= AssistantImageLimits.maximumImages else {
+            return AssistantPhotoHandoffPayload(attachments: [], leadAttachmentID: nil, transitionSnapshots: [:])
+        }
+        return await Task.detached(priority: .userInitiated) {
             var attachments: [ChatDraftAttachment] = []
             var leadID: UUID?
             var snapshots: [UUID: UIImage] = [:]
             for (index, image) in images.enumerated() {
                 guard let upload = redraw(image, maxDimension: maxUploadDimension),
                       let jpeg = upload.jpegData(compressionQuality: uploadQuality)
-                else { continue }
+                else {
+                    // Never return a partially encoded scan batch.
+                    return AssistantPhotoHandoffPayload(attachments: [], leadAttachmentID: nil, transitionSnapshots: [:])
+                }
                 let attachment = ChatDraftAttachment(
                     data: jpeg,
                     mimeType: "image/jpeg",
@@ -382,7 +413,8 @@ nonisolated enum AssistantPhotoHandoffEncoder {
         let largest = max(size.width, size.height)
         guard largest > 0, size.width.isFinite, size.height.isFinite else { return nil }
         let scale = min(1, maxDimension / largest)
-        let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        let target = CGSize(width: max(1, (size.width * scale).rounded()),
+                            height: max(1, (size.height * scale).rounded()))
         let format = UIGraphicsImageRendererFormat.default()
         // Pixel-exact output: inheriting the 3x display scale would triple the
         // upload past the model's pixel budget.

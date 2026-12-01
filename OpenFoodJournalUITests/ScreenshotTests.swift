@@ -409,7 +409,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(hero.label, "Photo 1 of 1")
             addAngle.tap()
             XCTAssertTrue(chip.waitForExistence(timeout: 10))
-            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            XCTAssertEqual(chip.label, "Angle 2 of 10")
             waitForTap(shutter)
             // Capture settled motion, not a valid intermediate mask frame.
             RunLoop.current.run(until: Date().addingTimeInterval(0.65))
@@ -422,15 +422,66 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(hero.label, "Photo 1 of 1")
             addAngle.tap()
             XCTAssertTrue(chip.waitForExistence(timeout: 5))
-            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            XCTAssertEqual(chip.label, "Angle 2 of 10")
             waitForTap(shutter)
             shutter.tap()
             waitForTap(addAngle)
             XCTAssertEqual(hero.label, "Photo 2 of 2")
             addAngle.tap()
             XCTAssertTrue(chip.waitForExistence(timeout: 5))
-            XCTAssertEqual(chip.label, "Angle 3 of 4")
+            XCTAssertEqual(chip.label, "Angle 3 of 10")
             app.buttons["Exit camera"].tap()
+            XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
+
+            // Grow the real review to ten using the Debug-only generated
+            // Library action. The Add angle and Library tiles must remain
+            // tappable while the thumbnail strip scrolls independently.
+            let library = app.buttons["scan.review.library"]
+            func waitForHero(_ expected: String) {
+                XCTAssertTrue(hero.waitForExistence(timeout: 10))
+                let label = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "label == %@", expected), object: hero
+                )
+                XCTAssertEqual(XCTWaiter.wait(for: [label], timeout: 15), .completed)
+            }
+            for count in 3...9 {
+                waitForTap(library)
+                library.tap()
+                waitForHero("Photo \(count) of \(count)")
+            }
+            waitForTap(addAngle)
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 5))
+            XCTAssertEqual(chip.label, "Angle 10 of 10")
+            waitForTap(shutter)
+            shutter.tap()
+            waitForHero("Photo 10 of 10")
+            XCTAssertTrue(addAngle.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(library.waitForNonExistence(timeout: 5))
+            // The recording includes the ten-photo review, a freed slot,
+            // and the complete handoff. The gallery still exports Angle 2.
+            let remove = app.buttons["scan.review.remove"]
+            waitForTap(remove)
+            remove.tap()
+            waitForHero("Photo 9 of 9")
+            waitForTap(library)
+            library.tap()
+            waitForHero("Photo 10 of 10")
+            let ask = app.buttons["scan.ask-assistant"]
+            waitForTap(ask)
+            ask.tap()
+            let attachments = app.descendants(matching: .any)["assistant.attachments"].firstMatch
+            XCTAssertTrue(attachments.waitForExistence(timeout: 15))
+            let final = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH %@", "Photo 10 of 10")).firstMatch
+            // A 10-photo strip is wider than the composer; its final image
+            // must be reachable rather than overflowing the composer.
+            let removeTenth = app.buttons["Remove photo 10"].firstMatch
+            for _ in 0..<6 where !(removeTenth.exists && removeTenth.isHittable) {
+                attachments.swipeLeft()
+            }
+            XCTAssertTrue(final.exists, "Missing tenth staged scan photo")
+            XCTAssertTrue(removeTenth.exists && removeTenth.isHittable, "Tenth photo is not reachable in the composer")
         }
         app.terminate()
     }
