@@ -13,7 +13,8 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error"])
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error",
+                                            "assistant-temporary-inline", "assistant-temporary-inline-reply"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -140,6 +141,47 @@ final class ScreenshotTests: XCTestCase {
             tab("Assistant")
             XCTAssertTrue(app.navigationBars["Today's nutrition"].waitForExistence(timeout: 10))
             capture("assistant")
+        }
+        // Opt-in evidence from the real Assistant tab. These routes are not
+        // part of the default screenshot gallery and use the in-memory fixture.
+        if screens.contains("assistant-temporary-inline") || screens.contains("assistant-temporary-inline-reply") {
+            tab("Assistant")
+            let normalTitle = app.navigationBars["Today's nutrition"]
+            let composer = app.descendants(matching: .any)["assistant.composer"].firstMatch
+            let input = app.textViews["assistant.input"]
+            let history = app.buttons["assistant.sidebar.open"]
+            let toggle = app.buttons["assistant.temporary.toggle"]
+            XCTAssertTrue(normalTitle.waitForExistence(timeout: 15))
+            XCTAssertTrue(composer.waitForExistence(timeout: 10))
+            XCTAssertTrue(input.waitForExistence(timeout: 10))
+            XCTAssertTrue(history.exists)
+            XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+            toggle.tap()
+            let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
+            XCTAssertTrue(notice.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(composer.exists)
+            XCTAssertTrue(input.exists)
+            XCTAssertTrue(history.exists)
+            XCTAssertTrue(app.tabBars.buttons["Assistant"].waitForExistence(timeout: 10))
+            XCTAssertTrue(toggle.label.contains("End Temporary Chat"))
+            XCTAssertFalse(app.buttons["assistant.attach"].isEnabled)
+            // Allow native glass/keyboard transitions to settle before capture.
+            Thread.sleep(forTimeInterval: 1)
+            if screens.contains("assistant-temporary-inline") { capture("assistant-temporary-inline") }
+            if screens.contains("assistant-temporary-inline-reply") {
+                input.tap()
+                input.typeText("Temporary sample question")
+                XCTAssertEqual(input.value as? String, "Temporary sample question")
+                app.buttons["assistant.send"].tap()
+                XCTAssertTrue(app.staticTexts["This is a temporary sample response."].waitForExistence(timeout: 20))
+                XCTAssertTrue(app.staticTexts["Temporary sample question"].exists)
+                Thread.sleep(forTimeInterval: 1)
+                capture("assistant-temporary-inline-reply")
+            }
+            toggle.tap()
+            XCTAssertTrue(normalTitle.waitForExistence(timeout: 10))
+            XCTAssertTrue(composer.exists)
+            XCTAssertFalse(app.staticTexts["Temporary sample question"].exists)
         }
         if screens.contains("assistant-serving-error") {
             tab("Assistant")

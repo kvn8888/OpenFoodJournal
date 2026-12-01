@@ -19,9 +19,10 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
            "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
-INTERACTION_SCREENS = ("container-picker", "assistant-serving-error", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
+INTERACTION_SCREENS = ("container-picker", "assistant-serving-error", "assistant-temporary-inline",
+                       "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return")
-DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
+DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPad Pro 13-inch (M5)")
 
 
 def selections(value, allowed):
