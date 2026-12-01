@@ -9,6 +9,7 @@ enum JournalRoute: CaseIterable, Hashable {
 }
 
 struct DailyLogView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(ScanService.self) private var scanService
     @Environment(UserGoals.self) private var goals
@@ -370,7 +371,7 @@ struct DailyLogView: View {
         RadialMenuButton(items: [
             RadialMenuItem(
                 id: "foodbank",
-                label: "Saved Foods",
+                label: foodCollectionName.title,
                 icon: "refrigerator",
                 color: OFJColor.foodBankAction,
                 action: { presentedSheet = .foodBank }
@@ -419,7 +420,7 @@ struct DailyLogView: View {
                 Label("Containers", systemImage: "scalemass")
             }
             Button { presentedSheet = .foodBank } label: {
-                Label("From Saved Foods", systemImage: "refrigerator")
+                Label(foodCollectionName.fromTitle, systemImage: "refrigerator")
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
         } label: {

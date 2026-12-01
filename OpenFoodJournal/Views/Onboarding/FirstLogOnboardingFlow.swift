@@ -10,6 +10,7 @@ import SwiftUI
 
 struct FirstLogOnboardingFlow: View {
     @Environment(HealthKitService.self) private var healthKit
+    @Environment(\.journalPalette) private var palette
     @Environment(UserGoals.self) private var userGoals
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
@@ -106,6 +107,18 @@ struct FirstLogOnboardingFlow: View {
                 case .assistantSetup:
                     Form {
                         OnboardingAIKeySections(savedProviders: $savedProviders)
+                        Section {
+                            NavigationLink {
+                                JournalBackgroundPresetsPage()
+                            } label: {
+                                LabeledContent("Background gradient", value: JournalGradientPreset.displayName(for: palette))
+                            }
+                            .accessibilityIdentifier("onboarding.background-gradient")
+                        } header: {
+                            Text("Appearance (optional)")
+                        } footer: {
+                            Text("You can skip this and keep your current colors. The gradient can be changed later in Settings.")
+                        }
                         if OFJBuildEnvironment.current == .release {
                             Section {
                                 Toggle("Sync with Apple Health", isOn: $enableHealth)
@@ -323,9 +336,9 @@ private enum PracticeCoach: Equatable {
     case containers
     case logged(MealType)
 
-    var title: String {
+    func title(collection: FoodCollectionName) -> String {
         switch self {
-        case .start: "Hold +, then slide to Saved Foods"
+        case .start: "Hold +, then slide to \(collection.title)"
         case .scan: "Scan opens the camera"
         case .manual: "Manual starts a blank entry"
         case .containers: "Containers log what you ate from a container"
@@ -333,16 +346,16 @@ private enum PracticeCoach: Equatable {
         }
     }
 
-    var detail: String {
+    func detail(collection: FoodCollectionName) -> String {
         switch self {
         case .start:
-            "Or tap + and choose Saved Foods."
+            "Or tap + and choose \(collection.title)."
         case .scan:
-            "Scan Food, Barcode and Food Label start there. iOS asks for camera access the first time. For practice, choose Saved Foods."
+            "Scan Food, Barcode and Food Label start there. iOS asks for camera access the first time. For practice, choose \(collection.title)."
         case .manual:
-            "Type a name and nutrition by hand. For practice, choose Saved Foods."
+            "Type a name and nutrition by hand. For practice, choose \(collection.title)."
         case .containers:
-            "Weigh it before and after to log the difference. For practice, choose Saved Foods."
+            "Weigh it before and after to log the difference. For practice, choose \(collection.title)."
         case .logged:
             "Your day fills in as you log, toward the targets you set next."
         }
@@ -360,6 +373,7 @@ private enum PracticeCoach: Equatable {
 }
 
 struct FirstLogPracticeView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     let goals: OnboardingGoalDraft
     let onContinue: () -> Void
 
@@ -402,7 +416,7 @@ struct FirstLogPracticeView: View {
             .scrollBounceBehavior(.basedOnSize)
 
             RadialMenuButton(items: [
-                RadialMenuItem(id: "foodbank", label: "Saved Foods", icon: "refrigerator",
+                RadialMenuItem(id: "foodbank", label: foodCollectionName.title, icon: "refrigerator",
                                color: OFJColor.foodBankAction) { showingFoodBank = true },
                 RadialMenuItem(id: "containers", label: "Containers", icon: "scalemass",
                                color: OFJColor.containerAction) { show(.containers) },
@@ -442,9 +456,9 @@ struct FirstLogPracticeView: View {
                     .frame(width: 28)
                     .contentTransition(.symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: OFJSpace.s4) {
-                    Text(coach.title)
+                    Text(coach.title(collection: foodCollectionName))
                         .font(.headline)
-                    Text(coach.detail)
+                    Text(coach.detail(collection: foodCollectionName))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -510,6 +524,7 @@ private struct PracticeEntryRow: View {
 // MARK: - Practice Food Bank
 
 private struct PracticeFoodBankSheet: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     let defaultMeal: MealType
     let onAdd: (PracticeEntry) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -541,7 +556,7 @@ private struct PracticeFoodBankSheet: View {
                     Text("Foods you scan or save appear here.")
                 }
             }
-            .navigationTitle("Saved Foods")
+            .navigationTitle(foodCollectionName.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

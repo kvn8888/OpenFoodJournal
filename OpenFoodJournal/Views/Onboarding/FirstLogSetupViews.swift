@@ -8,6 +8,7 @@ import SwiftUI
 /// Form sections for the optional AI provider key. Keeps the App Store
 /// 5.1.2(i) disclosure visible next to the key field.
 struct OnboardingAIKeySections: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @AppStorage(AIProviderSettings.assistantProviderKey) private var providerRawValue: String =
         ""
     @Binding var savedProviders: Set<AssistantProvider>
@@ -39,7 +40,7 @@ struct OnboardingAIKeySections: View {
             .pickerStyle(.menu)
             .listRowBackground(Color.clear)
         } footer: {
-            Text("Your conversations, food photos, and nutrition labels use this provider. You can use Saved Foods, barcode lookup and manual entry without one.")
+            Text("Your conversations, food photos, and nutrition labels use this provider. You can use \(foodCollectionName.title), barcode lookup and manual entry without one.")
         }
 
         Section {

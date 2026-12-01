@@ -6,10 +6,10 @@ private typealias CalorieState = OFJColor.JournalCalorieState
 private extension CalorieState {
     var title: String {
         switch self {
-        case .belowGoal: "Below goal"
-        case .approachingGoal: "Near goal"
-        case .goalMet: "Goal met"
-        case .overGoal: "Over goal"
+        case .belowGoal: "Under target"
+        case .approachingGoal: "Near target"
+        case .goalMet: "Around target"
+        case .overGoal: "Over target"
         }
     }
 
@@ -65,7 +65,7 @@ struct JournalBackgroundRow: View {
     var body: some View {
         LabeledContent("Background gradient") {
             HStack(spacing: 6) {
-                Text(palette.strength == 0 ? "Off" : palette == JournalPalette() ? "Default" : "Custom")
+                Text(JournalGradientPreset.displayName(for: palette))
                 HStack(spacing: 0) {
                     ForEach(CalorieState.allCases, id: \.self) { state in
                         Rectangle().fill(palette.color(.inner, for: state))
@@ -256,7 +256,7 @@ struct JournalBackgroundEditor: View {
                     state = .belowGoal
                 } label: {
                     HStack {
-                        Text("Edit Below goal colors").foregroundStyle(.primary)
+                        Text("Edit Under target colors").foregroundStyle(.primary)
                         Spacer()
                         Image(systemName: "chevron.forward")
                             .font(.footnote.weight(.semibold))

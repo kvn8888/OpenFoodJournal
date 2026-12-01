@@ -23,7 +23,7 @@ struct NutritionCalculatorLibraryView: View {
     private var calculators: [SavedFood] {
         allFoods
             .filter { $0.kind == .calculator && matchesSearch($0) }
-            .sorted { $0.lastUsedAt > $1.lastUsedAt }
+            .sorted { SavedFood.isMoreRecentlyUsed($0, $1) }
     }
 
     var body: some View {

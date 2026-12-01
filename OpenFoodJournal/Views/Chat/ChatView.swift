@@ -32,6 +32,16 @@ struct ChatView: View {
     @State private var dismissedKeyProvider: String?
     @State private var draft = ""
     @State private var showThreadList = false
+    @State private var temporaryStartFailed = false
+    @AppStorage(AssistantComposerMenuExperiment.storageKey) private var menuExperimentRawValue = AssistantComposerMenuExperiment.custom.rawValue
+
+    private var menuExperiment: AssistantComposerMenuExperiment {
+        AssistantComposerMenuExperiment.resolved(stored: menuExperimentRawValue)
+    }
+
+    private var temporaryChatAvailable: Bool {
+        OFJBuildEnvironment.current != .release
+    }
     @State private var editingMessageID: UUID?
     /// Composer focus. The motion composer's UITextView binds to it directly;
     /// the Release composer's TextField mirrors it through `legacyInputFocused`.
@@ -180,6 +190,21 @@ struct ChatView: View {
                 chatBody
             }
         }
+        .fullScreenCover(item: Binding(
+            get: { chatService.temporarySession },
+            set: { if $0 == nil { chatService.endTemporaryChat() } }
+        ), onDismiss: {
+            chatService.endTemporaryChat()
+            acceptAssistantHandoff()
+            acceptAssistantPhotoHandoff()
+        }) { session in
+            AssistantTemporaryChatView(session: session, onEnd: chatService.endTemporaryChat)
+        }
+        .alert("Unable to start Temporary Chat", isPresented: $temporaryStartFailed) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Check your Assistant model and API key in Settings, then try again.")
+        }
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
@@ -255,12 +280,28 @@ struct ChatView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        startNewThread()
-                    } label: {
-                        Label("New Conversation", systemImage: "square.and.pencil")
+                    if temporaryChatAvailable {
+                        Button {
+                            if chatService.beginTemporaryChat() {
+                                inputFocused = false
+                                dismissComposerOverlay()
+                            } else {
+                                temporaryStartFailed = true
+                            }
+                        } label: {
+                            Label("Temporary Chat", systemImage: "bubble.left.and.bubble.right")
+                        }
+                        .disabled(chatService.hasActiveRun || chatService.isStreaming
+                                  || !chatService.titleGenerationThreadIDs.isEmpty)
+                        .accessibilityIdentifier("assistant.temporary.open")
+                    } else {
+                        Button {
+                            startNewThread()
+                        } label: {
+                            Label("New Conversation", systemImage: "square.and.pencil")
+                        }
+                        .disabled(chatService.isStreaming || messages.isEmpty)
                     }
-                    .disabled(chatService.isStreaming || messages.isEmpty)
                 }
                 #if DEBUG
                 if AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
@@ -361,6 +402,7 @@ struct ChatView: View {
             acceptAssistantHandoff()
             acceptAssistantPhotoHandoff()
             if !isSelected {
+                chatService.endTemporaryChat()
                 // Leaving mid-flight: drop the decoration, keep the photos,
                 // and dismiss any transient composer overlay.
                 navigation.attachmentTransition.cancel()
@@ -1281,6 +1323,12 @@ struct ChatView: View {
                 },
                 onToggleMenu: { toggleComposerOverlay(.attachments) },
                 onToggleModelMode: { toggleComposerOverlay(.modelMode) },
+                menuExperiment: menuExperiment,
+                attachmentOptions: attachmentMenuOptions,
+                onNativeAttachment: handleAttachmentMenuAction,
+                onNativeMode: { preference in
+                    chatModelPreferenceRawValue = preference.rawValue
+                },
                 onRemove: removePendingAttachment,
                 onSend: sendMotionDraft,
                 onStop: { chatService.cancelCurrentRun() },
@@ -1450,7 +1498,9 @@ struct ChatView: View {
 
     private func openComposerCamera() {
         guard remainingImageAttachmentSlots > 0, composerCameraAvailable else { return }
-        let panel = menuGeometry.map { $0.rect(at: menuProgress) }
+        let panel = menuExperiment == .custom
+            ? menuGeometry.map { $0.rect(at: menuProgress) }
+            : (AssistantAttachmentFlightPlan.isUsable(composerFrames.addButton) ? composerFrames.addButton : nil)
         let origin = panel.map {
             $0.offsetBy(dx: composerFrames.stageGlobalOrigin.x, dy: composerFrames.stageGlobalOrigin.y)
         }
@@ -1461,7 +1511,9 @@ struct ChatView: View {
         withTransaction(transaction) {
             cameraRequest = AssistantComposerCameraRequest(
                 origin: origin,
-                originRadius: menuGeometry?.cornerRadius(at: menuProgress) ?? AssistantMotionComposerMetrics.panelRadius,
+                originRadius: menuExperiment == .custom
+                    ? (menuGeometry?.cornerRadius(at: menuProgress) ?? AssistantMotionComposerMetrics.panelRadius)
+                    : (panel?.height ?? 0) / 2,
                 usesSample: AssistantComposerDemo.isActive
             )
         }
@@ -1838,7 +1890,7 @@ struct ChatView: View {
     /// Stages scan photos in the composer. Never submits, never cancels or
     /// replaces an active run, and never discards an unsent draft.
     private func acceptAssistantPhotoHandoff() {
-        guard isSelected, let handoff = navigation.takeAssistantPhotoHandoff() else { return }
+        guard isSelected, chatService.temporarySession == nil, let handoff = navigation.takeAssistantPhotoHandoff() else { return }
 
         // An in-progress edit would turn the scan photos into a rewrite of an
         // old message. Leave edit mode without discarding the draft or photos.
@@ -1916,7 +1968,7 @@ struct ChatView: View {
     }
 
     private func acceptAssistantHandoff() {
-        guard isSelected, let prompt = navigation.takeAssistantPrompt() else { return }
+        guard isSelected, chatService.temporarySession == nil, let prompt = navigation.takeAssistantPrompt() else { return }
         if chatService.isStreaming {
             cancelEditing()
             draft = prompt
@@ -2419,20 +2471,14 @@ private struct ScopedChatTranscript: View {
         HStack {
             if message.role == .user { Spacer(minLength: 40) }
 
-            ChatBubble(message: message)
-                // Attach the menu to the visible bubble, not the full-width
-                // alignment row. The latter made iOS preview an invisible
-                // spacer as a large blank rectangle on long press.
-                .contextMenu {
-                    bubbleMenu(for: message)
-                } preview: {
-                    // The system measures this bubble in a separate preview host.
-                    // Its photo views need the same service as the live transcript.
-                    ChatBubble(message: message)
-                        .environment(chatService)
-                        .frame(maxWidth: 320)
-                }
-                .modifier(AssistantTimestampAccessibility(date: message.timestamp))
+            // ChatBubble attaches the menu to each visible piece (a sent photo,
+            // the text bubble), never to the full-width alignment row or to the
+            // photo + text group: either one lifts as a single opaque platter,
+            // painting the empty space beside a narrower photo as a white block.
+            ChatBubble(message: message) {
+                AnyView(bubbleMenu(for: message))
+            }
+            .modifier(AssistantTimestampAccessibility(date: message.timestamp))
 
             if message.role == .model { Spacer(minLength: 40) }
         }
@@ -2623,14 +2669,39 @@ private struct ChatResponseInfoView: View {
     }
 }
 
+/// Attaches a message's long-press menu to one visible piece of it and clips
+/// the system preview to that piece's own rounded shape, so the lifted
+/// preview matches what is on screen instead of an opaque bounding platter.
+private struct ChatBubbleMenu: ViewModifier {
+    let cornerRadius: CGFloat
+    var style: RoundedCornerStyle = .circular
+    let menu: (() -> AnyView)?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let menu {
+            content
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: cornerRadius, style: style))
+                .contextMenu { menu() }
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - ChatBubble
 
 struct ChatBubble: View {
     let message: ChatMessage
 
+    /// Long-press menu items. Each visible piece of the message carries its
+    /// own menu and preview shape so only the pressed piece lifts.
+    var menu: (() -> AnyView)? = nil
+
     /// Present while the motion composer is active; destinations report
     /// their frames to it and stay hidden until their copy lands.
     @Environment(AssistantSendFlightCoordinator.self) private var sendFlight: AssistantSendFlightCoordinator?
+
+    private static let bubbleRadius: CGFloat = 20
 
     var body: some View {
         if message.role == .user, AssistantComposerMotionFeature.isEnabled() {
@@ -2643,8 +2714,9 @@ struct ChatBubble: View {
                     message.role == .user
                         ? .regular.tint(.blue.opacity(0.35))
                         : .regular,
-                    in: .rect(cornerRadius: 20)
+                    in: .rect(cornerRadius: Self.bubbleRadius)
                 )
+                .modifier(ChatBubbleMenu(cornerRadius: Self.bubbleRadius, menu: menu))
         }
     }
 
@@ -2664,6 +2736,11 @@ struct ChatBubble: View {
                     ForEach(photos, id: \.id) { photo in
                         AssistantSentPhoto(attachment: photo, images: sendFlight?.images)
                             .assistantSendDestination(.attachment(photo.id), coordinator: sendFlight)
+                            .modifier(ChatBubbleMenu(
+                                cornerRadius: AssistantMotionComposerMetrics.sentPhotoRadius,
+                                style: .continuous,
+                                menu: menu
+                            ))
                     }
                 }
             }
@@ -2684,10 +2761,11 @@ struct ChatBubble: View {
                 .background {
                     if showsFill {
                         Color.clear
-                            .glassEffect(.regular.tint(.blue.opacity(0.35)), in: .rect(cornerRadius: 20))
+                            .glassEffect(.regular.tint(.blue.opacity(0.35)), in: .rect(cornerRadius: Self.bubbleRadius))
                             .transition(.opacity)
                     }
                 }
+                .modifier(ChatBubbleMenu(cornerRadius: Self.bubbleRadius, menu: menu))
                 .animation(.easeOut(duration: AssistantSendPath.duration * 0.3), value: showsFill)
             }
         }

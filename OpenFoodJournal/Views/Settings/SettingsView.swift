@@ -6,6 +6,7 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(\.modelContext) private var modelContext
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(HealthKitService.self) private var healthKit
@@ -54,6 +55,7 @@ struct SettingsView: View {
     @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodEmojis: Bool = false
     @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages: Bool = false
     @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
+    @AppStorage(FoodCollectionName.usePantryKey) private var usePantry = FoodCollectionName.defaultUsePantry
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) private var showJournalFoodImages = JournalAppearanceSettings.defaultShowFoodImages
     @AppStorage(PinnedMicronutrientSettings.idsKey) private var pinnedMicronutrientIDsRaw = ""
     @AppStorage(ChatModelPreference.storageKey) private var chatModelPreferenceRawValue: String = ChatModelPreference.fast.rawValue
@@ -170,10 +172,11 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.navigationLink)
                 NavigationLink {
-                    JournalBackgroundEditor()
+                    JournalBackgroundPresetsPage()
                 } label: {
                     JournalBackgroundRow()
                 }
+                Toggle("Use Pantry instead of Saved Foods", isOn: $usePantry)
                 Toggle("Show Food Images", isOn: $showJournalFoodImages)
                     .onChange(of: showJournalFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
             } header: {
@@ -715,7 +718,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Saved Foods")
+                    Text(foodCollectionName.title)
                 } footer: {
                     Text(foodBankFooterText)
                 }

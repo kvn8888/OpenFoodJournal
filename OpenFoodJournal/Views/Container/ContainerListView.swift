@@ -55,6 +55,8 @@ struct ContainerListView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Start Tracking")
+                    .accessibilityIdentifier("container.start")
                 }
             }
             .sheet(item: $presentedSheet) { sheet in

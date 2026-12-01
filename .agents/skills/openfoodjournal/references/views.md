@@ -49,7 +49,7 @@ enum DailyLogSheet: Identifiable {
   - `nonisolated` delegate method hops back to MainActor
 - **UI**: mode toggle, torch button, capture button (ring + fill), ProgressView while scanning
 - **Result**: `ScanResultCard` with editable fields, Retake/Add buttons
-- **Review**: Release and barcode use the legacy `promptOverlay`. Preview/Debug Scan Food and Food Label use `ScanLightboxReview` (`Views/Scan/ScanLightboxReview.swift`) layered over the still-running viewfinder; the root `ZStack` defines the `ScanLightboxMetrics.coordinateSpace` shared by the viewfinder, hero card, camera-reveal mask, and the `ScanCaptureFlightLayer` overlay. The review is masked by `ScanLightboxCameraRevealMask` while Add angle/Retake opens the camera over it. `CapturedScanPhoto` (full image, stable ID) is shared by both reviews.
+- **Review**: Barcode uses the legacy `promptOverlay`. Scan Food and Food Label use `ScanLightboxReview` when `AssistantScanHandoffFeature` is enabled (all build environments) (`Views/Scan/ScanLightboxReview.swift`) layered over the still-running viewfinder; the root `ZStack` defines the `ScanLightboxMetrics.coordinateSpace` shared by the viewfinder, hero card, camera-reveal mask, and the `ScanCaptureFlightLayer` overlay. The review is masked by `ScanLightboxCameraRevealMask` while Add angle/Retake opens the camera over it. The mask converts the named-space origins to its local coordinate space and covers the union of the viewfinder and review safe area; at the fully open endpoint it paints nothing, regardless of stale frame data. The separate black safe-area cover fades out only while opening and returns with the review. `CapturedScanPhoto` (full image, stable ID) is shared by both reviews.
 
 ### ManualEntryView (`Views/ManualEntry/ManualEntryView.swift`)
 - **Form sections**: Food info, core macros (MacroInputRow), additional details (DisclosureGroup)
@@ -123,7 +123,7 @@ enum DailyLogSheet: Identifiable {
 | `EntryRowView` | `Views/DailyLog/EntryRowView.swift` | List cell with swipe-to-delete |
 | `MealSectionView` | `Views/DailyLog/MealSectionView.swift` | Collapsible per-MealType section |
 | `CameraPreviewView` | `Views/Scan/CameraPreviewView.swift` | UIViewRepresentable for AVCaptureVideoPreviewLayer |
-| `ScanLightboxReview` | `Views/Scan/ScanLightboxReview.swift` | Preview/Debug post-capture review: hero pager, angle strip, context, Ask Assistant |
+| `ScanLightboxReview` | `Views/Scan/ScanLightboxReview.swift` | Photo post-capture review: hero pager, angle strip, context, Ask Assistant |
 | `ScanLightboxMotion` | `Views/Scan/ScanLightboxMotion.swift` | Pure Lightbox metrics, capture flight, camera reveal, rules, Debug demo gate |
 | `AssistantMomentumLanding` | `Views/Chat/AssistantMomentumLanding.swift` | Analytic springs + measured-launch momentum landing for scan → composer flights |
 | `GoalsEditorView` | `Views/Settings/GoalsEditorView.swift` | 4 goal inputs with derived calorie sanity check |
@@ -136,6 +136,6 @@ SavedFoodRowView renders “(on shelf)” as a secondary text run after the food
 
 In Preview and Debug, onboarding and Settings configure the same Assistant provider. Food and label photos are staged for sending in Assistant. Calculator OCR, nutrition lookup, and text emojis reuse the Assistant model adapters and Keychain credential. Generated Food Bank images have an independent image backend. Release retains its existing scan flow.
 
-The Assistant message context menu renders a separate preview of the bubble. Its root supplies the transcript’s ChatService explicitly so photo thumbnail and viewer dependencies resolve when UIKit measures the detached preview.
+The Assistant message context menu uses the system's in-place preview, attached by `ChatBubble` to each visible piece of a message: every sent photo and the text bubble carry their own menu (`ChatBubbleMenu`) with `.contentShape(.contextMenuPreview, …)` matching that piece's corner radius. Do not reattach the menu to the photo + text group or supply a custom `preview:`: the system draws an opaque platter over the whole bounding box, so the space beside a photo narrower than its text bubble lifts as a white block.
 
 The What’s New sheet defaults to the 1.6 tab and keeps a 1.5 recap. Both Settings About screens can reopen it (hub row `settings.hub.about.whats-new`). `WhatsNewContent.highlights(for:environment:isPad:)` is the single, unit-tested list: iPad support appears only on iPad, and the scan handoff, composer, saved prompts and nutrient-goals rows follow their feature gates. The App Store’s longer version-specific copy lives in metadata/releases/1.6/en-US/whats-new.txt.
