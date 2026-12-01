@@ -2,6 +2,10 @@
 import XCTest
 
 final class AssistantNativeMenuReviewUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
     @MainActor
     func testCurrentCustomMorph() throws { try recordVariant("custom") }
 
@@ -65,10 +69,18 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
     @MainActor
     private func recordVariant(_ variant: String) throws {
         let app = launch(variant: variant)
-        let field = app.descendants(matching: .any)["assistant.input"].firstMatch
+        // The placeholder overlay may also inherit assistant.input. Match
+        // the actual UIKit UITextView rather than the first StaticText.
+        let field = app.textViews["assistant.input"]
         XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(field.isHittable, app.debugDescription)
         field.tap()
-        field.typeText("Synthetic review draft")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8), app.debugDescription)
+        let draft = "Synthetic review draft"
+        field.typeText(draft)
+        XCTAssertEqual(field.value as? String, draft, "The real composer must contain the staged draft before recording the menus.")
+        capture("\(variant)-focused-draft", app)
         let add = app.buttons["assistant.attach"]
         XCTAssertTrue(add.waitForExistence(timeout: 3))
         add.tap()
@@ -102,6 +114,7 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         pause()
         capture("\(variant)-settled", app)
         XCTAssertTrue(field.exists)
+        XCTAssertEqual(field.value as? String, draft, "Opening, dismissing, selecting an attachment and changing modes must preserve the draft.")
     }
 
     @MainActor
