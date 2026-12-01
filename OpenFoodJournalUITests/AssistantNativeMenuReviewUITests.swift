@@ -22,13 +22,27 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
     func testSavedFoodsNativeToolbarMenus() throws {
         let app = launch(variant: "custom")
         app.tabBars.buttons["Saved Foods"].tap()
-        for (index, identifier) in ["saved-foods.menu.add", "saved-foods.menu.brand", "saved-foods.menu.sort"].enumerated() {
-            let trigger = app.descendants(matching: .any)[identifier].firstMatch
+        let menus = [
+            ("saved-foods.menu.add", "Composite Food", "add"),
+            ("saved-foods.menu.brand", "All Brands", "brand"),
+            ("saved-foods.menu.sort", "Newest First", "sort"),
+        ]
+        for (identifier, expectedItem, name) in menus {
+            let trigger = app.buttons[identifier]
             XCTAssertTrue(trigger.waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertTrue(trigger.isHittable, app.debugDescription)
             trigger.tap()
+            let item = app.buttons[expectedItem].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 8), "Expected \(expectedItem) in \(name) menu. \(app.debugDescription)")
             pause()
-            capture("saved-foods-\(index)", app)
-            dismissMenu(app)
+            capture("saved-foods-\(name)", app)
+            // This fixture has no saved foods. Tap vacant content well below
+            // the top-right menu, not y=0.15 (which can select a menu row).
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.72)).tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["No Saved Foods"].isHittable, app.debugDescription)
+            XCTAssertTrue(trigger.isHittable, "The menu must dismiss without opening another sheet.")
+            capture("saved-foods-\(name)-dismissed", app)
             pause()
         }
     }
@@ -89,11 +103,15 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         pause()
         capture("\(variant)-add", app)
         dismissMenu(app)
+        XCTAssertTrue(library.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(field.value as? String, draft)
         pause()
         add.tap()
         XCTAssertTrue(library.waitForExistence(timeout: 5), app.debugDescription)
         pause()
         library.tap() // real sample photo path, no camera/library permissions
+        XCTAssertTrue(app.buttons["assistant.attachment.remove"].firstMatch.waitForExistence(timeout: 8), "The sample attachment must stage in the real composer.")
+        XCTAssertEqual(field.value as? String, draft)
         pause()
 
         let mode = app.buttons["assistant.model-mode"]
@@ -106,12 +124,15 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         capture("\(variant)-reasoning", app)
         smart.tap()
         pause()
+        XCTAssertTrue(mode.label.contains("Smart"), app.debugDescription)
+        XCTAssertEqual(field.value as? String, draft)
         mode.tap()
         let fast = menuAction("assistant.model-mode.fast", label: "Fast", app: app)
         XCTAssertTrue(fast.waitForExistence(timeout: 5))
         pause()
         fast.tap()
         pause()
+        XCTAssertTrue(mode.label.contains("Fast"), app.debugDescription)
         capture("\(variant)-settled", app)
         XCTAssertTrue(field.exists)
         XCTAssertEqual(field.value as? String, draft, "Opening, dismissing, selecting an attachment and changing modes must preserve the draft.")
@@ -119,7 +140,7 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
 
     @MainActor
     private func menuAction(_ id: String, label: String, app: XCUIApplication) -> XCUIElement {
-        let identified = app.descendants(matching: .any)[id].firstMatch
+        let identified = app.buttons[id].firstMatch
         if identified.waitForExistence(timeout: 3) { return identified }
         return app.buttons[label].firstMatch
     }
