@@ -71,7 +71,7 @@ Repeat in an authorized isolated Preview device session for light/dark,
 Dynamic Type, Reduce Motion/Transparency, VoiceOver, iPad orientation/narrow
 windows, keyboard open/closed, rapid open/close, mode changes, attachment
 limits, camera and file picker dismissal, and subsequent modal latency.
-Keep iOS 26.2 support by retaining the existing custom default; test 26.x
+Keep iOS 26.2 support by retaining the existing custom default. The two matched-source variants automatically fall back to the custom morph on iOS 26.x; test that fallback
 when a hosted runtime is available or with isolated Preview device UAT.
 The synthetic fixture never uses real photos, health data or provider
 credentials. Never build or install the shipping app locally.

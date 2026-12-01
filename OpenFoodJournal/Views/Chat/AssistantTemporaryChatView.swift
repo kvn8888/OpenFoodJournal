@@ -100,6 +100,7 @@ struct AssistantTemporaryChatView: View {
         HStack(alignment: .bottom, spacing: OFJSpace.s8) {
             TextField("Ask a general question…", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
+                .autocorrectionDisabled()
                 .focused($focused)
                 .padding(12)
                 .accessibilityIdentifier("assistant.temporary.input")

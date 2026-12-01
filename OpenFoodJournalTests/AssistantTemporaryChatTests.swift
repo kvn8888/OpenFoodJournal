@@ -119,6 +119,10 @@ struct AssistantTemporaryChatTests {
         for variant in AssistantComposerMenuExperiment.allCases {
             #expect(AssistantComposerMenuExperiment.resolved(stored: variant.rawValue, environment: .release) == .custom)
         }
+        for variant in [AssistantComposerMenuExperiment.sourceBeforeGlass, .sourceAfterGlass] {
+            #expect(AssistantComposerMenuExperiment.resolved(stored: variant.rawValue, environment: .preview, supportsMatchedSourceExperiment: false) == .custom)
+            #expect(AssistantComposerMenuExperiment.resolved(stored: variant.rawValue, environment: .preview, supportsMatchedSourceExperiment: true) == variant)
+        }
     }
 
     private func waitForReply(_ session: AssistantTemporarySession) async throws {

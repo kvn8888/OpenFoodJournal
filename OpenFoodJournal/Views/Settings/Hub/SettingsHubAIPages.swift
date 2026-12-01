@@ -216,7 +216,7 @@ struct SettingsHubAssistantPage: View {
             }
 
             if OFJBuildEnvironment.current != .release {
-                SettingsHubModule("Composer menu experiment", footer: "Preview comparison only. The current custom morph remains the default. Compare system menus and matched-source modifier orders on iOS 27.") {
+                SettingsHubModule("Composer menu experiment", footer: "Preview comparison only. The current custom morph remains the default. Compare system menus and matched-source modifier orders on iOS 27. The matched-source variants use the custom fallback on iOS 26.") {
                     SettingsHubPickerRow(icon: .settings, title: "Menu presentation", selection: $menuExperimentRawValue, identifier: "settings.assistant.menu-experiment") {
                         ForEach(AssistantComposerMenuExperiment.allCases) { variant in
                             Text(variant.title).tag(variant.rawValue)
