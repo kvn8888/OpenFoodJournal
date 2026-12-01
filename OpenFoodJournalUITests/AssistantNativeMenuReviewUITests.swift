@@ -113,6 +113,12 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         let input = app.textViews["assistant.input"]
         let normalDraft = "Regular draft before background"
         XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let history = app.buttons["assistant.sidebar.open"]
+        let historyRows = app.buttons.matching(identifier: "assistant.sidebar.thread")
+        history.tap()
+        XCTAssertTrue(historyRows.firstMatch.waitForExistence(timeout: 10))
+        let normalHistoryCount = historyRows.count
+        app.buttons["assistant.sidebar.close"].tap()
         XCTAssertTrue(input.waitForExistence(timeout: 10))
         input.tap()
         input.typeText(normalDraft)
@@ -131,11 +137,12 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         toggle.tap()
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertNotEqual(input.value as? String, "Unsent temporary draft")
-        app.buttons["assistant.sidebar.open"].tap()
-        let existing = app.buttons.matching(identifier: "assistant.sidebar.thread")
-        XCTAssertTrue(existing.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertEqual(existing.count, 1)
-        existing.firstMatch.tap()
+        history.tap()
+        XCTAssertTrue(historyRows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(historyRows.count, normalHistoryCount)
+        let original = historyRows.matching(NSPredicate(format: "label BEGINSWITH %@", "Lunch at home")).firstMatch
+        XCTAssertTrue(original.exists)
+        original.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(input.value as? String, normalDraft)
     }

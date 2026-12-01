@@ -80,6 +80,9 @@ struct AssistantComposerTextView: UIViewRepresentable {
             view.unmarkText()
             view.resignFirstResponder()
             view.text = text
+            // UIKit's undo stack belongs to the previous mode, not the
+            // restored normal draft. Never let Undo recover temporary text.
+            view.undoManager?.removeAllActions()
             view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         }
         context.coordinator.parent = self
