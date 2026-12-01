@@ -30,7 +30,9 @@ final class WidgetGalleryArtifactTests: XCTestCase {
                 let renderer = ImageRenderer(content: view)
                 renderer.scale = 3
                 let image = try XCTUnwrap(renderer.uiImage)
-                XCTAssertEqual(image.size, size)
+                let bitmap = try XCTUnwrap(image.cgImage)
+                XCTAssertEqual(bitmap.width, Int(size.width * 3))
+                XCTAssertEqual(bitmap.height, Int(size.height * 3))
                 let data = try XCTUnwrap(image.pngData())
                 XCTAssertTrue(images.insert(data).inserted, "Duplicate widget preview: \(design.id) \(appearance)")
                 let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
