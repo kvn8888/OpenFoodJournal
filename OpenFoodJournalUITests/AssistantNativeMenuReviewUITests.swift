@@ -31,25 +31,123 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
 
     @MainActor
     func testTemporaryChatEndsWithoutCreatingHistory() throws {
+        continueAfterFailure = false
         let app = launch(variant: "custom")
-        let open = app.buttons["assistant.temporary.open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 8), app.debugDescription)
-        open.tap()
-        let indicator = app.descendants(matching: .any)["assistant.temporary.indicator"].firstMatch
-        XCTAssertTrue(indicator.waitForExistence(timeout: 5), app.debugDescription)
-        capture("temporary-empty", app)
-        let input = app.descendants(matching: .any)["assistant.temporary.input"].firstMatch
+        let toggle = app.buttons["assistant.temporary.toggle"]
+        let input = app.textViews["assistant.input"]
+        let composer = app.descendants(matching: .any)["assistant.composer"].firstMatch
+        let history = app.buttons["assistant.sidebar.open"]
+        let normalTitle = app.navigationBars["Lunch at home"]
+        let normalDraft = "Keep my regular draft"
+        let privateQuestion = "Temporary sample question"
+
+        XCTAssertTrue(normalTitle.waitForExistence(timeout: 10))
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
         input.tap()
-        input.typeText("Temporary sample question")
-        app.buttons["assistant.temporary.send"].tap()
-        XCTAssertTrue(app.staticTexts["UI test response using custom instructions."].waitForExistence(timeout: 10))
-        capture("temporary-reply", app)
-        app.buttons["assistant.temporary.end"].tap()
-        XCTAssertTrue(open.waitForExistence(timeout: 5))
-        open.tap()
-        XCTAssertTrue(indicator.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Temporary sample question"].exists)
-        app.buttons["assistant.temporary.end"].tap()
+        input.typeText(normalDraft)
+        XCTAssertEqual(input.value as? String, normalDraft)
+        let add = app.buttons["assistant.attach"]
+        add.tap()
+        let library = app.buttons["assistant.attach.library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"), object: library
+        )], timeout: 5), .completed, "The sample action must be hittable in the opened panel.")
+        library.tap() // generated sample photo; no real Photos access
+        let removeAttachment = app.buttons["assistant.attachment.remove"].firstMatch
+        XCTAssertTrue(removeAttachment.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(input.value as? String, normalDraft)
+        capture("temporary-inline-normal-before", app)
+
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(composer.exists)
+        XCTAssertTrue(input.exists)
+        XCTAssertTrue(history.exists)
+        XCTAssertTrue(app.tabBars.buttons["Assistant"].waitForExistence(timeout: 5),
+                      "Temporary mode remains on the existing Assistant tab with its navigation and composer.")
+        XCTAssertTrue(toggle.label.contains("End Temporary Chat"))
+        XCTAssertEqual(app.buttons.matching(identifier: "About Temporary Chat").count, 1)
+        XCTAssertFalse(add.isEnabled, "Attachments are unavailable in text-only Temporary Chat.")
+        XCTAssertFalse(removeAttachment.isHittable)
+        XCTAssertNotEqual(input.value as? String, normalDraft)
+        XCTAssertFalse(app.staticTexts["I have rice, carrots and peas left from dinner. What could I do with them?"].exists)
+        capture("temporary-inline-empty", app)
+
+        input.tap()
+        input.typeText(privateQuestion)
+        XCTAssertEqual(input.value as? String, privateQuestion)
+        XCTAssertFalse(app.buttons["assistant.model-mode"].isEnabled)
+        app.buttons["assistant.send"].tap()
+        XCTAssertTrue(app.staticTexts["This is a temporary sample response."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts[privateQuestion].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "About Temporary Chat").count, 1)
+        capture("temporary-inline-reply", app)
+
+        toggle.tap()
+        XCTAssertTrue(normalTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(input.value as? String, normalDraft)
+        XCTAssertTrue(removeAttachment.waitForExistence(timeout: 5))
+        XCTAssertTrue(add.isEnabled)
+        XCTAssertFalse(app.staticTexts[privateQuestion].exists)
+        capture("temporary-inline-restored", app)
+
+        toggle.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts[privateQuestion].exists)
+        capture("temporary-inline-reopened", app)
+        // Leaving the tab also ends this fresh temporary session.
+        app.tabBars.buttons["Journal"].tap()
+        app.tabBars.buttons["Assistant"].tap()
+        XCTAssertTrue(normalTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(input.value as? String, normalDraft)
+        XCTAssertTrue(removeAttachment.exists)
+        XCTAssertFalse(app.staticTexts[privateQuestion].exists)
+    }
+
+    @MainActor
+    func testTemporaryDraftClearsOnBackground() throws {
+        continueAfterFailure = false
+        let app = launch(variant: "custom")
+        let title = app.navigationBars["Lunch at home"]
+        let toggle = app.buttons["assistant.temporary.toggle"]
+        let input = app.textViews["assistant.input"]
+        let normalDraft = "Regular draft before background"
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let history = app.buttons["assistant.sidebar.open"]
+        let historyRows = app.buttons.matching(identifier: "assistant.sidebar.thread")
+        history.tap()
+        XCTAssertTrue(historyRows.firstMatch.waitForExistence(timeout: 10))
+        let normalHistoryCount = historyRows.count
+        app.buttons["assistant.sidebar.close"].tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap()
+        input.typeText(normalDraft)
+        toggle.tap()
+        let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        input.tap()
+        input.typeText("Unsent temporary draft")
+        XCTAssertEqual(input.value as? String, "Unsent temporary draft")
+        XCTAssertFalse(app.buttons["assistant.input.save-prompt"].exists)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1)
+        app.activate()
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        XCTAssertEqual(input.value as? String, normalDraft)
+        toggle.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(input.value as? String, "Unsent temporary draft")
+        history.tap()
+        XCTAssertTrue(historyRows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(historyRows.count, normalHistoryCount)
+        let original = historyRows.matching(NSPredicate(format: "label BEGINSWITH %@", "Lunch at home")).firstMatch
+        XCTAssertTrue(original.exists)
+        original.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(input.value as? String, normalDraft)
     }
 
     @MainActor

@@ -20,6 +20,26 @@ enum AssistantComposerOverlay: Equatable, Hashable, Sendable {
     case modelMode
 }
 
+/// Text-only sessions use the same composer with a restricted capability
+/// value. Presentation and action boundaries consult the same policy.
+struct AssistantComposerCapabilities: Equatable, Sendable {
+    let attachments: Bool
+    let modelSelection: Bool
+    let savedPrompts: Bool
+    let persistentContext: Bool
+
+    static let regular = Self(attachments: true, modelSelection: true, savedPrompts: true, persistentContext: true)
+    static let textOnly = Self(attachments: false, modelSelection: false, savedPrompts: false, persistentContext: false)
+
+    func allows(_ overlay: AssistantComposerOverlay) -> Bool {
+        switch overlay {
+        case .none: true
+        case .attachments: attachments
+        case .modelMode: modelSelection
+        }
+    }
+}
+
 /// Logical geometry mode of the composer's central prompt surface.
 enum AssistantComposerSurfaceMode: Equatable, Hashable, Sendable {
     case compact
@@ -95,12 +115,12 @@ struct AssistantComposerState: Equatable, Sendable {
 
     // MARK: Transitions & Interruption Handling
 
-    mutating func toggleOverlay(_ target: AssistantComposerOverlay) {
+    mutating func toggleOverlay(_ target: AssistantComposerOverlay, capabilities: AssistantComposerCapabilities = .regular) {
         guard target != .none else {
             overlay = .none
             return
         }
-        guard !isStreaming else {
+        guard !isStreaming, capabilities.allows(target) else {
             overlay = .none
             return
         }

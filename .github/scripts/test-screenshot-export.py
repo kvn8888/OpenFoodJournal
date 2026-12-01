@@ -77,6 +77,14 @@ class ScreenshotExportTests(unittest.TestCase):
             exported = screenshots.export_images(self.exported, self.output, [screen], "dark")
             self.assertEqual(exported[0]["file"], f"{screen}-dark.png")
 
+    def test_temporary_proof_requires_both_dedicated_ui_tests(self):
+        self.assertEqual(screenshots.selected_tests(screenshots.screen_selections("all")),
+                         (screenshots.GALLERY_TEST,))
+        for screen in screenshots.TEMPORARY_ROUTES:
+            selected = screenshots.screen_selections(f"assistant,{screen}")
+            self.assertEqual(screenshots.selected_tests(selected),
+                             (screenshots.GALLERY_TEST, *screenshots.TEMPORARY_TESTS))
+
     def test_input_selection_rejects_unknown_and_duplicate_values(self):
         for value in ["", "journal,journal", "../secret", "journal; echo nope"]:
             with self.assertRaises(ValueError):

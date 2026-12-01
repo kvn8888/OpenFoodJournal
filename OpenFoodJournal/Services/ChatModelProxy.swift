@@ -864,9 +864,14 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
         }
         // Lets UI tests observe that Settings' custom instructions reached
         // the real request without exposing the prompt text.
-        let reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
-            ? "UI test response with a durable source."
-            : "UI test response using custom instructions."
+        let reply: String
+        if request.systemPrompt == AssistantTemporarySession.instructions {
+            reply = "This is a temporary sample response."
+        } else {
+            reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
+                ? "UI test response with a durable source."
+                : "UI test response using custom instructions."
+        }
         onEvent(.providerEvent(kind: "scripted.text"))
         onEvent(.visibleText(reply))
         let usage = ChatTokenUsage(input: 1_234, output: 24, thinking: 5)

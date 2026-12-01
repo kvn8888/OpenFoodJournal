@@ -22,7 +22,10 @@ struct AssistantTemporaryChatTests {
         let blocked = harness.service.submit("blocked normal send", in: normal)
         if case .rejectedBusy = blocked {} else { Issue.record("Normal sends must not cross the temporary session gate") }
 
-        #expect(temporary.send("Temporary first question"))
+        temporary.updateDraft("Temporary first question")
+        #expect(temporary.draft == "Temporary first question")
+        #expect(temporary.sendDraft())
+        #expect(temporary.draft.isEmpty)
         try await waitForReply(temporary)
         #expect(temporary.send("Temporary second question"))
         try await waitForReply(temporary)
@@ -48,7 +51,11 @@ struct AssistantTemporaryChatTests {
         #expect(harness.diagnostics.events.isEmpty)
         #expect(harness.proxy.searches.isEmpty)
 
+        temporary.updateDraft("Unsent private draft")
         harness.service.endTemporaryChat()
+        #expect(temporary.draft.isEmpty)
+        temporary.updateDraft("Late UIKit callback")
+        #expect(temporary.draft.isEmpty)
         #expect(temporary.messages.isEmpty)
         #expect(temporary.isEnded)
         #expect(!temporary.send("Stale send"))
@@ -57,12 +64,32 @@ struct AssistantTemporaryChatTests {
         let newSession = try #require(harness.service.temporarySession)
         #expect(newSession.id != temporary.id)
         #expect(newSession.messages.isEmpty)
+        #expect(newSession.draft.isEmpty)
+        #expect(try harness.context.fetch(FetchDescriptor<ChatMessage>()).map(\.text) == ["DURABLE_NORMAL_CONTENT"])
         harness.service.endTemporaryChat()
         // Ordinary persistence and tool registry are unchanged when the gate is released.
         harness.proxy.enqueue(ChatModelTurn(text: "Normal answer"))
         await harness.service.send("Normal question", in: normal)
         #expect(normal.safeMessages.last?.text == "Normal answer")
         #expect(harness.proxy.turns.last?.request.tools.isEmpty == false)
+    }
+
+    @Test func unsentAndRejectedDraftStaySessionOwnedAndDisappearOnEnd() throws {
+        let harness = try ChatTestHarness()
+        #expect(harness.service.beginTemporaryChat())
+        let session = try #require(harness.service.temporarySession)
+        let longDraft = String(repeating: "p", count: AssistantTemporarySession.maxMessageBytes + 1)
+        session.updateDraft(longDraft)
+        #expect(!session.sendDraft())
+        #expect(session.draft == longDraft)
+        #expect(session.messages.isEmpty)
+        #expect(harness.proxy.turns.isEmpty)
+        #expect(try harness.context.fetchCount(FetchDescriptor<ChatMessage>()) == 0)
+        harness.service.endTemporaryChat()
+        session.updateDraft("Late marked text")
+        #expect(session.draft.isEmpty)
+        #expect(try harness.context.fetchCount(FetchDescriptor<ChatThread>()) == 0)
+        #expect(harness.diagnostics.events.isEmpty)
     }
 
     @Test func unexpectedProviderToolCallIsNotExecutedOrReplayed() async throws {
