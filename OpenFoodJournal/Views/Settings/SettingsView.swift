@@ -1405,7 +1405,8 @@ struct SettingsView: View {
                     Button("Save") {
                         let trimmed = input.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
-                        KeychainService.save(trimmed, for: account)
+                        guard KeychainService.save(trimmed, for: account) else { return }
+                        FoodBankEmojiSettings.initializeIconDefaults(newlySavedAccount: account)
                         hasKey.wrappedValue = true
                         input.wrappedValue = ""
                     }
@@ -1465,7 +1466,7 @@ struct SettingsView: View {
     }
 
     private var foodBankFooterText: String {
-        let base = "When icon generation and generated images are enabled, each newly saved food is queued automatically. Generate Missing handles older items. Emoji mode uses the selected AI provider."
+        let base = "Generated icons are on by default with a suitable image key unless disabled. Only newly saved foods are queued automatically and may use your API credits. Generate Missing handles older items. Emoji mode uses the selected AI provider."
         switch selectedFoodIconImageProvider {
         case .openAI:
             return base + " OpenAI receives the food name and brand and bills your API account for image generation."
@@ -1703,6 +1704,7 @@ struct SettingsView: View {
                     foodIconImageProvider: foodIconImageProviderRawValue,
                     chatContextBudget: chatContextBudgetRawValue,
                     useGeneratedFoodIconImages: useGeneratedFoodIconImages,
+                    autoGenerateFoodIcons: FoodBankEmojiSettings.storedGenerationPreference(),
                     showJournalFoodImages: showJournalFoodImages,
                     journalPalette: JournalPalette.read(journalPaletteData),
                     pinnedMicronutrientIDs: PinnedMicronutrientSettings.decode(pinnedMicronutrientIDsRaw),
@@ -1782,6 +1784,9 @@ struct SettingsView: View {
             foodIconImageProviderRawValue = backup.appSettings.foodIconImageProvider
             chatContextBudgetRawValue = backup.appSettings.chatContextBudget
             useGeneratedFoodIconImages = backup.appSettings.useGeneratedFoodIconImages
+            if let choice = backup.appSettings.autoGenerateFoodIcons {
+                autoGenerateFoodEmojis = choice
+            }
             journalPaletteData = backup.appSettings.journalPalette?.encoded ?? Data()
             showJournalFoodImages = backup.appSettings.showJournalFoodImages
             pinnedMicronutrientIDsRaw = PinnedMicronutrientSettings.encode(backup.appSettings.pinnedMicronutrientIDs)

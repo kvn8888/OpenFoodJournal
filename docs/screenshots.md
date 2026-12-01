@@ -165,3 +165,13 @@ provider calls, production records, or durable fixture writes are made.
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
+
+### Credential-aware food icons
+
+Capture `settings-food-icons` to review the default-enabled Food Icons settings
+with a synthetic OpenAI-only credential presence in both appearances. The
+fixture executes the real unset-preference policy, checks both toggles are on
+and the OpenAI image section appears, and confirms turning generation off stays
+off when returning to Saved Foods settings. No API key is inserted into
+Keychain, no image backend is usable in screenshot mode, and no requests or
+backfill are run.

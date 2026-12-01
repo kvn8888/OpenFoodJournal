@@ -14,7 +14,7 @@ final class ScreenshotTests: XCTestCase {
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
         let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-serving-error",
-                                            "assistant-temporary-inline", "assistant-temporary-inline-reply"])
+                                            "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-food-icons"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -34,6 +34,9 @@ final class ScreenshotTests: XCTestCase {
         }
         if screens.contains("assistant-serving-error") {
             app.launchEnvironment["OFJ_FIXTURE_SERVING_ERROR"] = "1"
+        }
+        if screens.contains("settings-food-icons") {
+            app.launchEnvironment["OFJ_FIXTURE_DEFAULT_FOOD_ICONS"] = "1"
         }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
@@ -199,7 +202,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Failed · save food"].waitForExistence(timeout: 5))
             capture("assistant-serving-error")
         }
-        if screens.contains("settings") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
+        if screens.contains("settings") || screens.contains("settings-food-icons") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
             // iPad has no tab bar; the Journal is already showing after launch.
             let settingsButton = app.buttons["journal.settings"]
             if !(settingsButton.exists && settingsButton.isHittable) { tab("Journal") }
@@ -246,6 +249,34 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertFalse(app.descendants(matching: .any)["settings.hub.icloud.refresh"].exists)
                 capture("settings-data-sync")
                 app.navigationBars["Data & Backup"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(settingsVisible())
+                for _ in 0..<6 { app.swipeDown() }
+            }
+            if screens.contains("settings-food-icons") {
+                let collection = app.descendants(matching: .any)["settings.hub.food-bank"]
+                for _ in 0..<6 where !(collection.exists && collection.isHittable) { app.swipeUp() }
+                XCTAssertTrue(collection.waitForExistence(timeout: 10))
+                collection.tap()
+                XCTAssertTrue(app.navigationBars["Saved Foods"].waitForExistence(timeout: 10))
+                let iconSettings = app.descendants(matching: .any)["settings.hub.food-icons"]
+                XCTAssertTrue(iconSettings.waitForExistence(timeout: 10))
+                iconSettings.tap()
+                XCTAssertTrue(app.navigationBars["Food Icons"].waitForExistence(timeout: 10))
+                let generate = app.switches["settings.hub.generate-food-icons"]
+                let images = app.switches["settings.hub.use-generated-food-images"]
+                XCTAssertTrue(generate.waitForExistence(timeout: 10))
+                XCTAssertEqual(generate.value as? String, "1")
+                XCTAssertEqual(images.value as? String, "1")
+                XCTAssertTrue(app.staticTexts["OpenAI images"].exists)
+                capture("settings-food-icons")
+                // Opting out is a durable explicit false; no key/API call or
+                // automatically queued work is involved in this test.
+                generate.tap()
+                XCTAssertEqual(generate.value as? String, "0")
+                app.navigationBars["Food Icons"].buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(app.navigationBars["Saved Foods"].waitForExistence(timeout: 10))
+                XCTAssertEqual(app.switches["settings.hub.generate-food-icons"].value as? String, "0")
+                app.navigationBars["Saved Foods"].buttons.element(boundBy: 0).tap()
                 XCTAssertTrue(settingsVisible())
                 for _ in 0..<6 { app.swipeDown() }
             }

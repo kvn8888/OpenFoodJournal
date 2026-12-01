@@ -50,6 +50,7 @@ struct MacrosApp: App {
         let environment = ProcessInfo.processInfo.environment
         let isUITest = environment["OFJ_UI_TEST_MODE"] == "1"
         let isTest = environment["XCTestConfigurationFilePath"] != nil || isUITest
+        if !isTest { FoodBankEmojiSettings.initializeIconDefaults() }
         #if DEBUG
         ScreenshotConfiguration.prepare()
         if isUITest {
@@ -359,6 +360,7 @@ struct MacrosApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if !isTestMode && phase == .active {
+                FoodBankEmojiSettings.initializeIconDefaults()
                 SiriAppRuntime.refreshShortcutParameters()
             }
         }

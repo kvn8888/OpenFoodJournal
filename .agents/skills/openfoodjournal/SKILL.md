@@ -721,3 +721,22 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 - **Settings**: `@AppStorage("off.contributeEnabled")` toggle (default: `false`) plus contribution status backed by `off.contributionSuccessCount` / `off.lastContributionAt`. Current code reports whether this device has recorded confirmed uploads; it does not submit writes just because the toggle is enabled.
 - **Data flow**: OFF search result → `OFFProduct` struct (Codable) → converted to `NutritionEntry` / `SavedFood` with `scanMode: .manual` and brand preserved. Nutrition values from OFF are per-100g; conversion to serving-based values uses `serving_size` field when available.
 - **No SPM dependency**: Direct `URLSession` calls, no OFF Swift SDK imported (keeps zero-dependency architecture).
+
+### Default food icon generation (2026-12-01)
+
+Food icon generation initializes only absent user preferences after a suitable
+native image provider credential is available (direct OpenAI or Gemini);
+a previously selected image provider is never silently changed. If there is no
+explicit provider, a supported newly saved provider can be selected, or the
+available native Assistant provider is preferred on launch. A generic
+OpenAI-compatible key alone is not capability evidence: its image provider
+must be explicitly selected and its endpoint usable. An explicit generation
+off, explicit image-mode off, or previous emoji-only opt-in stays unchanged.
+The persisted preference distinguishes registered defaults from actual choices;
+new backups include an optional generation preference and older backups do not
+override it. Credential checks make no provider requests and never backfill
+existing foods. Only a subsequent successfully persisted new saved food with
+an enabled image mode and usable backend joins the queue; foods saved without
+credentials are not deferred. Explain provider credits and name/brand sharing
+at onboarding and key entry, and retain the existing Settings off switch and
+explicit Generate Missing action.
