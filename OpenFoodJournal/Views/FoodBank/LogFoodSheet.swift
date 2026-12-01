@@ -110,14 +110,16 @@ struct LogFoodSheet: View {
                     GeometryReader { proxy in
                         if expanded, let anchor {
                             let rect = proxy[anchor]
-                            foodArt(size: 236)
-                                .blur(radius: 70)
-                                .opacity(0.55)
-                                .position(x: rect.midX, y: rect.minY + 118)
-                                .transition(.opacity)
-                            foodArt(size: 236)
-                                .matchedGeometryEffect(id: "icon", in: headerGeometry)
-                                .position(x: rect.midX, y: rect.minY + 118)
+                            ZStack {
+                                foodArt(size: 236)
+                                    .blur(radius: 70)
+                                    .opacity(0.55)
+                                    .transition(.opacity)
+                                foodArt(size: 236)
+                                    .matchedGeometryEffect(id: "icon", in: headerGeometry)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .top)
+                            .offset(y: rect.minY)
                         }
                     }
                     .allowsHitTesting(false)
@@ -251,7 +253,7 @@ struct LogFoodSheet: View {
     }
 
     private func foodArt(size: CGFloat) -> some View {
-        LogFoodHeaderIcon(food: food, size: size, useGenerated: useGeneratedIconImages,
+        LogFoodHeaderIcon(food: food, size: size, expanded: expanded, useGenerated: useGeneratedIconImages,
                           fullIcon: expanded ? fullIcon : nil)
     }
 
@@ -911,14 +913,20 @@ struct LogFoodCalorieSegments: Equatable {
 private struct LogFoodHeaderIcon: View {
     let food: SavedFood
     let size: CGFloat
+    let expanded: Bool
     let useGenerated: Bool
     let fullIcon: UIImage?
 
     var body: some View {
+        let thumbnail = food.generatedIconImageData.flatMap { UIImage(data: $0) }
+        let showsImage = (useGenerated || food.normalizedEmoji == nil) && thumbnail != nil
+        let dimensions = (fullIcon ?? thumbnail)?.size
+        let height: CGFloat = if expanded, showsImage, let dimensions, dimensions.width > 0 {
+            size * dimensions.height / dimensions.width
+        } else { size }
         ZStack {
-            if (useGenerated || food.normalizedEmoji == nil),
-               let data = food.generatedIconImageData, let small = UIImage(data: data) {
-                Image(uiImage: small).resizable().scaledToFit().opacity(fullIcon == nil ? 1 : 0)
+            if showsImage, let thumbnail {
+                Image(uiImage: thumbnail).resizable().scaledToFit().opacity(fullIcon == nil ? 1 : 0)
                 if let fullIcon { Image(uiImage: fullIcon).resizable().scaledToFit().transition(.opacity) }
             } else if let emoji = food.normalizedEmoji {
                 Text(emoji).font(.system(size: size * 0.75))
@@ -926,7 +934,7 @@ private struct LogFoodHeaderIcon: View {
                 Image(systemName: "fork.knife").font(.system(size: size * 0.55)).foregroundStyle(.secondary)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: size, height: height)
         .accessibilityHidden(true)
     }
 }
