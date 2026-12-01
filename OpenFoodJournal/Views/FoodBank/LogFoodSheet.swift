@@ -108,9 +108,9 @@ struct LogFoodSheet: View {
                     }
                 }
                 .background(alignment: .topLeading) {
-                    let art = foodArt(size: expanded ? 236 : 62)
+                    let art = foodArt(size: expanded ? Self.expandedArtSize : 62)
                     art.background {
-                        art.blur(radius: 70).opacity(expanded ? 0.55 : 0)
+                        art.scaleEffect(1.16).blur(radius: 35).opacity(expanded ? 0.55 : 0)
                     }
                     .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
                                            anchor: .topLeading, isSource: false)
@@ -137,7 +137,7 @@ struct LogFoodSheet: View {
                     Button { dismiss() } label: { Label("Cancel", systemImage: "xmark") }
                         .labelStyle(.iconOnly)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showEditFood = true
                     } label: {
@@ -197,6 +197,9 @@ struct LogFoodSheet: View {
         .tint(accentTheme.accentColor)
     }
 
+    // The art extends below the header into the glass nutrition card.
+    private static let expandedArtSize: CGFloat = 156
+
     // MARK: - Header
 
     private var headerSection: some View {
@@ -207,12 +210,13 @@ struct LogFoodSheet: View {
             // screen throughout the spring, including when a tap reverses it.
             ZStack(alignment: .topLeading) {
                 if expanded {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         headerText(layoutGuide: true)
-                        Color.clear.frame(width: 236, height: 68)
+                        Color.clear.frame(width: Self.expandedArtSize, height: 64)
                             .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
                                                    anchor: .topLeading)
                     }
+                    .padding(.vertical, 4)
                     .frame(maxWidth: .infinity)
                     .transition(.identity)
                 } else {
@@ -262,7 +266,7 @@ struct LogFoodSheet: View {
     }
 
     private func foodArt(size: CGFloat) -> some View {
-        LogFoodHeaderIcon(food: food, size: size, expanded: expanded, useGenerated: useGeneratedIconImages,
+        LogFoodHeaderIcon(food: food, size: size, useGenerated: useGeneratedIconImages,
                           fullIcon: expanded ? fullIcon : nil)
     }
 
@@ -381,9 +385,9 @@ struct LogFoodSheet: View {
                 .padding(.vertical, OFJSpace.s6)
         }
         .buttonStyle(.glassProminent)
-        .buttonBorderShape(.capsule)
+        .buttonBorderShape(.roundedRectangle(radius: 28))
         .controlSize(.extraLarge)
-        .tint(accentTheme.accentColor)
+        .tint(accentTheme.accentColor.opacity(0.82))
         .disabled(quantity <= 0)
         .accessibilityHint("Logs this amount to the selected meal")
     }
@@ -881,17 +885,12 @@ struct LogFoodCalorieSegments: Equatable {
 private struct LogFoodHeaderIcon: View {
     let food: SavedFood
     let size: CGFloat
-    let expanded: Bool
     let useGenerated: Bool
     let fullIcon: UIImage?
 
     var body: some View {
         let thumbnail = food.generatedIconImageData.flatMap { UIImage(data: $0) }
         let showsImage = (useGenerated || food.normalizedEmoji == nil) && thumbnail != nil
-        let dimensions = (fullIcon ?? thumbnail)?.size
-        let height: CGFloat = if expanded, showsImage, let dimensions, dimensions.width > 0 {
-            size * dimensions.height / dimensions.width
-        } else { size }
         ZStack {
             if showsImage, let thumbnail {
                 Image(uiImage: thumbnail).resizable().scaledToFit().opacity(fullIcon == nil ? 1 : 0)
@@ -902,7 +901,7 @@ private struct LogFoodHeaderIcon: View {
                 Image(systemName: "fork.knife").font(.system(size: size * 0.55)).foregroundStyle(.secondary)
             }
         }
-        .frame(width: size, height: height)
+        .frame(width: size, height: size, alignment: .top)
         .accessibilityHidden(true)
     }
 }
