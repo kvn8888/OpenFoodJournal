@@ -346,7 +346,7 @@ struct LogFoodSheet: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
+        .modifier(NutritionSurface())
     }
 
     private var dateLabel: String {
@@ -479,7 +479,7 @@ struct LogFoodSheet: View {
             }
         }
         .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
+        .modifier(NutritionSurface())
     }
 
     private var standardUnits: [String] {
@@ -785,7 +785,7 @@ private struct LogFoodNutritionCard<Micros: View>: View {
             micronutrients()
         }
         .padding(OFJSpace.s16)
-        .glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
+        .modifier(NutritionSurface())
         .accessibilityElement(children: .contain)
     }
 
