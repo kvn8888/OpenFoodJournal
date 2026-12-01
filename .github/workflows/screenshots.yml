@@ -8,6 +8,10 @@ on:
         type: string
         default: all
         required: true
+      record_calendar:
+        description: Record the Journal strip interaction (select journal and one appearance)
+        type: boolean
+        default: false
       appearance:
         description: Appearance to capture
         type: choice
@@ -43,6 +47,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SCREENSHOT_SCREENS: ${{ inputs.screens || 'all' }}
       SCREENSHOT_APPEARANCE: ${{ inputs.appearance || 'both' }}
+      RECORD_CALENDAR: ${{ inputs.record_calendar && '1' || '0' }}
       SCREENSHOT_DEVICE: ${{ inputs.device || 'iPhone 17 Pro' }}
     steps:
       - name: Check out source

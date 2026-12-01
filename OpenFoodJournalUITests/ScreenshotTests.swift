@@ -23,6 +23,10 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
         app.launchEnvironment["OFJ_SCREENSHOT_MODE"] = "1"
+        let recordCalendar = environment["OFJ_RECORD_CALENDAR"] == "1"
+        if recordCalendar {
+            app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
+        }
         app.launchEnvironment["TZ"] = "UTC"
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
@@ -48,6 +52,25 @@ final class ScreenshotTests: XCTestCase {
         if screens.contains("journal") {
             XCTAssertTrue(app.navigationBars["August 2026"].waitForExistence(timeout: 10))
             capture("journal")
+            if recordCalendar {
+                let previousDay = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "August 11")).firstMatch
+                XCTAssertTrue(previousDay.waitForExistence(timeout: 5))
+                let today = app.buttons["journal.today"]
+                let midpoint = app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: app.frame.midX, dy: previousDay.frame.midY))
+                Thread.sleep(forTimeInterval: 0.8)
+                previousDay.tap()
+                XCTAssertTrue(today.waitForExistence(timeout: 5))
+                XCTAssertTrue(previousDay.isSelected)
+                Thread.sleep(forTimeInterval: 0.7)
+                midpoint.press(forDuration: 0.12, thenDragTo: midpoint.withOffset(CGVector(dx: 132, dy: 0)),
+                               withVelocity: .slow, thenHoldForDuration: 0.12)
+                XCTAssertFalse(previousDay.isSelected)
+                Thread.sleep(forTimeInterval: 0.7)
+                today.tap()
+                XCTAssertTrue(today.waitForNonExistence(timeout: 5))
+                Thread.sleep(forTimeInterval: 1)
+            }
         }
         if screens.contains("scan") {
             let add = app.descendants(matching: .any)["journal.add"]

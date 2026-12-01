@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -174,9 +175,23 @@ def main():
                                 "TEST_RUNNER_OFJ_SCREENSHOT_SCREENS": ",".join(selected),
                                 "TEST_RUNNER_OFJ_SCREENSHOT_APPEARANCE": theme})
             bundle = diagnostics / f"screenshots-{theme}.xcresult"
-            code, _ = run(f"test-{theme}", test + ["-resultBundlePath", str(bundle),
+            recorder = None
+            if os.environ.get("RECORD_CALENDAR") == "1":
+                if selected != ["journal"] or len(appearances) != 1:
+                    raise ValueError("Calendar recording requires journal and one appearance")
+                environment["TEST_RUNNER_OFJ_RECORD_CALENDAR"] = "1"
+                recorder = subprocess.Popen(["xcrun", "simctl", "io", identifier, "recordVideo",
+                    "--codec=h264", str(output / "calendar.mp4")])
+            try:
+                code, _ = run(f"test-{theme}", test + ["-resultBundlePath", str(bundle),
                          "-only-testing:OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens",
                          "test-without-building"], environment, check=False)
+            finally:
+                if recorder is not None:
+                    recorder.send_signal(signal.SIGINT)
+                    recorder.wait(timeout=60)
+                    if not (output / "calendar.mp4").stat().st_size:
+                        raise RuntimeError("Simulator produced an empty recording")
             if bundle.exists():
                 exported = temporary / f"screenshot-export-{theme}"
                 run(f"export-{theme}", ["xcrun", "xcresulttool", "export", "attachments",
