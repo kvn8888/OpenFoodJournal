@@ -106,22 +106,13 @@ struct LogFoodSheet: View {
                     servingSection
                     mealPicker
                 }
-                .backgroundPreferenceValue(HeaderArtAnchor.self) { anchor in
-                    GeometryReader { proxy in
-                        if expanded, let anchor {
-                            let rect = proxy[anchor]
-                            ZStack {
-                                foodArt(size: 236)
-                                    .blur(radius: 70)
-                                    .opacity(0.55)
-                                    .transition(.opacity)
-                                foodArt(size: 236)
-                                    .matchedGeometryEffect(id: "icon", in: headerGeometry)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .top)
-                            .offset(y: rect.minY)
-                        }
+                .background(alignment: .topLeading) {
+                    let art = foodArt(size: expanded ? 236 : 62)
+                    art.background {
+                        art.blur(radius: 70).opacity(expanded ? 0.55 : 0)
                     }
+                    .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
+                                           anchor: .topLeading, isSource: false)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
@@ -211,38 +202,55 @@ struct LogFoodSheet: View {
         Button {
             withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.15)) { expanded.toggle() }
         } label: {
-            if expanded {
-                VStack(spacing: 8) {
-                    headerText
-                    Color.clear.frame(height: 68).anchorPreference(key: HeaderArtAnchor.self, value: .bounds) { $0 }
+            // Only the invisible layout guides switch. Keep one title and one icon on
+            // screen throughout the spring, including when a tap reverses it.
+            ZStack(alignment: .topLeading) {
+                if expanded {
+                    VStack(spacing: 8) {
+                        headerText(layoutGuide: true)
+                        Color.clear.frame(width: 236, height: 68)
+                            .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
+                                                   anchor: .topLeading)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .transition(.identity)
+                } else {
+                    HStack(spacing: 12) {
+                        Color.clear.frame(width: 62, height: 62)
+                            .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
+                                                   anchor: .topLeading)
+                        VStack(alignment: .leading, spacing: 3) { headerText(layoutGuide: true) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.identity)
                 }
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-                .contentShape(Rectangle())
-            } else {
-                HStack(spacing: 12) {
-                    foodArt(size: 62)
-                        .matchedGeometryEffect(id: "icon", in: headerGeometry)
-                    VStack(alignment: .leading, spacing: 3) { headerText }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
             }
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) { headerText(layoutGuide: false) }
+                    .padding(.trailing, expanded ? 0 : 74)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(expanded ? "Show smaller food image" : "Show larger food image")
         .accessibilityValue([food.name, food.brand].compactMap { $0 }.joined(separator: ", "))
     }
 
-    @ViewBuilder private var headerText: some View {
+    @ViewBuilder private func headerText(layoutGuide: Bool) -> some View {
         Text(food.name)
             .font(expanded ? .system(size: 28, weight: .bold) : .headline)
-            .matchedGeometryEffect(id: "name", in: headerGeometry)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(expanded ? .center : .leading)
+            .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position, isSource: layoutGuide)
+            .opacity(layoutGuide ? 0 : 1)
         if let brand = food.brand?.trimmingCharacters(in: .whitespacesAndNewlines), !brand.isEmpty {
             Text(brand)
                 .font(expanded ? .system(size: 16, weight: .medium) : .caption)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(.secondary)
-                .matchedGeometryEffect(id: "brand", in: headerGeometry)
+                .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position, isSource: layoutGuide)
+                .opacity(layoutGuide ? 0 : 1)
         }
     }
 
@@ -737,13 +745,6 @@ enum LogFoodPresentation {
             let rightName = KnownMicronutrients.find(rhs)?.name ?? rhs
             return leftName.localizedCaseInsensitiveCompare(rightName) == .orderedAscending
         }
-    }
-}
-
-private struct HeaderArtAnchor: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = nextValue() ?? value
     }
 }
 
