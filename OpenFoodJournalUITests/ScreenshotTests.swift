@@ -55,6 +55,8 @@ final class ScreenshotTests: XCTestCase {
             if recordCalendar {
                 let previousDay = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "August 11")).firstMatch
                 XCTAssertTrue(previousDay.waitForExistence(timeout: 5))
+                let currentDay = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "August 12")).firstMatch
+                XCTAssertEqual(currentDay.frame.midX, app.frame.midX, accuracy: 4)
                 let today = app.buttons["journal.today"]
                 let midpoint = app.coordinate(withNormalizedOffset: .zero)
                     .withOffset(CGVector(dx: app.frame.midX, dy: previousDay.frame.midY))
@@ -70,6 +72,7 @@ final class ScreenshotTests: XCTestCase {
                 today.tap()
                 XCTAssertTrue(today.waitForNonExistence(timeout: 5))
                 Thread.sleep(forTimeInterval: 1)
+                XCTAssertEqual(currentDay.frame.midX, app.frame.midX, accuracy: 4)
             }
         }
         if screens.contains("scan") {

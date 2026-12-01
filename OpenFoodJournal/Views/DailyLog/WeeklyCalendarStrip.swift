@@ -119,9 +119,12 @@ struct WeeklyCalendarStrip: View {
                             }
                         }
                         .scrollTargetLayout()
+                        // Include the end gutters in the content width on the first layout
+                        // pass, so even today's (last) target can sit under the pointer.
+                        .padding(.horizontal, max(0, (geometry.size.width - pitch) / 2))
                     }
                     .scrollIndicators(.hidden)
-                    .safeAreaPadding(.horizontal, max(0, (geometry.size.width - pitch) / 2))
+                    .defaultScrollAnchor(.trailing, for: .initialOffset)
                     .mask {
                         LinearGradient(stops: [
                             .init(color: .black.opacity(0.35), location: 0),
