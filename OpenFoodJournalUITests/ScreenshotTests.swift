@@ -13,7 +13,7 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "container-list", "assistant-serving-error",
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle", "container-picker", "container-list", "container-list-accent", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -29,10 +29,10 @@ final class ScreenshotTests: XCTestCase {
             app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         }
         app.launchEnvironment["TZ"] = "UTC"
-        if screens.contains("container-picker") || screens.contains("container-list") {
+        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-list-accent") {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_PICKER"] = "1"
         }
-        if screens.contains("container-list") {
+        if screens.contains("container-list") || screens.contains("container-list-accent") {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_LIST"] = "1"
         }
         if screens.contains("assistant-serving-error") {
@@ -100,7 +100,7 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Exit camera"].tap()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 10))
         }
-        if screens.contains("container-picker") || screens.contains("container-list") {
+        func openContainers() -> XCUIElement {
             let add = app.descendants(matching: .any)["journal.add"]
             XCTAssertTrue(add.waitForExistence(timeout: 10))
             add.press(forDuration: 0.1)
@@ -113,6 +113,11 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Containers"].waitForExistence(timeout: 10))
             XCTAssertFalse(app.navigationBars["Containers"].buttons["Start Tracking"].exists,
                            "Start Tracking belongs in the bottom bar, not the toolbar.")
+            return start
+        }
+
+        if screens.contains("container-picker") || screens.contains("container-list") {
+            let start = openContainers()
             if screens.contains("container-list") {
                 let weigh = app.buttons["container.weigh.00000000-0000-4000-8000-000000003000"]
                 let completed = app.buttons["container.completed.00000000-0000-4000-8000-000000003001"]
@@ -138,6 +143,18 @@ final class ScreenshotTests: XCTestCase {
             // Avoid relying on a drag gesture to close two nested sheets.
             // Each screenshot-mode launch has a fresh isolated in-memory store.
             app.terminate()
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
+        }
+        if screens.contains("container-list-accent") {
+            app.terminate()
+            app.launchEnvironment["OFJ_FIXTURE_ACCENT_THEME"] = "harvestOrange"
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
+            _ = openContainers()
+            capture("container-list-accent")
+            app.terminate()
+            app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ACCENT_THEME")
             app.launch()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
         }

@@ -5,6 +5,7 @@ import SwiftUI
 /// Solid accent capsule with a plain text label — no icon, emoji, or glyph.
 struct OFJPrimaryPillButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.ofjAccentTheme) private var accentTheme
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -13,9 +14,9 @@ struct OFJPrimaryPillButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: OFJLayout.primaryPillHeight)
             .background {
                 Capsule()
-                    .fill(Color.accentColor)
+                    .fill(accentTheme.accentColor)
                     .overlay { Capsule().fill(.black.opacity(configuration.isPressed ? 0.12 : 0)) }
-                    .shadow(color: Color.accentColor.opacity(0.22), radius: 9, y: 6)
+                    .shadow(color: accentTheme.accentColor.opacity(0.22), radius: 9, y: 6)
             }
             .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)

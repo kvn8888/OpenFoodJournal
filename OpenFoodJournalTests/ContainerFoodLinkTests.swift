@@ -113,9 +113,10 @@ struct FoodRowPresentationTests {
     @Test func savedFoodAdapterPreservesServingAndShelfDetails() {
         let food = SavedFood(name: "Cashews", calories: 160, protein: 5, carbs: 9, fat: 13)
         food.serving = .mass(grams: 30)
+        food.servingSize = "1 serving (30 g)"
         food.isOnShelf = true
         let summary = FoodRowPresentation(food: food)
-        #expect(summary.detail == food.servingSize)
+        #expect(summary.detail == "1 serving (30 g)")
         #expect(summary.isOnShelf)
         #expect(summary.kind == food.kind)
         #expect(summary.nutrition?.calories == food.calories)

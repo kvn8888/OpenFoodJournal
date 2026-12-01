@@ -510,7 +510,7 @@ Before merging any new view:
 
 ### Containers list
 
-The native Containers sheet retains its system title spacing and shows the native drag indicator. The toolbar plus is replaced by one pinned, text-only Start Tracking pill, reusing the Ask Assistant primary pill style and the standard bottom safe-area bar. Use `FoodSummaryRowView` for Saved Foods and container rows: completed entries show snapshot brand/name, linked food icon (or neutral placeholder), consumed grams, actual consumed calories, and `FoodMacroPill`. Active rows show the starting weight and tracking duration with Weigh, not unmeasured consumption. Keep native List sections, deletion, and existing completion/retracking paths unchanged.
+The native Containers sheet retains its system title spacing and shows the native drag indicator. The toolbar plus is replaced by one pinned, text-only Start Tracking pill, reusing the Ask Assistant primary pill style (explicitly reading the selected accent theme) and the standard bottom safe-area bar. Use `FoodSummaryRowView` for Saved Foods and container rows: completed entries show snapshot brand/name, linked food icon (or neutral placeholder), consumed grams, actual consumed calories, and `FoodMacroPill`. Active rows show the starting weight and tracking duration with Weigh, not unmeasured consumption. Keep native List sections, deletion, and existing completion/retracking paths unchanged.
 
 ### Containers picker
 
