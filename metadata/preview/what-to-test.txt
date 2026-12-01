@@ -12,3 +12,8 @@ Automatic food images — on by default with a suitable key
 Where: Settings → API Keys, then Settings → Saved Foods (or Pantry) → Food Icons.
 Test: On a fresh configuration with a supported OpenAI or Gemini key, check Generate food icons, Use generated food images, and Image provider. Create and save a new food with no icon; allow time for image generation. Turn generation off, then revisit the key settings and save another food.
 Expected: New configurations with a suitable key use generated images by default. Your explicit opt-out and selected provider remain respected. Entering a key does not automatically generate images for the existing library; new images may use provider API credits.
+
+Ten photo attachments — Scan Food and Assistant
+Where: Journal → Scan Food → capture or choose a photo → review → Add angle/Photo Library; also Assistant → attachment (+) → Photo Library.
+Test: Build a set of ten photos, swipe through the thumbnails, remove one and add another, then use the Assistant handoff. Check the composer can scroll to the tenth photo. Try adding beyond ten, then send a normal request using the ten-photo set.
+Expected: The counter reads up to 10 of 10, the full ordered set stays intact across review and handoff, and the add controls remain reachable. An eleventh photo is not silently accepted or substituted. The separate nutrition-label calculator retains its existing four-image OCR limit.
