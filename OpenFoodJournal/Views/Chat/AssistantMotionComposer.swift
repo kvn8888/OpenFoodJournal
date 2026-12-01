@@ -88,6 +88,7 @@ struct AssistantMotionComposer: View {
     let isExpanded: Bool
     let isEditing: Bool
     let isStreaming: Bool
+    let temporarySessionID: UUID?
     let canSend: Bool
     let hidesAddControl: Bool
     let isMenuOpen: Bool
@@ -121,6 +122,7 @@ struct AssistantMotionComposer: View {
     private typealias M = AssistantMotionComposerMetrics
 
     private var showsPrimary: Bool { isStreaming || canSend }
+    private var isTemporary: Bool { temporarySessionID != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: OFJSpace.s8) {
@@ -174,6 +176,10 @@ struct AssistantMotionComposer: View {
         .animation(surfaceAnimation, value: showsPrimary)
         .animation(surfaceAnimation, value: attachments.map(\.id))
         .animation(surfaceAnimation, value: isEditing)
+        .onChange(of: temporarySessionID) {
+            attachmentPopover = false
+            modelPopover = false
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistant.composer")
     }
@@ -243,8 +249,9 @@ struct AssistantMotionComposer: View {
             onAddButtonFrame(frame)
         }
         .ofjPreservesKeyboardFocus()
-        .disabled(isStreaming)
-        .accessibilityLabel(isMenuOpen ? "Close attachment menu" : "Add attachment")
+        .disabled(isStreaming || isTemporary)
+        .opacity(isTemporary ? 0.35 : 1)
+        .accessibilityLabel(isTemporary ? "Attachments unavailable in Temporary Chat" : (isMenuOpen ? "Close attachment menu" : "Add attachment"))
         .accessibilityAddTraits(isMenuOpen ? .isSelected : [])
         .accessibilityIdentifier("assistant.attach")
     }
@@ -305,6 +312,7 @@ struct AssistantMotionComposer: View {
             isFocused: inputFocused,
             placeholder: "Ask about your nutrition…",
             tint: UIColor(accentTheme.accentColor),
+            conversationIdentity: temporarySessionID,
             controller: textController,
             onSavePrompt: onSavePrompt
         )
@@ -367,11 +375,13 @@ struct AssistantMotionComposer: View {
         }
         .buttonStyle(.plain)
         .opacity(isExpanded && !isStreaming && !isModelPanelOpen ? 1 : 0)
-        .allowsHitTesting(isExpanded && !isStreaming)
+        .allowsHitTesting(isExpanded && !isStreaming && !isTemporary)
+        .disabled(isTemporary)
+        .opacity(isTemporary ? 0.5 : 1)
         .accessibilityHidden(!isExpanded || isStreaming)
         .ofjPreservesKeyboardFocus()
         .accessibilityLabel("Assistant mode, \(modelPreference.displayName)")
-        .accessibilityHint("Choose between Fast and Smart reasoning modes")
+        .accessibilityHint(isTemporary ? "Temporary Chat uses the model selected at entry." : "Choose between Fast and Smart reasoning modes")
         .accessibilityIdentifier("assistant.model-mode")
     }
 

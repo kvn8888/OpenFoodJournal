@@ -20,7 +20,7 @@ This information is stored locally with SwiftData and may sync through your Appl
 
 ### Temporary Chat (Preview)
 
-Temporary Chat is a text-only, session-memory feature in OFJ Preview. Its messages and replies are not saved to the App's conversation history, iCloud, backup, or App diagnostics and usage totals. It does not use Journal or Apple Health data, attachments, custom instructions, saved prompts, web research, or write actions. Leaving or ending the session, or backgrounding the App, discards its in-app transcript. The selected AI provider still receives the submitted text and the prior turns needed for the reply; it may retain or bill requests according to its own policies. Temporary Chat does not imply provider-side deletion, zero retention, or anonymity.
+Temporary Chat is a text-only, session-memory mode in OFJ Preview’s existing Assistant tab. Its messages and replies are not saved to the App's conversation history, iCloud, backup, or App diagnostics and usage totals. It does not use Journal or Apple Health data, attachments, custom instructions, saved prompts, web research, or write actions. Leaving or ending the session, or backgrounding the App, discards its in-app transcript. The selected AI provider still receives the submitted text and the prior turns needed for the reply; it may retain or bill requests according to its own policies. Temporary Chat does not imply provider-side deletion, zero retention, or anonymity.
 
 ### Camera, Photo, and File Inputs
 
