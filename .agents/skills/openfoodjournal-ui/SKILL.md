@@ -560,3 +560,8 @@ Use the `FoodCollectionName` environment for collection and navigation labels (d
 On iPad, use the approved day-overview layout: meals and daily targets share wide windows, with stacked goal tiles in medium windows. Keep selection and unsaved edits across rotation. Wide Assistant retains the send-time peek alongside its persistent conversation column. Saved Foods detail uses the same secondary “(on shelf)” suffix as the list.
 
 The native Assistant text view applies focus when the request changes. Begin/end editing callbacks acknowledge UIKit focus changes, including transcript taps after saving selected text as a prompt.
+
+- Food Icons settings explain the credential-aware enabled default, explicit
+  opt-out, provider credit usage and separate manual Generate Missing operation.
+  Key entry and onboarding disclose that a new saved food can send its name and
+  brand to the chosen image provider; saving the key itself never backfills.

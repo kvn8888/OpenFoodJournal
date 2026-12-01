@@ -246,6 +246,13 @@ final class SettingsHubCredentialStatus {
     private(set) var saved: Set<SettingsHubCredential> = []
 
     func refresh() {
+        #if DEBUG
+        if ScreenshotConfiguration.isEnabled,
+           ProcessInfo.processInfo.environment["OFJ_FIXTURE_DEFAULT_FOOD_ICONS"] == "1" {
+            saved = [.openAI]
+            return
+        }
+        #endif
         saved = Set(SettingsHubCredential.allCases.filter { KeychainService.load(for: $0.account) != nil })
     }
 
@@ -258,6 +265,9 @@ final class SettingsHubCredentialStatus {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, KeychainService.save(trimmed, for: credential.account) else { return false }
         saved.insert(credential)
+        // A successfully stored, suitable credential can initialize unset
+        // icon preferences. No new generation is requested here.
+        FoodBankEmojiSettings.initializeIconDefaults(newlySavedAccount: credential.account)
         return true
     }
 
