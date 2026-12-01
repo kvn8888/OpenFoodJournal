@@ -108,7 +108,12 @@ This route relaunches the Debug fixture with `OFJ_SCAN_REVIEW_DEMO=interactive`
 and real motion. The app opens the actual Journal scan sheet on a generated meal;
 the UI test captures the first photo, opens Add angle, waits for the reveal to
 settle and saves the native Angle 2 view. It then verifies that cancelling leaves
-one photo, reopening and capturing appends a second, and Angle 3 can open. No
+one photo, reopening and capturing appends a second, and Angle 3 can open.
+The test then fills the review to ten using generated library images, captures
+Angle 10, checks that Add angle and Library disappear, removes/refills a photo,
+and stages all ten in the Assistant with the final tile reachable by scrolling.
+The named PNG still shows Angle 2 of 10; request native recording for evidence
+of the complete ten-photo journey. No
 camera hardware, Photos access, provider calls, or personal records are involved.
 Inspect the screenshot for full-bleed camera content beneath the shutter and
 around the home-indicator area; real camera verification still belongs to

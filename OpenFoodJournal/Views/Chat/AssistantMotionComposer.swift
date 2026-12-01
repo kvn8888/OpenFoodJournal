@@ -474,7 +474,8 @@ struct AssistantMotionAttachmentStrip: View {
             }
             .padding(.vertical, 1)
         }
-        .scrollClipDisabled()
+        // Keep a long (up to ten-image) strip inside the composer viewport.
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .blur(radius: isSoftened && !reduceTransparency && !reduceMotion ? 1.8 : 0)
         .opacity(isSoftened ? 0.85 : 1)
         .animation(OFJMotion.resolved(OFJMotion.softnessTransition, reduceMotion: reduceMotion), value: isSoftened)

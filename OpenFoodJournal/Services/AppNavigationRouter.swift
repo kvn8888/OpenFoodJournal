@@ -33,8 +33,8 @@ final class AppNavigationRouter {
         return prompt
     }
 
-    /// Stages scan photos for the composer. Release builds ignore the call so
-    /// the legacy scan path remains the only production behavior.
+    /// Stages an entire scan photo batch for the composer; the remaining
+    /// slots include images already in its draft and any reserved import.
     @discardableResult
     func openAssistant(
         withPhotos handoff: AssistantPhotoHandoff,
@@ -42,8 +42,9 @@ final class AppNavigationRouter {
     ) -> Bool {
         guard AssistantScanHandoffFeature.isEnabled(in: environment ?? .current),
               !handoff.attachments.isEmpty,
+              handoff.attachments.allSatisfy(\.isImage),
               pendingAssistantPhotoHandoff == nil,
-              handoff.attachments.filter(\.isImage).count <= assistantRemainingImageSlots
+              handoff.attachments.count <= assistantRemainingImageSlots
         else { return false }
         pendingAssistantPhotoHandoff = handoff
         return true
@@ -53,11 +54,27 @@ final class AppNavigationRouter {
         assistantRemainingImageSlots = min(AssistantPhotoHandoff.maximumImages, max(0, remaining))
     }
 
-    /// Consume-once: a second caller (tab re-selection, duplicate onChange)
-    /// gets nil, so photos are never staged twice.
-    func takeAssistantPhotoHandoff() -> AssistantPhotoHandoff? {
-        let handoff = pendingAssistantPhotoHandoff
+    /// Consume only when every new image fits the *current* draft. The
+    /// published capacity used by the scan sheet may be stale. A rejection
+    /// retains the entire pending batch and its identities for a later retry.
+    func takeAssistantPhotoHandoff(
+        into existing: [ChatDraftAttachment]
+    ) -> (handoff: AssistantPhotoHandoff, merge: AssistantComposerMergeResult)? {
+        guard let handoff = pendingAssistantPhotoHandoff else { return nil }
+        let merge = AssistantComposerHandoffReducer.merge(
+            handoff.attachments,
+            into: existing,
+            maximumImages: AssistantPhotoHandoff.maximumImages
+        )
+        guard merge.droppedCount == 0 else { return nil }
         pendingAssistantPhotoHandoff = nil
-        return handoff
+        return (handoff, merge)
+    }
+
+    /// Only an explicit user decision can discard a blocked scan batch.
+    func discardAssistantPhotoHandoff(id: UUID) {
+        guard pendingAssistantPhotoHandoff?.id == id else { return }
+        pendingAssistantPhotoHandoff = nil
+        attachmentTransition.cancel()
     }
 }

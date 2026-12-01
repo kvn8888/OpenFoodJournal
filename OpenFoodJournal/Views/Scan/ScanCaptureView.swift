@@ -81,6 +81,7 @@ private struct LiveScanCaptureView: View {
     @State private var cameraPermissionDenied = false
     @State private var showPhotoPicker = false
     @State private var photoSelections: [PhotosPickerItem] = []
+    @State private var photoLoadToken: UUID?
 
     // After capture/selection, holds the photos for the review and prompt step.
     @State private var capturedPhotos: [CapturedScanPhoto] = []
@@ -270,6 +271,7 @@ private struct LiveScanCaptureView: View {
         }
         .onDisappear {
             assistantHandoffToken = nil
+            photoLoadToken = nil
             camera.stop()
         }
         .alert("Could not attach photos", isPresented: Binding(
@@ -283,27 +285,12 @@ private struct LiveScanCaptureView: View {
         .photosPicker(
             isPresented: $showPhotoPicker,
             selection: $photoSelections,
-            maxSelectionCount: pickerSelectionLimit,
+            maxSelectionCount: max(1, pickerSelectionLimit),
+            selectionBehavior: .ordered,
             matching: .images
         )
         .onChange(of: photoSelections) { _, newItems in
-            guard !newItems.isEmpty else { return }
-            // A Lightbox retake replaces the set with the first pick.
-            var replacesPhotos = usesLightboxReview && lightboxCamera == .retake
-            Task {
-                for item in newItems {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        if usesLightboxReview {
-                            addLightboxLibraryPhoto(image, replacing: replacesPhotos)
-                            replacesPhotos = false
-                        } else {
-                            withAnimation { addCapturedPhoto(image) }
-                        }
-                    }
-                }
-                photoSelections = []
-            }
+            loadLibraryPhotos(newItems)
         }
         // Sheet for barcode lookup results — pre-fills ManualEntryView with OFF product data
         .sheet(item: $barcodeReview) { review in
@@ -325,7 +312,7 @@ private struct LiveScanCaptureView: View {
             torchAvailable: camera.isTorchAvailable,
             // Retrying a previous scan would discard photos under review.
             canRetry: !AssistantScanHandoffFeature.isEnabled() && scanService.lastSubmittedScan != nil,
-            isBusy: scanService.isScanning || (usesLightboxReview && isCapturing) || !(usesDemoCamera || camera.isReady),
+            isBusy: scanService.isScanning || photoLoadToken != nil || (usesLightboxReview && isCapturing) || !(usesDemoCamera || camera.isReady),
             onExit: exitCamera,
             onRetry: retryLastScan,
             onZoom: camera.setZoom,
@@ -546,7 +533,7 @@ private struct LiveScanCaptureView: View {
             isContextFocused: $isPromptFocused,
             concealedPhotoIDs: lightboxConcealedPhotoIDs,
             isPreparingHandoff: assistantHandoffToken != nil,
-            isLoadingLibrary: !photoSelections.isEmpty,
+            isLoadingLibrary: photoLoadToken != nil,
             transition: navigation.attachmentTransition,
             onRetake: { openLightboxCamera(.retake) },
             onAddAngle: { openLightboxCamera(.addAngle) },
@@ -620,6 +607,7 @@ private struct LiveScanCaptureView: View {
     }
 
     private func exitCamera() {
+        photoLoadToken = nil
         if lightboxCamera != nil {
             closeLightboxCamera()
         } else {
@@ -628,6 +616,7 @@ private struct LiveScanCaptureView: View {
     }
 
     private func openLibrary() {
+        guard photoLoadToken == nil, !isCapturing, assistantHandoffToken == nil, pickerSelectionLimit > 0 else { return }
         #if DEBUG
         if usesDemoCamera {
             addDemoLibraryPhoto()
@@ -639,7 +628,8 @@ private struct LiveScanCaptureView: View {
 
     /// Opens the live camera over the review without touching the photos.
     private func openLightboxCamera(_ intent: ScanLightboxCameraIntent) {
-        guard lightboxCamera == nil, captureFlight == nil, assistantHandoffToken == nil else { return }
+        guard lightboxCamera == nil, captureFlight == nil, assistantHandoffToken == nil,
+              photoLoadToken == nil else { return }
         if intent == .addAngle, !ScanLightboxRules.canAddPhoto(count: capturedPhotos.count) { return }
         isPromptFocused = false
         cameraCloseToken = nil
@@ -736,24 +726,70 @@ private struct LiveScanCaptureView: View {
         }
     }
 
-    private func addLightboxLibraryPhoto(_ image: UIImage, replacing: Bool) {
-        let photo = CapturedScanPhoto(image: image)
-        if replacing {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                capturedPhotos = [photo]
-                promptText = ""
-                selectedPhotoID = photo.id
-                cameraReveal = 0
-            }
-            cameraCloseToken = nil
-            lightboxCamera = nil
+    private func loadLibraryPhotos(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        photoSelections = []
+        guard photoLoadToken == nil, items.count <= pickerSelectionLimit else {
+            assistantHandoffError = "Choose only the remaining photo slots."
             return
         }
-        guard ScanLightboxRules.canAddPhoto(count: capturedPhotos.count) else { return }
+        let token = UUID()
+        photoLoadToken = token
+        let isLightbox = usesLightboxReview
+        let replaces = isLightbox && lightboxCamera == .retake
+        Task {
+            defer {
+                if photoLoadToken == token { photoLoadToken = nil }
+            }
+            var images: [UIImage] = []
+            for item in items {
+                guard photoLoadToken == token else { return }
+                // Load in selection order and downsample before retaining each
+                // image. Do not decode ten full-resolution library originals.
+                guard let data = try? await item.loadTransferable(type: Data.self) else {
+                    if photoLoadToken == token {
+                        assistantHandoffError = "Could not load every selected photo. Your existing photos are unchanged."
+                    }
+                    return
+                }
+                let image = await Task.detached(priority: .userInitiated) {
+                    isLightbox ? AssistantImageLimits.reviewImage(from: data) : UIImage(data: data)
+                }.value
+                guard photoLoadToken == token else { return }
+                guard let image else {
+                    assistantHandoffError = "Could not load every selected photo. Your existing photos are unchanged."
+                    return
+                }
+                images.append(image)
+            }
+            guard photoLoadToken == token, images.count <= pickerSelectionLimit else { return }
+            if isLightbox {
+                addLightboxLibraryPhotos(images, replacing: replaces)
+            } else {
+                withAnimation {
+                    for image in images { addCapturedPhoto(image) }
+                }
+            }
+        }
+    }
+
+    /// Commit the complete ordered library batch once it is ready. A retake
+    /// never clears the previous review if any selected image cannot be loaded.
+    private func addLightboxLibraryPhotos(_ images: [UIImage], replacing: Bool) {
+        let baseCount = replacing ? 0 : capturedPhotos.count
+        guard !images.isEmpty, baseCount + images.count <= ScanLightboxMetrics.maximumPhotos else { return }
+        let photos = images.map { CapturedScanPhoto(image: $0) }
         let wasCameraOpen = lightboxCamera != nil
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 1)) {
-            capturedPhotos.append(photo)
-            selectedPhotoID = photo.id
+        // Retake has always replaced the set with a short ease-in-out;
+        // adding angles keeps the existing spring (or Reduce Motion fade).
+        withAnimation(replacing || reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 1)) {
+            if replacing {
+                capturedPhotos = photos
+                promptText = ""
+            } else {
+                capturedPhotos.append(contentsOf: photos)
+            }
+            selectedPhotoID = photos.last?.id
             if wasCameraOpen { cameraReveal = 0 }
         }
         if wasCameraOpen {
@@ -802,6 +838,7 @@ private struct LiveScanCaptureView: View {
         guard assistantHandoffToken == nil,
               captureFlight == nil,
               lightboxCamera == nil,
+              photoLoadToken == nil,
               let source = AssistantScanHandoffSource(scanMode: mode),
               !capturedPhotos.isEmpty
         else { return }
@@ -901,8 +938,12 @@ private struct LiveScanCaptureView: View {
 
     /// Takes a photo and transitions to the review step.
     private func capture() async {
-        guard !scanService.isScanning, !isCapturing, captureFlight == nil else { return }
+        guard !scanService.isScanning, !isCapturing, captureFlight == nil, photoLoadToken == nil else { return }
         guard usesDemoCamera || camera.isReady else { return }
+        guard !usesLightboxReview || lightboxCamera == .retake ||
+                ScanLightboxRules.canAddPhoto(count: capturedPhotos.count) else { return }
+        let captureMode = mode
+        let captureIntent = lightboxCamera
         isCapturing = true
         defer { isCapturing = false }
         if usesLightboxReview {
@@ -910,9 +951,16 @@ private struct LiveScanCaptureView: View {
             playCaptureFeedback()
         }
         let image = await captureStill()
-        guard let image else { return }
+        guard let image, mode == captureMode, lightboxCamera == captureIntent, cameraCloseToken == nil else { return }
         if usesLightboxReview {
-            presentLightboxCapture(image)
+            // The crop is already fixed by CameraController at shutter time.
+            // Resize only, never re-crop; bound retained review pixels as the
+            // angle count grows, without lowering the 1200px upload quality.
+            let review = await Task.detached(priority: .userInitiated) {
+                AssistantPhotoHandoffEncoder.redraw(image, maxDimension: AssistantImageLimits.maximumReviewDimension)
+            }.value
+            guard let review, mode == captureMode, lightboxCamera == captureIntent, cameraCloseToken == nil else { return }
+            presentLightboxCapture(review)
         } else {
             playCaptureFeedback()
             withAnimation { addCapturedPhoto(image) }
@@ -947,7 +995,7 @@ private struct LiveScanCaptureView: View {
         if usesLightboxReview && lightboxCamera == .retake {
             return ScanService.maxImagesPerScan
         }
-        return max(1, ScanService.maxImagesPerScan - capturedPhotos.count)
+        return max(0, ScanService.maxImagesPerScan - capturedPhotos.count)
     }
 
     private var analyzeButtonTitle: String {
@@ -974,6 +1022,7 @@ private struct LiveScanCaptureView: View {
 
     private func resetCapturedPhotos() {
         assistantHandoffToken = nil
+        photoLoadToken = nil
         capturedPhotos.removeAll()
         selectedPhotoID = nil
         isCapturingAdditionalPhoto = false
@@ -1012,7 +1061,7 @@ private struct LiveScanCaptureView: View {
     private func addDemoLibraryPhoto() {
         let image = AssistantComposerDemo.sampleImage(index: demoSampleIndex)
         demoSampleIndex += 1
-        addLightboxLibraryPhoto(image, replacing: usesLightboxReview && lightboxCamera == .retake)
+        addLightboxLibraryPhotos([image], replacing: usesLightboxReview && lightboxCamera == .retake)
     }
 
     /// Presses the same handlers a person would: capture → add an angle →
