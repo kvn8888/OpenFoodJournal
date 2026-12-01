@@ -2,3 +2,8 @@ Temporary Chat — fixed inline conversation mode
 Where: Assistant tab, top-right eye-slash button.
 Test: Type an unsent regular draft (with an optional staged photo), enter Temporary Chat, send a short test message, and tap the eye icon again. Reopen Temporary Chat and check the history sidebar.
 Expected: The existing Assistant screen and composer stay in place; only the selected mode icon and concise no-history notice change. The regular thread/draft/photo are restored on exit and temporary messages never appear in history or iCloud. Temporary mode is text-only; other controls are visibly unavailable, and the configured AI provider's retention policy still applies.
+
+Preview release descriptions — detailed tester guidance
+Where: TestFlight → OFJ Preview → this build's What to Test.
+Test: Use the screen paths and actions above to exercise the inline Temporary Chat regression.
+Expected: You can see exactly where to go, how to reproduce the changed flow, and the expected behavior. This release-note workflow change adds no new app screen.
