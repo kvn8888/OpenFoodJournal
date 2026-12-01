@@ -13,7 +13,7 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens)
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(["scan-add-angle"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -189,6 +189,62 @@ final class ScreenshotTests: XCTestCase {
         // Each route relaunches with an isolated fixture store and native motion.
         for screen in Self.journalInteractionScreens.sorted() where screens.contains(screen) {
             captureJournalInteraction(screen, in: app, capture: capture)
+        }
+        if screens.contains("scan-add-angle") {
+            // Relaunch with the existing camera-free Lightbox demo. A separate
+            // process keeps the usual white/inert `scan` gallery unchanged.
+            app.terminate()
+            app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ACCENT_THEME")
+            app.launchEnvironment["OFJ_SCAN_REVIEW_DEMO"] = "interactive"
+            app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
+            app.launch()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+
+            let shutter = app.buttons["Capture photo"]
+            let addAngle = app.buttons["scan.review.add-angle"]
+            let chip = app.descendants(matching: .any)["scan.camera.intent"]
+            let hero = app.descendants(matching: .any)["scan.review.hero"]
+
+            func waitForTap(_ element: XCUIElement) {
+                let ready = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "exists == true AND hittable == true"),
+                    object: element
+                )
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed,
+                               "Missing tappable Lightbox control: \(element.debugDescription)")
+            }
+
+            // The demo opens the actual Journal scan sheet with a generated
+            // meal; no camera permission, Photos access, or provider calls.
+            waitForTap(shutter)
+            shutter.tap()
+            waitForTap(addAngle)
+            XCTAssertTrue(hero.waitForExistence(timeout: 5))
+            XCTAssertEqual(hero.label, "Photo 1 of 1")
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 10))
+            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            waitForTap(shutter)
+            // Capture settled motion, not a valid intermediate mask frame.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+            capture("scan-add-angle")
+
+            // Cancel an additional angle; the first photo must survive.
+            app.buttons["Exit camera"].tap()
+            XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
+            waitForTap(addAngle)
+            XCTAssertEqual(hero.label, "Photo 1 of 1")
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 5))
+            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            waitForTap(shutter)
+            shutter.tap()
+            waitForTap(addAngle)
+            XCTAssertEqual(hero.label, "Photo 2 of 2")
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 5))
+            XCTAssertEqual(chip.label, "Angle 3 of 4")
+            app.buttons["Exit camera"].tap()
         }
         app.terminate()
     }

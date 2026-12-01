@@ -35,6 +35,12 @@ class ScreenshotExportTests(unittest.TestCase):
         self.assertEqual(result[0]["file"], "journal-light.png")
         self.assertEqual((result[0]["width"], result[0]["height"]), (1, 1))
 
+    def test_exports_add_angle_route(self):
+        selected = screenshots.screen_selections("scan-add-angle")
+        self.manifest("ofj--scan-add-angle--dark.png")
+        result = screenshots.export_images(self.exported, self.output, selected, "dark")
+        self.assertEqual(result[0]["file"], "scan-add-angle-dark.png")
+
     def test_missing_requested_screen_fails(self):
         self.manifest()
         with self.assertRaisesRegex(ValueError, "missing"):

@@ -211,6 +211,60 @@ struct ScanLightboxMotionTests {
         #expect(R.controlsOpacity(progress: 1) == 1)
     }
 
+    @Test("camera reveal translates the named frames into mask-local space and covers the review safe area")
+    func cameraRevealCoversSafeArea() {
+        typealias R = ScanLightboxCameraReveal
+        let bounds = CGRect(x: 0, y: 0, width: 390, height: 750)
+        let reviewFrame = CGRect(x: 20, y: 44, width: 390, height: 750)
+        // The measured preview ends at the content edge, leaving a 34 pt
+        // bottom safe area (and leading/top/trailing insets) to be covered.
+        let staleViewfinder = CGRect(x: 20, y: 44, width: 390, height: 750)
+        let safeArea = EdgeInsets(top: 24, leading: 20, bottom: 34, trailing: 10)
+        let origin = CGRect(x: 110, y: 644, width: 72, height: 60)
+        let coverage = R.coverage(
+            viewfinder: staleViewfinder, reviewFrame: reviewFrame,
+            bounds: bounds, safeArea: safeArea
+        )
+        #expect(coverage == CGRect(x: -20, y: -24, width: 420, height: 808))
+        #expect(R.localFrame(origin, reviewFrame: reviewFrame, bounds: bounds)
+                == CGRect(x: 90, y: 600, width: 72, height: 60))
+        // Use the union when the camera extends beyond the review safe area.
+        let wider = CGRect(x: -10, y: 15, width: 450, height: 870)
+        #expect(R.coverage(viewfinder: wider, reviewFrame: reviewFrame,
+                           bounds: bounds, safeArea: safeArea)
+                == CGRect(x: -30, y: -29, width: 450, height: 870))
+        #expect(R.coverage(viewfinder: .zero, reviewFrame: reviewFrame,
+                           bounds: bounds, safeArea: safeArea) == coverage)
+
+        var mask = ScanLightboxCameraRevealMask(
+            progress: 0, origin: origin, originRadius: 14,
+            viewfinder: staleViewfinder, reviewFrame: reviewFrame, safeArea: safeArea
+        )
+        let bottomSafeArea = CGPoint(x: 195, y: 782)
+        #expect(mask.path(in: bounds).contains(bottomSafeArea, eoFill: true))
+        mask.progress = 0.001
+        #expect(!mask.path(in: bounds).contains(CGPoint(x: 126, y: 630), eoFill: true))
+        #expect(mask.path(in: bounds).contains(bottomSafeArea, eoFill: true))
+        mask.progress = 0.999
+        #expect(!mask.path(in: bounds).contains(bottomSafeArea, eoFill: true))
+        mask.progress = 1
+        #expect(mask.path(in: bounds).isEmpty)
+        // Closing restores the same fully opaque review at the endpoint.
+        mask.progress = 0
+        #expect(mask.path(in: bounds).contains(bottomSafeArea, eoFill: true))
+    }
+
+    @Test("settled camera reveal never paints review pixels, even with missing preview geometry")
+    func cameraRevealEmptyEndpoint() {
+        let bounds = CGRect(x: 0, y: 0, width: 744, height: 960)
+        let mask = ScanLightboxCameraRevealMask(
+            progress: 1, origin: .zero, originRadius: 14,
+            viewfinder: .zero, reviewFrame: .zero,
+            safeArea: EdgeInsets(top: 24, leading: 0, bottom: 34, trailing: 0)
+        )
+        #expect(mask.path(in: bounds).isEmpty)
+    }
+
     // MARK: Rules
 
     @Test("review copy, limits, and chips follow the Lightbox design")

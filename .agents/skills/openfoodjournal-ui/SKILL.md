@@ -174,7 +174,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 
 ### Scan Camera
 
-- In Debug screenshot mode only, `ScanCaptureView` selects a white preview with the same production `ScanCameraControls` and simulated zoom/torch state. It never constructs `CameraController`; capture/library callbacks are inert. Release and ordinary Debug launches still use the unchanged live camera implementation. `journal.add` and `journal.action.scan` provide nonvisual navigation hooks for the capture test.
+- In ordinary Debug screenshot mode only, `ScanCaptureView` selects a white preview with the same production `ScanCameraControls` and simulated zoom/torch state. It never constructs `CameraController`; capture/library callbacks are inert. Release and ordinary Debug launches still use the unchanged live camera implementation. `journal.add` and `journal.action.scan` provide nonvisual navigation hooks for the capture test.
 
 - The live camera is the mode-selection surface; do not add a separate full-screen mode chooser.
 - `CameraController` starts and stops `AVCaptureSession` on a dedicated session queue. Never call `startRunning()` on the main actor; that is the ~1s scan-sheet hitch.
@@ -187,7 +187,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The full-screen preview uses `.resizeAspectFill`, so it must publish its normalized visible camera rectangle through `metadataOutputRectConverted(fromLayerRect:)`. Snapshot that rectangle at shutter time and crop the still before review, barcode detection, or AI submission; never show or analyze uncropped sensor content that was outside the viewfinder.
 - `ScanCameraModeDescriptor.supported` is the executable order/label contract; `OFJLayout` owns camera control geometry.
 
-### Scan Lightbox Review (Preview/Debug)
+### Scan Lightbox Review
 
 - Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Barcode has its own overlay.
 - Dark, photo-first: black stage plus a 30%-opacity, 56 pt-blurred glow of the selected photo *behind* the card. Inside the card there is only the photo — aspect-filled, full-bleed, 34 pt continuous corners. Never add blurred fill, gradient, or letterbox strips inside the card, and never re-crop the stored photo.
@@ -195,6 +195,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. Food and nutrition-label photos use the same Assistant handoff. Retake/Start over is the only top-bar control.
 - Strip: 60 pt thumbnails (14 pt radius; selected = full opacity + white 2 pt ring with a dark inner ring; others 62%), then Add angle/Library glass tiles (72×60) until four photos. Remove lives on the card (dark glass trash, only with >1 photo) with a 5 s Undo toast.
 - Motion: shutter → hero uses `ScanLightboxCaptureMotion` (no overshoot); camera opens from its control via `ScanLightboxCameraReveal`; Ask Assistant uses the momentum landing (no ring/pulse). Every shared-element copy conceals its original until it lands; Reduce Motion crossfades instead.
+- Add angle / Retake mask the review with the animated hole in the review's own local coordinate space, wide enough for the reported camera and the review's full safe area. At full reveal the inverse mask is empty, independent of measured-viewfinder timing, so no review material or black bottom strip remains. The separate black cover still protects the area beneath the home indicator when returning to the dark review. The optional hosted `scan-add-angle` route uses a generated camera image in the real Lightbox (no camera, Photos, model requests, or user data).
 
 ### Assistant Attachments
 

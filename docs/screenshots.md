@@ -25,10 +25,10 @@ Inputs are:
 | Input | Values | Default |
 | --- | --- | --- |
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous` | `all` |
-| Opt-in Journal interactions | `journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
+| Opt-in Journal interactions | `scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
-| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings and What’s New routes) | `iPhone 17 Pro` |
+| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings, What’s New and scan-add-angle routes) | `iPhone 17 Pro` |
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
@@ -96,6 +96,24 @@ synthetic fixture only.
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return -f appearance=both
 ```
+
+For the real Lightbox specific to the Add Angle regression (#197), use:
+
+```bash
+gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
+  -f screens=scan-add-angle -f appearance=both -f 'device=iPhone 17 Pro'
+```
+
+This route relaunches the Debug fixture with `OFJ_SCAN_REVIEW_DEMO=interactive`
+and real motion. The app opens the actual Journal scan sheet on a generated meal;
+the UI test captures the first photo, opens Add angle, waits for the reveal to
+settle and saves the native Angle 2 view. It then verifies that cancelling leaves
+one photo, reopening and capturing appends a second, and Angle 3 can open. No
+camera hardware, Photos access, provider calls, or personal records are involved.
+Inspect the screenshot for full-bleed camera content beneath the shutter and
+around the home-indicator area; real camera verification still belongs to
+authorized isolated OFJ Preview TestFlight UAT. The iPad device is supported for
+this individual route as well.
 
 The existing generic UI tests keep their original fixture mode. Screenshot tests
 skip unless the runner receives `OFJ_CAPTURE_SCREENSHOTS=1`. The script uses

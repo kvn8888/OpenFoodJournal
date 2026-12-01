@@ -18,7 +18,7 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
            "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
-INTERACTION_SCREENS = ("journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
+INTERACTION_SCREENS = ("scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return")
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
 
@@ -157,8 +157,8 @@ def main():
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
-    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new")) for s in selected):
-        raise ValueError("Select Settings or What’s New routes for an iPad capture")
+    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s == "scan-add-angle") for s in selected):
+        raise ValueError("Select Settings, What’s New, or scan-add-angle routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"
     diagnostics = temporary / "screenshot-diagnostics"
@@ -171,6 +171,8 @@ def main():
                 "complete": False, "images": [], "videos": [], "recordVideo": record, "tests": {}}
     if "scan" in selected:
         manifest["scanPreview"] = "White placeholder; simulated zoom/torch; no camera, Photos, or inference access"
+    if "scan-add-angle" in selected:
+        manifest["scanAddAnglePreview"] = "Real Lightbox; generated sample camera; no camera, Photos, or inference access"
 
     def run(name, arguments, environment=None, check=True):
         print(f"SCREENSHOTS: {name}", flush=True)
