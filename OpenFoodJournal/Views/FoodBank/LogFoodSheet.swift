@@ -462,6 +462,8 @@ struct LogFoodSheet: View {
                     }
                     .frame(minHeight: 44)
                 }
+                .accessibilityIdentifier("log-food.unit-menu")
+                .accessibilityValue(selectedUnit)
                 if let quantityTotalText {
                     Text(quantityTotalText).font(.caption).foregroundStyle(.secondary)
                         .ofjNumericTextTransition(value: quantity)

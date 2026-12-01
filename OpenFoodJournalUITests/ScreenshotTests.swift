@@ -198,6 +198,20 @@ final class ScreenshotTests: XCTestCase {
                 add(expanded)
                 collapse.tap()
                 XCTAssertTrue(expand.waitForExistence(timeout: 3))
+                if environment["OFJ_SCREENSHOT_RECORD_VIDEO"] == "1" {
+                    app.buttons["Increase quantity"].tap()
+                    app.buttons["Decrease quantity"].tap()
+                    let units = app.buttons["log-food.unit-menu"]
+                    XCTAssertTrue(units.isHittable)
+                    units.tap()
+                    app.buttons["g"].firstMatch.tap()
+                    XCTAssertEqual(units.value as? String, "g")
+                    units.tap()
+                    app.buttons["Add Unit"].firstMatch.tap()
+                    XCTAssertTrue(app.textFields["Equivalent amount"].waitForExistence(timeout: 3))
+                    app.buttons["Cancel"].firstMatch.tap()
+                    XCTAssertTrue(units.isHittable)
+                }
                 app.buttons["Cancel"].tap()
                 XCTAssertTrue(food.waitForExistence(timeout: 10))
             }
