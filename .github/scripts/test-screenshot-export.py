@@ -62,6 +62,15 @@ class ScreenshotExportTests(unittest.TestCase):
         self.assertEqual(screenshots.pr_screens([sheet, "OpenFoodJournal/ContentView.swift"]), "all")
         self.assertEqual(screenshots.pr_screens(["docs/screenshots.md"]), "all")
 
+    def test_journal_interactions_are_explicit_and_exportable(self):
+        self.assertEqual(screenshots.screen_selections("all"), list(screenshots.SCREENS))
+        self.assertTrue(set(screenshots.INTERACTION_SCREENS).isdisjoint(screenshots.SCREENS))
+        for screen in screenshots.INTERACTION_SCREENS:
+            self.assertEqual(screenshots.screen_selections(screen), [screen])
+            self.manifest(f"ofj--{screen}--dark.png")
+            exported = screenshots.export_images(self.exported, self.output, [screen], "dark")
+            self.assertEqual(exported[0]["file"], f"{screen}-dark.png")
+
     def test_input_selection_rejects_unknown_and_duplicate_values(self):
         for value in ["", "journal,journal", "../secret", "journal; echo nope"]:
             with self.assertRaises(ValueError):

@@ -17,6 +17,9 @@ import sys
 SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
            "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
            "whats-new", "whats-new-previous")
+# These routes exercise native interactions; keep the default gallery unchanged.
+INTERACTION_SCREENS = ("journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
+                       "journal-nutrition", "journal-nutrition-return")
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
 
 
@@ -25,6 +28,11 @@ def selections(value, allowed):
     if not result or any(part not in allowed for part in result) or len(result) != len(set(result)):
         raise ValueError(f"Choose all or unique values from: {', '.join(allowed)}")
     return result
+
+
+def screen_selections(value):
+    # Interaction evidence is intentionally absent from the standard "all".
+    return list(SCREENS) if value == "all" else selections(value, SCREENS + INTERACTION_SCREENS)
 
 
 def pr_screens(paths):
@@ -140,7 +148,7 @@ figcaption{{padding:12px 0;font-size:14px}}code{{overflow-wrap:anywhere}}</style
 
 
 def main():
-    selected = selections(os.environ.get("SCREENSHOT_SCREENS", "all"), SCREENS)
+    selected = screen_selections(os.environ.get("SCREENSHOT_SCREENS", "all"))
     appearance = os.environ.get("SCREENSHOT_APPEARANCE", "both")
     if appearance not in ("both", "light", "dark"):
         raise ValueError("Appearance must be both, light, or dark")

@@ -156,7 +156,7 @@ Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `Na
 
 ### Screenshot evidence
 
-The optional `Generate Screenshots` workflow captures real simulator views using Debug-only sample data. Preserve `journal.settings` and `food-bank.food.<UUID>` accessibility identifiers when refactoring navigation. Calendar/date controls use `AppPresentationDate.now`, which remains real time outside explicitly enabled screenshot mode; do not move persistence or network-service clocks onto it. The standard captures are Journal, Scan, Food Bank, Log Food, History, Assistant, and Settings; Modular Hub captures (`settings-bottom`, `settings-search`, `settings-goals`, `settings-appearance`, `settings-ai`) are also selectable. The gallery supports `whats-new` and `whats-new-previous` from Settings → About on iPhone and iPad. Compatible retakes reuse simulator test products; each run still drives the real interface. All use Large text size in light/dark appearance. Extend the capture routes and deterministic fixtures together; never replace a production view with a mock screenshot-only layout. See `docs/screenshots.md`.
+The optional `Generate Screenshots` workflow captures real simulator views using Debug-only sample data. Preserve `journal.settings` and `food-bank.food.<UUID>` accessibility identifiers when refactoring navigation. Calendar/date controls use `AppPresentationDate.now`, which remains real time outside explicitly enabled screenshot mode; do not move persistence or network-service clocks onto it. The standard captures are Journal, Scan, Food Bank, Log Food, History, Assistant, and Settings; Modular Hub captures (`settings-bottom`, `settings-search`, `settings-goals`, `settings-appearance`, `settings-ai`) are also selectable. The gallery supports `whats-new` and `whats-new-previous` from Settings → About on iPhone and iPad. Compatible retakes reuse simulator test products; each run still drives the real interface. All use Large text size in light/dark appearance. Explicit iPhone routes `journal-edit-swipe`, `journal-delete-swipe`, `journal-entry-menu`, `journal-nutrition`, and `journal-nutrition-return` exercise native gestures in the synthetic fixture store with Berry Purple and motion enabled. They are not included in the standard `all` gallery. Extend the capture routes and deterministic fixtures together; never replace a production view with a mock screenshot-only layout. See `docs/screenshots.md`.
 
 ### Journal Calendar/Header
 
@@ -288,8 +288,15 @@ Every sheet must include:
   shared numeric transition with a full-content trigger; never animate the whole
   glass card just to animate its text. Respect Reduce Motion.
 - `JournalEntryButton` owns tap and long-press actions for both Journal and History.
-  Only the Journal's List wrapper adds swipe actions. Food-row fills are clear;
-  do not cover the page gradient with a solid meal card or blanket row opacity.
+  Its native context-menu preview uses the actual entry row, like Saved Foods,
+  rather than a reconstructed preview card. Only the Journal's List wrapper adds
+  swipe actions: Edit uses the environment's `ofjAccentTheme.accentColor`, Save Food
+  stays green, and Delete retains its destructive role and explicit red tint.
+  Food-row fills are clear; do not cover the page gradient with a solid meal card
+  or blanket row opacity.
+- Nutrition detail keeps the native NavigationStack Back item and leading-edge
+  interactive pop. Do not hide the system item and replace it with a dismiss
+  button. Preserve the Journal's selected date and summary actions on return.
 
 ### Shared Components (Views/Shared/)
 | Component | Purpose | Size/Shape |

@@ -44,7 +44,11 @@ enum ScreenshotConfiguration {
         defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
         defaults.set(true, forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)
-        defaults.set(OFJAccentTheme.systemBlue.rawValue, forKey: OFJAccentTheme.storageKey)
+        // Only explicitly selected native interaction captures use a non-default
+        // accent. The normal screenshot gallery remains Blue.
+        let requestedAccent = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ACCENT_THEME"]
+            ?? OFJAccentTheme.systemBlue.rawValue
+        defaults.set(OFJAccentTheme.resolved(from: requestedAccent).rawValue, forKey: OFJAccentTheme.storageKey)
         // The fixture tracks fiber, sodium and potassium, so pinning one leaves
         // the other two in the full scroller and the History capture shows both
         // the Pinned row and the unpinned one.

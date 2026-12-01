@@ -25,6 +25,7 @@ Inputs are:
 | Input | Values | Default |
 | --- | --- | --- |
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,whats-new,whats-new-previous` | `all` |
+| Opt-in Journal interactions | `journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings and What’s New routes) | `iPhone 17 Pro` |
@@ -82,6 +83,18 @@ To capture just the scan controls in both appearances:
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=scan -f appearance=both
+```
+
+The five opt-in Journal routes use Berry Purple and real native animations, with
+an independent in-memory fixture store per route. They reveal Edit and Delete
+with partial swipes, long-press the actual row, and push Nutrition for a previous
+day. Both Nutrition routes verify leading-edge swipe back and the visible Back
+item, retaining the selected Journal day. Any deletion in these tests is a
+synthetic fixture only.
+
+```bash
+gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
+  -f screens=journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return -f appearance=both
 ```
 
 The existing generic UI tests keep their original fixture mode. Screenshot tests

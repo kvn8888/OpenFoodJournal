@@ -3,7 +3,6 @@ import SwiftUI
 
 struct NutritionDetailView: View {
     @Environment(UserGoals.self) private var goals
-    @Environment(\.dismiss) private var dismiss
     @State private var selectedPeriod: NutritionStore.TimePeriod = .daily
     @State private var selectedDate: Date
     @State private var showUncommon = false
@@ -74,12 +73,9 @@ struct NutritionDetailView: View {
             .background { JournalCalorieBackground(state: OFJColor.journalCalorieState(for: progress)) }
         }
         .navigationTitle("Nutrition")
-        .navigationBarBackButtonHidden()
+        // Keep the native NavigationStack back item so the system owns
+        // the interactive leading-edge pop as well as the visible Back button.
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: { Label("Journal", systemImage: "chevron.left") }
-                    .labelStyle(.titleAndIcon)
-            }
             NutritionRangeArrows(date: $selectedDate, days: days)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)

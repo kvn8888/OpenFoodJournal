@@ -11,10 +11,11 @@ final class ScreenshotTests: XCTestCase {
         continueAfterFailure = false
         let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai"]
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
-        let supported = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
+        let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
+        let supported = galleryScreens.union(Self.journalInteractionScreens)
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
-        let screens = selection == "all" ? supported : Set(selection.split(separator: ",").map(String.init))
+        let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
         XCTAssertFalse(screens.isEmpty)
         XCTAssertTrue(screens.isSubset(of: supported), "Unknown screenshot selection: \(selection)")
@@ -183,6 +184,11 @@ final class ScreenshotTests: XCTestCase {
                 search.typeText("food")
                 capture("settings-search")
             }
+        }
+        // Interaction evidence is opt-in, separate from the established gallery.
+        // Each route relaunches with an isolated fixture store and native motion.
+        for screen in Self.journalInteractionScreens.sorted() where screens.contains(screen) {
+            captureJournalInteraction(screen, in: app, capture: capture)
         }
         app.terminate()
     }

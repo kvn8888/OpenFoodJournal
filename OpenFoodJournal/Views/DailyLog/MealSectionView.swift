@@ -5,6 +5,7 @@ import SwiftUI
 
 struct MealSectionView: View {
     @Environment(NutritionStore.self) private var nutritionStore
+    @Environment(\.ofjAccentTheme) private var accentTheme
     @State private var foodBankMessage: String?
     let mealType: MealType
     let entries: [NutritionEntry]
@@ -33,6 +34,8 @@ struct MealSectionView: View {
                         } label: {
                             Label("Delete", systemImage: "trash")
                         }
+                        // Keep the destructive action red even under an app accent.
+                        .tint(.red)
                     }
                     // Swipe right (leading) — Edit shortcut, same as tapping the row
                     .swipeActions(edge: .leading) {
@@ -41,7 +44,7 @@ struct MealSectionView: View {
                         } label: {
                             Label("Edit", systemImage: "pencil")
                         }
-                        .tint(.blue)
+                        .tint(accentTheme.accentColor)
                         Button {
                             saveToFoodBank(entry)
                         } label: {
@@ -115,6 +118,7 @@ struct JournalEntryButton: View {
         // Hiding the List's overall background is not enough: each row otherwise
         // paints an opaque system fill over the selected-day gradient.
         .listRowBackground(Color.clear)
+        // Use the native preview of this actual row, like Saved Foods.
         .contextMenu {
             Button { onSelect(entry) } label: { Label("Edit", systemImage: "pencil") }
             Button {
@@ -129,40 +133,12 @@ struct JournalEntryButton: View {
             }.disabled(true)
             Divider()
             Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
-        } preview: { EntryContextMenuPreview(entry: entry) }
+        }
         .alert("Saved Foods", isPresented: Binding(
             get: { foodBankMessage != nil }, set: { if !$0 { foodBankMessage = nil } }
         )) {
             Button("OK", role: .cancel) { foodBankMessage = nil }
         } message: { Text(foodBankMessage ?? "") }
-    }
-}
-
-/// The default context-menu preview inherited the List row's full proposed
-/// width, including its invisible spacer. A compact explicit preview keeps the
-/// long-press outline attached to the food content the user can actually see.
-private struct EntryContextMenuPreview: View {
-    let entry: NutritionEntry
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: OFJSpace.s8) {
-            if let brand = entry.brand, !brand.isEmpty {
-                Text(brand)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Text(entry.name)
-                .font(OFJType.rowTitle)
-                .lineLimit(2)
-            Text("\(Int(entry.calories)) kcal")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            FoodMacroPill(protein: entry.protein, carbs: entry.carbs, fat: entry.fat)
-        }
-        .padding(OFJSpace.s16)
-        .frame(width: 280, alignment: .leading)
-        .background(.regularMaterial, in: .rect(cornerRadius: OFJRadius.compactCard))
     }
 }
 
