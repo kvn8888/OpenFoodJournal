@@ -30,7 +30,7 @@ struct FoodMacroPill: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
                 .ofjNumericTextTransition(value: value)
-            Text("G").font(.system(size: unitSize, weight: .bold))
+            Text("g").font(.system(size: unitSize, weight: .bold))
         }
         .foregroundStyle(color)
         .frame(width: diameter - overlap)
