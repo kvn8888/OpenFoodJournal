@@ -31,6 +31,7 @@ struct ServingConverter {
 
     /// Custom per-food unit mappings (e.g. "1 cup = 244 g")
     let mappings: [ServingMapping]
+    private let graph: ServingConversionGraph
 
     // MARK: - Init
 
@@ -54,90 +55,28 @@ struct ServingConverter {
         self.baseUnit = unit
         self.serving = serving
         self.mappings = mappings
+        self.graph = ServingConversionGraph(
+            quantity: self.baseQuantity, unit: unit, serving: serving, mappings: mappings
+        )
     }
 
     // MARK: - Available units
 
-    /// All unique units the user can pick from.
-    /// Prefers the structured ServingSize enum (standardised unit tables) when available,
-    /// then supplements with any custom units found in servingMappings.
-    var availableUnits: [String] {
-        if let serving {
-            var units = Set(serving.availableUnits)
-            units.insert(baseUnit)
-            for mapping in mappings {
-                units.insert(mapping.from.unit)
-                units.insert(mapping.to.unit)
-            }
-            return units.sorted()
-        }
-        // Legacy path: derive units entirely from the stored mappings
-        var units = Set<String>()
-        units.insert(baseUnit)
-        for mapping in mappings {
-            units.insert(mapping.from.unit)
-            units.insert(mapping.to.unit)
-        }
-        return units.sorted()
-    }
+    /// Keep the existing raw picker labels. The graph normalizes aliases for
+    /// conversion without rewriting stored user-defined unit labels.
+    var availableUnits: [String] { graph.availableUnits }
 
     // MARK: - Unit conversion
 
-    /// How many of `unit` equal 1 baseUnit.
-    /// e.g. if baseUnit is "cup" and unit is "g", and the serving says 1 cup = 244 g,
-    /// then factorFor("g") = 244.0. Falls back to 1.0 if no conversion path exists.
-    ///
-    /// Tries four strategies in order:
-    /// 1. ServingSize standard tables (same-dimension or cross-dimension with density)
-    /// 2. Direct servingMapping lookup (baseUnit ↔ target)
-    /// 3. Chain: servingMapping (baseUnit → bridge) then standard table (bridge → target)
-    /// 4. Canonical SI bridge from serving.grams or serving.ml
+    /// How many of `unit` equal one base unit. The existing display fallback
+    /// remains 1:1 for legacy/incomplete records; mutation paths requiring a
+    /// known conversion must use the optional factor instead.
     func factorFor(_ unit: String) -> Double {
         conversionFactor(for: unit) ?? 1.0
     }
 
-    /// A listed unit can lack a conversion path on legacy or incomplete foods.
     func conversionFactor(for unit: String) -> Double? {
-        if unit == baseUnit { return 1.0 }
-
-        // 1. Try the structured ServingSize enum (same-dimension or cross-dimension)
-        if let factor = serving?.convert(1.0, from: baseUnit, to: unit) {
-            return factor
-        }
-
-        // 2. Direct servingMapping: baseUnit ↔ target
-        //    "serving" in a mapping is an alias for baseUnit
-        if let factor = mappingFactor(from: baseUnit, to: unit) {
-            return factor
-        }
-
-        // 3. Chain: servingMapping (baseUnit → bridgeUnit) + standard table (bridge → target)
-        for mapping in mappings {
-            let pairs: [(from: ServingAmount, to: ServingAmount)] = [
-                (mapping.from, mapping.to),
-                (mapping.to, mapping.from)
-            ]
-            for pair in pairs where isBaseUnit(pair.from.unit) {
-                let bridgePerBase = pair.to.value / pair.from.value
-                if let f = sameDimensionFactor(from: pair.to.unit, to: unit) {
-                    return bridgePerBase * f
-                }
-            }
-        }
-
-        // 4. Canonical SI bridge from serving.grams or serving.ml
-        if let serving {
-            let gramsPerBase = (serving.grams ?? 0) / baseQuantity
-            let mlPerBase = (serving.ml ?? 0) / baseQuantity
-            if gramsPerBase > 0, let targetPerGram = ServingSize.massConversions[unit] {
-                return gramsPerBase / targetPerGram
-            }
-            if mlPerBase > 0, let targetPerMl = ServingSize.volumeConversions[unit] {
-                return mlPerBase / targetPerMl
-            }
-        }
-
-        return nil
+        graph.conversionFactor(for: unit)
     }
 
     // MARK: - Scaled macros
@@ -172,50 +111,4 @@ struct ServingConverter {
         }
     }
 
-    // MARK: - Private helpers
-
-    /// Whether the given unit string refers to the food's base serving unit.
-    /// "serving" in a mapping is always an alias for baseUnit.
-    private func isBaseUnit(_ unit: String) -> Bool {
-        unit == baseUnit || unit.lowercased() == "serving"
-    }
-
-    /// Direct lookup in servingMappings for a from → to pair (checks both directions).
-    /// Treats "serving" as an alias for baseUnit.
-    private func mappingFactor(from fromUnit: String, to toUnit: String) -> Double? {
-        if fromUnit == toUnit { return 1.0 }
-        for mapping in mappings {
-            if isBaseUnit(mapping.from.unit) && isBaseUnit(fromUnit)
-                && mapping.to.unit == toUnit {
-                return mapping.to.value / mapping.from.value
-            }
-            if isBaseUnit(mapping.to.unit) && isBaseUnit(fromUnit)
-                && mapping.from.unit == toUnit {
-                return mapping.from.value / mapping.to.value
-            }
-            // Non-base units: exact match only
-            if mapping.from.unit == fromUnit && mapping.to.unit == toUnit {
-                return mapping.to.value / mapping.from.value
-            }
-            if mapping.to.unit == fromUnit && mapping.from.unit == toUnit {
-                return mapping.from.value / mapping.to.value
-            }
-        }
-        return nil
-    }
-
-    /// Same-dimension factor between two standard units (mass→mass or volume→volume).
-    /// Returns nil if the units are in different dimensions or unrecognised.
-    private func sameDimensionFactor(from: String, to: String) -> Double? {
-        if from == to { return 1.0 }
-        if let a = ServingSize.massConversions[from],
-           let b = ServingSize.massConversions[to] {
-            return a / b
-        }
-        if let a = ServingSize.volumeConversions[from],
-           let b = ServingSize.volumeConversions[to] {
-            return a / b
-        }
-        return nil
-    }
 }

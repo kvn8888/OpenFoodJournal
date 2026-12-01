@@ -223,6 +223,26 @@ struct SiriFoodLoggingTests {
         #expect(SiriFoodUnits.matches("Boxes", "box"))
     }
 
+    @Test
+    func wholeServingRequestRetainsTheCompleteNutritionBasis() throws {
+        let fixture = try Fixture()
+        let bread = SavedFood(
+            name: "Fixture bread", createdAt: fixture.now, calories: 100,
+            protein: 4, carbs: 15, fat: 2, servingQuantity: 2, servingUnit: "Slice",
+            servingMappings: [.init(from: .init(value: 1, unit: "serving"), to: .init(value: 28, unit: "g"))]
+        )
+        fixture.context.insert(bread)
+        let whole = try fixture.service.resolve("Fixture bread", quantity: 1, unit: "serving")
+        let wholeDraft = try fixture.service.foodBankDraft(for: bread.id, request: whole)
+        #expect(wholeDraft.quantity == 2)
+        #expect(wholeDraft.unit == "Slice")
+        #expect(wholeDraft.calories == 100)
+        let gramRequest = try fixture.service.resolve("Fixture bread", quantity: 28, unit: "grams")
+        let gramDraft = try fixture.service.foodBankDraft(for: bread.id, request: gramRequest)
+        #expect(gramDraft.calories == 50)
+        #expect(try fixture.entries().isEmpty)
+    }
+
     @Test(arguments: [0, -1, Double.infinity, Double.nan])
     func rejectsInvalidQuantity(quantity: Double) throws {
         let fixture = try Fixture()

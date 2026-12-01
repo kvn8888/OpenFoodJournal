@@ -53,39 +53,8 @@ struct AssistantServingMetadata {
 }
 
 enum AssistantServingValidation {
-    // A comparison permits normal label rounding (e.g. 1 oz = 28 g).
-    // Neither a dimension mismatch nor an absent conversion is rounding.
-    private static let relativeTolerance = 0.02
-
     static func close(_ lhs: Double, _ rhs: Double) -> Bool {
-        lhs.isFinite && rhs.isFinite &&
-            abs(lhs - rhs) <= max(abs(lhs), abs(rhs)) * relativeTolerance
-    }
-
-    static func canonicalUnit(_ unit: String) -> String {
-        let trimmed = unit.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch trimmed.lowercased() {
-        case "g", "gram", "grams": return "g"
-        case "kg", "kilogram", "kilograms": return "kg"
-        case "oz", "ounce", "ounces": return "oz"
-        case "lb", "lbs", "pound", "pounds": return "lb"
-        case "ml", "milliliter", "milliliters", "millilitre", "millilitres": return "mL"
-        case "l", "liter", "liters", "litre", "litres": return "L"
-        case "cup", "cups": return "cup"
-        case "tbsp", "tablespoon", "tablespoons": return "tbsp"
-        case "tsp", "teaspoon", "teaspoons": return "tsp"
-        case "fl oz", "fluid ounce", "fluid ounces": return "fl oz"
-        case "serving", "servings": return "serving"
-        case "bar", "bars": return "bar"
-        case "piece", "pieces": return "piece"
-        case "slice", "slices": return "slice"
-        case "egg", "eggs": return "egg"
-        case "cookie", "cookies": return "cookie"
-        case "bottle", "bottles": return "bottle"
-        case "can", "cans": return "can"
-        case "bowl", "bowls": return "bowl"
-        default: return trimmed
-        }
+        ServingConversionGraph.equivalent(lhs, rhs)
     }
 
     static func positive(_ value: Double, field: String) throws -> Double {
@@ -108,7 +77,7 @@ enum AssistantServingValidation {
         guard let value = field.stringValue else {
             throw AssistantServingError(field: key, reason: "must be a nonempty unit string")
         }
-        let unit = canonicalUnit(value)
+        let unit = ServingUnitCatalog.canonical(value)
         guard !unit.isEmpty else {
             throw AssistantServingError(field: key, reason: "must be a nonempty unit string")
         }
@@ -134,14 +103,14 @@ enum AssistantServingValidation {
             let closing = delimiter.contains("(") ? #"\s*\)"# : ""
             if let parts = groups("^\\s*" + amount + "\\s*" + unit + delimiter + amount + "\\s*" + mass + closing + "\\s*$"),
                parts.count == 3, let quantity = Double(parts[0]), let grams = Double(parts[2]) {
-                return (quantity, canonicalUnit(parts[1]), grams)
+                return (quantity, ServingUnitCatalog.canonical(parts[1]), grams)
             }
         }
         // A plain count or known standard measure is sufficient for the
         // nutrition basis but not for a custom weight equivalence.
         if let parts = groups("^\\s*" + amount + "\\s*" + unit + "\\s*$"),
            parts.count == 2, let quantity = Double(parts[0]) {
-            return (quantity, canonicalUnit(parts[1]), nil)
+            return (quantity, ServingUnitCatalog.canonical(parts[1]), nil)
         }
         return nil
     }
@@ -170,7 +139,7 @@ enum AssistantServingValidation {
 
         let quantity = try positive(explicitQuantity ?? parsed?.quantity ?? fallback?.quantity ?? 1,
                                     field: "serving_quantity")
-        let unit = canonicalUnit(explicitUnit ?? parsed?.unit ?? fallback?.unit ?? "serving")
+        let unit = ServingUnitCatalog.canonical(explicitUnit ?? parsed?.unit ?? fallback?.unit ?? "serving")
         guard !unit.isEmpty else { throw AssistantServingError(field: "serving_unit", reason: "must not be empty") }
 
         var grams = explicitGrams ?? legacyGrams ?? parsed?.grams
@@ -193,7 +162,7 @@ enum AssistantServingValidation {
         var mappings = fallback?.mappings ?? []
         var establishedGrams: Double?
         if let fallback {
-            let previousUnit = canonicalUnit(fallback.unit ?? "serving")
+            let previousUnit = ServingUnitCatalog.canonical(fallback.unit ?? "serving")
             let previousQuantity = fallback.quantity ?? 1
             let changedBasis = unit != previousUnit || quantity != previousQuantity
 
@@ -218,14 +187,14 @@ enum AssistantServingValidation {
                 // literal serving basis while old mappings use that alias
                 // would change their meaning; require an explicit manual edit.
                 if previousUnit == "serving", mappings.contains(where: {
-                    canonicalUnit($0.from.unit) == "serving" || canonicalUnit($0.to.unit) == "serving"
+                    ServingUnitCatalog.canonical($0.from.unit) == "serving" || ServingUnitCatalog.canonical($0.to.unit) == "serving"
                 }) {
                     throw AssistantServingError(field: "serving_unit", reason: "changing the base would reinterpret existing serving aliases; review the saved food's conversions first")
                 }
                 mappings = mappings.map { mapping in
                     var result = mapping
-                    if canonicalUnit(result.from.unit) == "serving" { result.from.unit = previousUnit }
-                    if canonicalUnit(result.to.unit) == "serving" { result.to.unit = previousUnit }
+                    if ServingUnitCatalog.canonical(result.from.unit) == "serving" { result.from.unit = previousUnit }
+                    if ServingUnitCatalog.canonical(result.to.unit) == "serving" { result.to.unit = previousUnit }
                     return result
                 }
             }
@@ -278,8 +247,8 @@ enum AssistantServingValidation {
             // A direct food-specific equivalence is supported by explicitly
             // supplied grams, a complete label, or the established old graph.
             func isDirectGramMapping(_ mapping: ServingMapping) -> Bool {
-                let from = resolvedUnit(mapping.from.unit, base: unit)
-                let to = resolvedUnit(mapping.to.unit, base: unit)
+                let from = ServingUnitCatalog.mappingUnit(mapping.from.unit, base: unit)
+                let to = ServingUnitCatalog.mappingUnit(mapping.to.unit, base: unit)
                 return (from == unit && to == "g") || (from == "g" && to == unit)
             }
             if (explicitGrams != nil || legacyGrams != nil || parsed?.grams != nil),
@@ -303,79 +272,23 @@ enum AssistantServingValidation {
         return metadata
     }
 
-    private static func resolvedUnit(_ unit: String, base: String) -> String {
-        let normalized = canonicalUnit(unit)
-        return normalized == "serving" ? base : normalized
+    private static func conversionGraph(for metadata: AssistantServingMetadata) -> ServingConversionGraph {
+        ServingConversionGraph(
+            quantity: metadata.quantity ?? 1, unit: metadata.unit ?? "serving",
+            serving: metadata.serving, mappings: metadata.mappings
+        )
     }
 
-    /// Establish how many of each unit equal ONE base unit, validating all
-    /// edges (including reverse edges and standard dimension tables). An
-    /// inconsistent or disconnected graph is not safe to use for an AI write.
+    private static func validatedResolution(_ graph: ServingConversionGraph) throws -> ServingConversionGraph.Resolution {
+        do { return try graph.validatedResolution() }
+        catch let error as ServingConversionGraph.ValidationError {
+            throw AssistantServingError(field: error.field, reason: error.reason)
+        }
+    }
+
+    /// The shared graph resolves and validates the serving metadata.
     static func factors(for metadata: AssistantServingMetadata) throws -> [String: Double] {
-        let quantity = try positive(metadata.quantity ?? 1, field: "serving_quantity")
-        let base = canonicalUnit(metadata.unit ?? "serving")
-        guard !base.isEmpty else { throw AssistantServingError(field: "serving_unit", reason: "must not be empty") }
-
-        struct Edge {
-            let from: String
-            let to: String
-            let factor: Double
-            let field: String
-        }
-        var edges: [Edge] = []
-        func connect(_ from: String, _ to: String, _ factor: Double, _ field: String) throws {
-            guard !from.isEmpty, !to.isEmpty else {
-                throw AssistantServingError(field: field, reason: "both units must be nonempty")
-            }
-            _ = try positive(factor, field: field)
-            let reverse = try positive(1 / factor, field: field)
-            edges.append(.init(from: from, to: to, factor: factor, field: field))
-            edges.append(.init(from: to, to: from, factor: reverse, field: field))
-        }
-        for (unit, toGrams) in ServingSize.massConversions.sorted(by: { $0.key < $1.key }) {
-            try connect(unit, "g", toGrams, "serving_unit")
-        }
-        for (unit, toML) in ServingSize.volumeConversions.sorted(by: { $0.key < $1.key }) {
-            try connect(unit, "mL", toML, "serving_unit")
-        }
-        if let grams = metadata.serving?.grams {
-            try connect(base, "g", try positive(grams, field: "serving_grams") / quantity, "serving_grams")
-        }
-        if let ml = metadata.serving?.ml {
-            try connect(base, "mL", try positive(ml, field: "serving_quantity") / quantity, "serving_quantity")
-        }
-        for (index, mapping) in metadata.mappings.enumerated() {
-            let field = "serving_mappings[\(index)]"
-            let from = try positive(mapping.from.value, field: field + ".from")
-            let to = try positive(mapping.to.value, field: field + ".to")
-            try connect(resolvedUnit(mapping.from.unit, base: base), resolvedUnit(mapping.to.unit, base: base),
-                        to / from, field)
-        }
-
-        var factors = [base: 1.0]
-        var discovered = true
-        while discovered {
-            discovered = false
-            for edge in edges {
-                guard let from = factors[edge.from] else { continue }
-                let candidate = try positive(from * edge.factor, field: edge.field)
-                if let existing = factors[edge.to] {
-                    guard close(existing, candidate) else {
-                        throw AssistantServingError(field: edge.field, reason: "contradictory conversion between \(edge.from) and \(edge.to)")
-                    }
-                } else {
-                    factors[edge.to] = candidate
-                    discovered = true
-                }
-            }
-        }
-        for (index, mapping) in metadata.mappings.enumerated() {
-            guard factors[resolvedUnit(mapping.from.unit, base: base)] != nil,
-                  factors[resolvedUnit(mapping.to.unit, base: base)] != nil else {
-                throw AssistantServingError(field: "serving_mappings[\(index)]", reason: "mapping has no conversion path to the nutrition basis")
-            }
-        }
-        return factors
+        try validatedResolution(conversionGraph(for: metadata)).factors
     }
 
     struct LogAmount {
@@ -388,26 +301,13 @@ enum AssistantServingValidation {
         let metadata = AssistantServingMetadata(food: food)
         let baseQuantity = try positive(metadata.quantity ?? 1, field: "serving_quantity")
         let quantity = try suppliedNumber(args, key: "quantity") ?? baseQuantity
-        let unit = try suppliedUnit(args, key: "unit") ?? canonicalUnit(metadata.unit ?? "serving")
-        let graph = try factors(for: metadata)
-        // Match the selectable conversion path of the current serving picker.
-        // Normalize aliases for the calculation, without rewriting saved data.
-        let baseUnit = canonicalUnit(metadata.unit ?? "serving")
-        let mappings = metadata.mappings.map { mapping in
-            ServingMapping(from: .init(value: mapping.from.value, unit: canonicalUnit(mapping.from.unit)),
-                           to: .init(value: mapping.to.value, unit: canonicalUnit(mapping.to.unit)))
-        }
-        let converter = ServingConverter(calories: food.calories, protein: food.protein,
-                                         carbs: food.carbs, fat: food.fat, quantity: baseQuantity,
-                                         unit: baseUnit, serving: metadata.serving, mappings: mappings)
-        guard converter.availableUnits.contains(unit),
-              let conversion = converter.conversionFactor(for: unit),
-              conversion.isFinite, conversion > 0, let expected = graph[unit], close(conversion, expected) else {
-            let supported = converter.availableUnits.filter { candidate in
-                guard let factor = converter.conversionFactor(for: candidate),
-                      let expected = graph[candidate] else { return false }
-                return factor > 0 && close(factor, expected)
-            }.joined(separator: ", ")
+        let unit = try suppliedUnit(args, key: "unit") ?? ServingUnitCatalog.canonical(metadata.unit ?? "serving")
+        let graph = conversionGraph(for: metadata)
+        let resolution = try validatedResolution(graph)
+        // Match the same selectable paths the display converter uses.
+        let available = Set(graph.availableUnits.map { ServingUnitCatalog.canonical($0) })
+        guard available.contains(unit), let conversion = resolution.conversionFactor(for: unit) else {
+            let supported = available.sorted().filter { resolution.conversionFactor(for: $0) != nil }.joined(separator: ", ")
             throw AssistantServingError(field: "unit", reason: "no valid supported conversion to \(unit); valid units: \(supported). Correct the saved food's mapping if needed")
         }
         let nutritionFactor = try positive((quantity / conversion) / baseQuantity, field: "quantity")
