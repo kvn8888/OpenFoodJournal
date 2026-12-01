@@ -38,6 +38,7 @@ final class AssistantTemporarySession: Identifiable {
     personal instructions, attachments, web search, or tools. Never claim to have read or
     changed the user's records. Do not ask for credentials. For medical questions, provide
     general educational information, not diagnosis or individualized medical advice.
+    Do not promote rapid weight loss, restrictive eating, or unsafe calorie targets. Prioritize adequate nourishment.
     """
 
     init(providerName: String, modelName: String, proxy: any ChatModelProxy, transport: URLSession? = nil) {

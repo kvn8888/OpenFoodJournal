@@ -2,9 +2,22 @@ name: Record Assistant native menu comparison
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [testflight, 'codex/preview-batch-*']
+    paths:
+      - 'OpenFoodJournal/Views/Chat/AssistantMotionComposer.swift'
+      - 'OpenFoodJournal/Views/Chat/AssistantComposerMenuExperiment.swift'
+      - 'OpenFoodJournal/Views/Chat/AssistantTemporaryChatView.swift'
+      - 'OpenFoodJournal/Services/AssistantTemporarySession.swift'
+      - 'OpenFoodJournalUITests/AssistantNativeMenuReviewUITests.swift'
+      - '.github/workflows/assistant-native-menu-recording.yml'
 
 permissions:
   contents: read
+
+concurrency:
+  group: assistant-native-menu-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   record:
