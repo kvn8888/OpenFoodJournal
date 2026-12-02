@@ -1,4 +1,4 @@
-// OpenFoodJournal — Assistant transcript dates and send-time peek (Preview/Debug only)
+// OpenFoodJournal — Assistant transcript dates and send-time peek
 // AGPL-3.0 License
 //
 // Two small, independent pieces of transcript chrome:
@@ -18,12 +18,6 @@
 import Combine
 import SwiftUI
 import UIKit
-
-enum AssistantHistoryFeature {
-    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
-        true
-    }
-}
 
 // MARK: - Day headers
 
@@ -199,22 +193,17 @@ struct AssistantTimestampPeekRow: ViewModifier {
 /// VoiceOver exposes each bubble's full send time as custom content.
 struct AssistantTimestampAccessibility: ViewModifier {
     let date: Date
-    var enabled = AssistantHistoryFeature.isEnabled()
 
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
     @Environment(\.locale) private var locale
 
     func body(content: Content) -> some View {
-        if enabled {
-            let zoned = AssistantTranscriptDates.calendar(calendar, timeZone: timeZone)
-            content.accessibilityCustomContent(
-                Text("Sent"),
-                Text(AssistantTranscriptDates.accessibilityLabel(for: date, calendar: zoned, locale: locale))
-            )
-        } else {
-            content
-        }
+        let zoned = AssistantTranscriptDates.calendar(calendar, timeZone: timeZone)
+        content.accessibilityCustomContent(
+            Text("Sent"),
+            Text(AssistantTranscriptDates.accessibilityLabel(for: date, calendar: zoned, locale: locale))
+        )
     }
 }
 

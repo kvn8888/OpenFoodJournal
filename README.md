@@ -77,7 +77,7 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 │    ├─ Journal  → DailyLogView               │
 │    ├─ Saved Foods → FoodBankView              │
 │    ├─ History  → HistoryView                │
-│    └─ Settings → SettingsView               │
+│    └─ Assistant → ChatView                  │
 └──────────────┬──────────────────────────────┘
                │
     ┌──────────┴──────────┐

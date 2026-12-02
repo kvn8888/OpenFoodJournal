@@ -60,24 +60,6 @@ private extension JournalPalette.Part {
     }
 }
 
-struct JournalBackgroundRow: View {
-    @Environment(\.journalPalette) private var palette
-    var body: some View {
-        LabeledContent("Background gradient") {
-            HStack(spacing: 6) {
-                Text(JournalGradientPreset.displayName(for: palette))
-                HStack(spacing: 0) {
-                    ForEach(CalorieState.allCases, id: \.self) { state in
-                        Rectangle().fill(palette.color(.inner, for: state))
-                    }
-                }
-                .frame(width: 32, height: 14).clipShape(Capsule())
-                .accessibilityHidden(true)
-            }
-        }
-    }
-}
-
 // MARK: - Editor
 
 struct JournalBackgroundEditor: View {

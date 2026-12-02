@@ -33,15 +33,11 @@ final class AppNavigationRouter {
         return prompt
     }
 
-    /// Stages scan photos for the composer. Release builds ignore the call so
-    /// the legacy scan path remains the only production behavior.
+    /// Stages scan photos for the composer. Returns false for an empty
+    /// payload, a pending handoff, or photos the composer has no room for.
     @discardableResult
-    func openAssistant(
-        withPhotos handoff: AssistantPhotoHandoff,
-        environment: OFJBuildEnvironment? = nil
-    ) -> Bool {
-        guard AssistantScanHandoffFeature.isEnabled(in: environment ?? .current),
-              !handoff.attachments.isEmpty,
+    func openAssistant(withPhotos handoff: AssistantPhotoHandoff) -> Bool {
+        guard !handoff.attachments.isEmpty,
               pendingAssistantPhotoHandoff == nil,
               handoff.attachments.filter(\.isImage).count <= assistantRemainingImageSlots
         else { return false }

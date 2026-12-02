@@ -9,13 +9,6 @@ import UIKit
 
 @MainActor
 struct SettingsHubTests {
-    @Test("Modular Hub is available in all builds")
-    func featureGate() {
-        #expect(SettingsHubFeature.isEnabled(in: .debug))
-        #expect(SettingsHubFeature.isEnabled(in: .preview))
-        #expect(SettingsHubFeature.isEnabled(in: .release))
-    }
-
     // MARK: Daily targets bar
 
     @Test("macro widths follow each macro's share of Atwater calories")

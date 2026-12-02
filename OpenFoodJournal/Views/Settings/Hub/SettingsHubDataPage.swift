@@ -8,9 +8,9 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
-/// The app settings carried in a JSON backup. Keys and defaults mirror the
-/// production `SettingsView` declarations exactly so export and import stay
-/// interchangeable between the two Settings surfaces.
+/// The app settings carried in a JSON backup. Keys and defaults must match
+/// the `@AppStorage` declarations elsewhere in the app so a backup restores
+/// exactly what each screen reads.
 struct SettingsHubBackupSettings: DynamicProperty {
     @AppStorage(OFJAccentTheme.storageKey) var accentTheme = OFJAccentTheme.defaultTheme.rawValue
     @AppStorage(AIProviderSettings.providerKey) var aiProvider = AIProviderSettings.defaultProvider.rawValue
@@ -158,8 +158,6 @@ struct SettingsHubDataPage: View {
     @Environment(TursoMirrorService.self) private var tursoMirror
     private var backupSettings = SettingsHubBackupSettings()
 
-    @State private var showNoDataAlert = false
-    @State private var showNoLogsAlert = false
     @State private var showImporter = false
     @State private var pendingBackup: OpenFoodJournalBackup?
     @State private var importSummary: BackupImportSummary?
@@ -170,8 +168,8 @@ struct SettingsHubDataPage: View {
         SettingsHubPage(title: "Data & Backup") {
             SettingsHubICloudModule()
             SettingsHubModule("Export") {
-                SettingsHubActionRow(icon: .export, title: "Export spreadsheet (CSV)", subtitle: "For analysis. Not a restorable backup.", tone: .standard, action: exportCSV)
-                SettingsHubActionRow(icon: .data, title: "Export backup", subtitle: "Restorable JSON backup of your journal and saved foods.", tone: .standard, action: exportBackup)
+                SettingsHubShareRow(icon: .export, title: "Export spreadsheet (CSV)", subtitle: "For analysis. Not a restorable backup.", item: spreadsheetExport, preview: SharePreview("Journal spreadsheet"))
+                SettingsHubShareRow(icon: .data, title: "Export backup", subtitle: "Restorable JSON backup of your journal and saved foods.", item: backupExport, preview: SharePreview("OpenFoodJournal backup"))
             }
             SettingsHubModule("Restore", footer: "Importing the same backup again updates existing data instead of duplicating it. API keys are never part of a backup.") {
                 SettingsHubActionRow(icon: .import, title: "Import backup…", tone: .standard) {
@@ -180,7 +178,7 @@ struct SettingsHubDataPage: View {
             }
             SettingsHubModule("AI diagnostics", footer: "When enabled, AI diagnostics go to your Turso database. Unsent events are held briefly on this device.") {
                 SettingsHubNavigationRow(icon: .cloud, title: "Delivery", value: diagnosticsDelivery, route: .turso)
-                SettingsHubActionRow(icon: .export, title: "Export AI logs", tone: .standard, action: exportAILogs)
+                SettingsHubShareRow(icon: .export, title: "Export AI logs", item: aiLogsExport, preview: SharePreview("AI logs"))
                 SettingsHubActionRow(icon: .reset, title: "Clear AI diagnostics", tone: .danger) {
                     confirmClearDiagnostics = true
                 }
@@ -208,16 +206,6 @@ struct SettingsHubDataPage: View {
         } message: {
             Text("Deletes AI logs and timing data from Turso and clears queued events. Your conversations, run results, and usage totals are kept.")
         }
-        .alert("Nothing to export", isPresented: $showNoDataAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Log some food first, then export your data.")
-        }
-        .alert("No AI logs", isPresented: $showNoLogsAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Enable Turso diagnostics, then use AI Scan or the Assistant. The export contains the last 14 days stored in your Turso database.")
-        }
         .alert("Backup Imported", isPresented: Binding(get: { importSummary != nil }, set: { if !$0 { importSummary = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -235,37 +223,29 @@ struct SettingsHubDataPage: View {
         return tursoMirror.isEnabled && tursoMirror.includeDiagnostics ? "Turso · On" : "Off"
     }
 
-    private func exportCSV() {
-        let csv = nutritionStore.exportCSV()
-        guard !csv.isEmpty else {
-            showNoDataAlert = true
-            return
-        }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenFoodJournal-Spreadsheet.csv")
-        guard (try? csv.write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
-        SettingsHubShareSheet.present(url)
-    }
+    // Each export is built only when the user picks a share destination.
 
-    private func exportBackup() {
-        do {
-            let data = try nutritionStore.exportBackup(goals: goals, appSettings: backupSettings.record(mealTimes: mealTimeSettings))
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenFoodJournal-Backup.json")
-            try data.write(to: url, options: .atomic)
-            SettingsHubShareSheet.present(url)
-        } catch {
-            errorMessage = error.localizedDescription
+    private var spreadsheetExport: SettingsHubExport {
+        SettingsHubExport(filename: "OpenFoodJournal-Spreadsheet.csv", contentType: .commaSeparatedText) { [store = nutritionStore] in
+            let csv = store.exportCSV()
+            guard !csv.isEmpty else { throw SettingsHubExportError.noJournalData }
+            return Data(csv.utf8)
         }
     }
 
-    private func exportAILogs() {
-        Task {
-            guard let csv = try? await tursoMirror.exportDiagnosticCSV(), !csv.isEmpty else {
-                showNoLogsAlert = true
-                return
+    private var backupExport: SettingsHubExport {
+        SettingsHubExport(filename: "OpenFoodJournal-Backup.json", contentType: .json) {
+            [store = nutritionStore, goals = goals, mealTimes = mealTimeSettings, settings = backupSettings] in
+            try store.exportBackup(goals: goals, appSettings: settings.record(mealTimes: mealTimes))
+        }
+    }
+
+    private var aiLogsExport: SettingsHubExport {
+        SettingsHubExport(filename: "OpenFoodJournal-AI-Logs.csv", contentType: .commaSeparatedText) { [mirror = tursoMirror] in
+            guard let csv = try? await mirror.exportDiagnosticCSV(), !csv.isEmpty else {
+                throw SettingsHubExportError.noAILogs
             }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenFoodJournal-AI-Logs.csv")
-            guard (try? csv.write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
-            SettingsHubShareSheet.present(url)
+            return Data(csv.utf8)
         }
     }
 
@@ -292,11 +272,39 @@ struct SettingsHubDataPage: View {
     }
 }
 
-enum SettingsHubShareSheet {
-    static func present(_ url: URL) {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
-              var presenter = scene.keyWindow?.rootViewController else { return }
-        while let presented = presenter.presentedViewController { presenter = presented }
-        presenter.present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
+/// A file for the system share sheet. `build` runs only when the user picks
+/// a destination, so opening Data & Backup never serializes the journal.
+nonisolated struct SettingsHubExport: Transferable {
+    let filename: String
+    let contentType: UTType
+    let build: @MainActor @Sendable () async throws -> Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .json) { try await $0.file() }
+            .exportingCondition { $0.contentType == .json }
+        FileRepresentation(exportedContentType: .commaSeparatedText) { try await $0.file() }
+            .exportingCondition { $0.contentType == .commaSeparatedText }
+    }
+
+    private func file() async throws -> SentTransferredFile {
+        let data = try await build()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+        try data.write(to: url, options: .atomic)
+        return SentTransferredFile(url)
+    }
+}
+
+/// Shown by the share sheet when an export has nothing to send.
+nonisolated enum SettingsHubExportError: LocalizedError {
+    case noJournalData
+    case noAILogs
+
+    var errorDescription: String? {
+        switch self {
+        case .noJournalData:
+            "Log some food first, then export your data."
+        case .noAILogs:
+            "Enable Turso diagnostics, then use AI Scan or the Assistant. The export contains the last 14 days stored in your Turso database."
+        }
     }
 }

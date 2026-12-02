@@ -17,10 +17,10 @@ MacrosApp
 │  ├─ MacroChartView (segmented selector, stat pills, bar chart + goal rule line)
 │  └─ NavigationLink → DayDetailView
    │
-   └─ "Settings" → SettingsView
-      ├─ Goals section → GoalsEditorView (4 GoalRow inputs, derived calorie check)
-      ├─ Integrations (HealthKit toggle, iCloud status)
-      ├─ Data (spreadsheet CSV export, JSON backup export/import, Gemini log CSV export)
+   └─ Settings (Journal toolbar) → SettingsHubView (Views/Settings/Hub/)
+      ├─ Goals & Meals (macro and nutrient targets, meal start times)
+      ├─ Health & Connections (Apple Health, Open Food Facts, Turso)
+      ├─ Data & Backup (iCloud status, CSV and JSON backup export, backup import, AI log export)
       └─ About (version, source, license)
 ```
 
@@ -48,8 +48,7 @@ enum DailyLogSheet: Identifiable {
   - Uses `CheckedContinuation` to bridge delegate callback to async
   - `nonisolated` delegate method hops back to MainActor
 - **UI**: mode toggle, torch button, capture button (ring + fill), ProgressView while scanning
-- **Result**: `ScanResultCard` with editable fields, Retake/Add buttons
-- **Review**: Barcode uses the legacy `promptOverlay`. Scan Food and Food Label use `ScanLightboxReview` when `AssistantScanHandoffFeature` is enabled (all build environments) (`Views/Scan/ScanLightboxReview.swift`) layered over the still-running viewfinder; the root `ZStack` defines the `ScanLightboxMetrics.coordinateSpace` shared by the viewfinder, hero card, camera-reveal mask, and the `ScanCaptureFlightLayer` overlay. The review is masked by `ScanLightboxCameraRevealMask` while Add angle/Retake opens the camera over it. The mask converts the named-space origins to its local coordinate space and covers the union of the viewfinder and review safe area; at the fully open endpoint it paints nothing, regardless of stale frame data. The separate black safe-area cover fades out only while opening and returns with the review. `CapturedScanPhoto` (full image, stable ID) is shared by both reviews.
+- **Review**: Barcode uses `promptOverlay` (photo, Retake, Look Up). Scan Food and Food Label use `ScanLightboxReview` (`Views/Scan/ScanLightboxReview.swift`) layered over the still-running viewfinder; the root `ZStack` defines the `ScanLightboxMetrics.coordinateSpace` shared by the viewfinder, hero card, camera-reveal mask, and the `ScanCaptureFlightLayer` overlay. The review is masked by `ScanLightboxCameraRevealMask` while Add angle/Retake opens the camera over it. The mask converts the named-space origins to its local coordinate space and covers the union of the viewfinder and review safe area; at the fully open endpoint it paints nothing, regardless of stale frame data. The separate black safe-area cover fades out only while opening and returns with the review. `CapturedScanPhoto` (full image, stable ID) is shared by both reviews.
 
 ### ManualEntryView (`Views/ManualEntry/ManualEntryView.swift`)
 - **Form sections**: Food info, core macros (MacroInputRow), additional details (DisclosureGroup)
@@ -91,18 +90,14 @@ enum DailyLogSheet: Identifiable {
 ### HistoryView / MacroChartView (`Views/History/`)
 - MacroChartView: segmented picker (cal/protein/carbs/fat), stat pills (avg, goal, vs goal %), bar marks with goal RuleMark
 
-### SettingsHubView (`Views/Settings/Hub/`, Preview and Debug)
+### SettingsHubView (`Views/Settings/Hub/`, all builds)
 - Modular Hub redesign: root search + Environment + Daily targets macro bar + AI readiness + category module; `SettingsHubRoute` destinations are registered once on the root with `navigationDestination(for:)`.
 - Pages: Build Environment, Appearance (accent, Journal background, Show food images), Goals & Meals (inline targets saved as typed, meal start times), AI & Models (Assistant, Web Research, API Keys, per-key page), Usage & Cost, Food Bank (Shelf, Food Icons), Health & Connections (Apple Health with Preview guard, Sync & repair, Open Food Facts, Turso), Data & Backup, Privacy & Safety, About.
-- Backup export/import uses `SettingsHubBackupSettings`, whose AppStorage keys and defaults mirror `SettingsView`; keep the two in step until the production form is retired. Saved prompts and custom instructions are optional backup fields: an older backup without them leaves current values untouched.
+- Backup export/import uses `SettingsHubBackupSettings`, whose AppStorage keys and defaults must match the declarations the rest of the app reads. Saved prompts and custom instructions are optional backup fields: an older backup without them leaves current values untouched.
 - Assistant page → Instructions & prompts: `SettingsHubAssistantInstructionsPage` (switch, editor, Start from Default, Clear, Restore Default, read-only real default, list of context the app still supplies) and `AssistantSavedPromptsManager`.
 
-### SettingsView (`Views/Settings/SettingsView.swift`, Release)
-- **Data exports**: spreadsheet CSV via `NutritionStore.exportCSV()`, restore-grade JSON backup via `NutritionStore.exportBackup(...)`, and redacted Turso diagnostics CSV via `TursoMirrorService.exportDiagnosticCSV()`
-- **AI logs**: export flushes the bounded delivery outbox and reads scan, AI Search, icon-generation, Assistant, and research diagnostics from Turso's 14-day append-only event table; empty/missing-configuration state shows a "No AI logs" alert
-- **Assistant web research**: separate Model Provider/Tavily/Parallel picker. Tavily exposes Keychain-backed save/remove, fast/balanced/deep depth, a zero-search `/usage` connection test, and key-management link. Parallel exposes its own Keychain key, Turbo/Basic/Advanced mode, and an explicitly billed Turbo Test Search because no free credential-health endpoint is documented.
-- **Gemini usage**: shows estimated token cost, request counts, input/output/thinking tokens, grounded AI Search prompt count, last estimate, and a reset action backed by `GeminiCostAccumulator`
-- **Apple Health**: shows pending HealthKit sync count and a "Sync Missing Nutrition to Apple Health" backfill action for unsynced/stale `NutritionEntry` rows
+- **Data exports** (`SettingsHubDataPage`): spreadsheet CSV via `NutritionStore.exportCSV()`, restore-grade JSON backup via `NutritionStore.exportBackup(...)`, and redacted Turso diagnostics CSV via `TursoMirrorService.exportDiagnosticCSV()`. Each row is a `SettingsHubShareRow` (a `ShareLink` styled as a hub row) over a `SettingsHubExport` `Transferable`, whose file is built only once the user picks a destination; an empty export throws `SettingsHubExportError`, which the share sheet reports. Do not present `UIActivityViewController` from the root view controller: on iPad it needs a popover anchor.
+- **AI logs**: export flushes the bounded delivery outbox and reads scan, AI Search, icon-generation, Assistant, and research diagnostics from Turso's 14-day append-only event table; empty/missing-configuration state shows a "No AI logs" alert.
 
 ### ChatView (`Views/Chat/ChatView.swift`)
 - Observes the active thread through a message-level `@Query`; do not derive the transcript only from the thread relationship because CloudKit relationship merges can lag direct message insertion.
@@ -110,7 +105,7 @@ enum DailyLogSheet: Identifiable {
 - The live glass run card shows persisted phase, elapsed time, real reasoning summaries, grouped tools, Stop, Retry, and suspended Continue. It never displays fabricated chain-of-thought, percentages, or synthetic progress.
 - The context panel shows a frozen next-request estimate while streaming, selected cap, output/tool reserves, provider-reported input/cached input, and compaction/pruning/cache-reconciliation notes.
 - Completed-run disclosures expose rounds, TTFT, tool duration, usage/cost, retries, and request IDs. Other tabs show a compact global Assistant banner; the Assistant tab and originating conversation retain an active marker.
-- **Saved prompts (Preview/Debug, `AssistantSavedPromptsFeature`)**: the motion composer's field is `AssistantComposerTextView`, a `UITextView` bridge, because SwiftUI `TextField` exposes neither the edit menu nor UTF-16 selection. Its delegate `textView(_:editMenuForTextInRanges:suggestedActions:)` (iOS 26; the single-range variant is deprecated) prepends **Save as Prompt** for a non-blank selection. VoiceOver gets "Save Selection/Message as Prompt" custom actions. Focus is a plain `Binding<Bool>` (`ChatView.inputFocused`); Release's `TextField` mirrors it through `legacyInputFocused`. Never overwrite the view's text while `markedTextRange` is set.
+- **Saved prompts**: the motion composer's field is `AssistantComposerTextView`, a `UITextView` bridge, because SwiftUI `TextField` exposes neither the edit menu nor UTF-16 selection. Its delegate `textView(_:editMenuForTextInRanges:suggestedActions:)` (iOS 26; the single-range variant is deprecated) prepends **Save as Prompt** for a non-blank selection. VoiceOver gets "Save Selection/Message as Prompt" custom actions. Focus is a plain `Binding<Bool>` (`ChatView.inputFocused`). Never overwrite the view's text while `markedTextRange` is set.
 - `AssistantSavedPromptsBar` sits directly above the composer, newest first. Chips use `Menu(primaryAction:)` (tap fills the draft, hold opens Use/Edit/Rename/Icon/Move Earlier/Move Later/Manage/Delete) with matching accessibility actions; `contextMenu` does not present in a horizontal glass scroller. Filling inserts at the caret through `AssistantComposerTextController` (joins UIKit undo) and never replaces typed text or sends. The bar hides in compact-height while the keyboard is up.
 - Built-in starters come from `AssistantStarterPrompt.defaults`; holding one offers Save as Prompt or Hide Suggestions. Scan suggestion trays are unchanged. `AssistantSavedPromptsManager` (sheet from the bar, Settings → Assistant → Saved prompts) reorders, deletes, edits, and toggles the starters.
 - The resting composer has a 12 pt bottom gap above the tab bar and 4 pt above the keyboard (`AssistantMotionComposerMetrics.restingBottomGap/keyboardBottomGap`), driven by keyboard will-show/hide notifications. The transcript's bottom safe-area bar measures the whole stack, so scroll clearance follows.
@@ -126,7 +121,6 @@ enum DailyLogSheet: Identifiable {
 | `ScanLightboxReview` | `Views/Scan/ScanLightboxReview.swift` | Photo post-capture review: hero pager, angle strip, context, Ask Assistant |
 | `ScanLightboxMotion` | `Views/Scan/ScanLightboxMotion.swift` | Pure Lightbox metrics, capture flight, camera reveal, rules, Debug demo gate |
 | `AssistantMomentumLanding` | `Views/Chat/AssistantMomentumLanding.swift` | Analytic springs + measured-launch momentum landing for scan → composer flights |
-| `GoalsEditorView` | `Views/Settings/GoalsEditorView.swift` | 4 goal inputs with derived calorie sanity check |
 
 ### First Log onboarding and Food Bank shelf status
 
@@ -138,4 +132,4 @@ In Preview and Debug, onboarding and Settings configure the same Assistant provi
 
 The Assistant message context menu renders a separate preview of the bubble. Its root supplies the transcript’s ChatService explicitly so photo thumbnail and viewer dependencies resolve when UIKit measures the detached preview.
 
-The What’s New sheet defaults to the 1.6 tab and keeps a 1.5 recap. Both Settings About screens can reopen it (hub row `settings.hub.about.whats-new`). `WhatsNewContent.highlights(for:environment:isPad:)` is the single, unit-tested list: iPad support appears only on iPad, and the scan handoff, composer, saved prompts and nutrient-goals rows follow their feature gates. The App Store’s longer version-specific copy lives in metadata/releases/1.6/en-US/whats-new.txt.
+The What’s New sheet defaults to the 1.6 tab and keeps a 1.5 recap. Settings → About can reopen it (hub row `settings.hub.about.whats-new`). `WhatsNewContent.highlights(for:isPad:)` is the single, unit-tested list: iPad support appears only on iPad; every other 1.6 row appears in every build. The App Store’s longer version-specific copy lives in metadata/releases/1.6/en-US/whats-new.txt.

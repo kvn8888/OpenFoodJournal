@@ -25,15 +25,6 @@ struct AssistantHistorySidebarTests {
         text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
-    // MARK: Feature gate
-
-    @Test("history sidebar is available in all builds")
-    func featureGate() {
-        #expect(AssistantHistoryFeature.isEnabled(in: .debug))
-        #expect(AssistantHistoryFeature.isEnabled(in: .preview))
-        #expect(AssistantHistoryFeature.isEnabled(in: .release))
-    }
-
     // MARK: Day headers
 
     @Test("a thread that lives entirely in today has no day headers")

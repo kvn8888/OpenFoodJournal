@@ -11,12 +11,6 @@ import Foundation
 import Observation
 import SwiftUI
 
-enum AssistantSavedPromptsFeature {
-    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
-        true
-    }
-}
-
 nonisolated struct AssistantSavedPrompt: Codable, Equatable, Hashable, Identifiable, Sendable {
     var id: UUID
     /// The exact selected text, including line breaks and emoji.

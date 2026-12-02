@@ -1,7 +1,7 @@
 // OpenFoodJournal — Assistant composer choreography math
 // AGPL-3.0 License
 //
-// Pure geometry and timing for the Preview/Debug Assistant composer:
+// Pure geometry and timing for the Assistant composer:
 //   • the `+` control growing into the attachment panel (one surface, one
 //     spring value),
 //   • the measured send path that carries draft photos and text from the
@@ -11,14 +11,6 @@
 
 import SwiftUI
 import ImageIO
-
-// MARK: - Feature gate
-
-enum AssistantComposerMotionFeature {
-    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
-        true
-    }
-}
 
 // MARK: - Layout metrics
 

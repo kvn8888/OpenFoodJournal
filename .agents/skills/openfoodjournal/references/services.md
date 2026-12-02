@@ -243,7 +243,7 @@ func clearAIDiagnostics() async
 | `write` | `func write(_ entry: NutritionEntry) async` | Backward-compatible wrapper that calls `sync(..., force: true)`; prefer `sync` with a `ModelContext`. |
 | `fetchActiveEnergy` | `func fetchActiveEnergy(for date: Date) async -> Double` | kcal burned that day |
 
-**Opt-in**: Controlled by `@AppStorage("healthkit.enabled")` in SettingsView. Auth restored on app launch if flag is true.
+**Opt-in**: Controlled by `@AppStorage("healthkit.enabled")` in Settings → Health & Connections. Auth restored on app launch if flag is true.
 
 **Sync contract**:
 - OpenFoodJournal remains the source of truth; HealthKit is a derived export target.

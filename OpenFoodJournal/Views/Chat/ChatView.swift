@@ -31,7 +31,6 @@ struct ChatView: View {
     @State private var showHealthSources = false
     @State private var dismissedKeyProvider: String?
     @State private var draft = ""
-    @State private var showThreadList = false
     @State private var temporaryStartFailed = false
     @AppStorage(AssistantComposerMenuExperiment.storageKey) private var menuExperimentRawValue = AssistantComposerMenuExperiment.custom.rawValue
 
@@ -40,7 +39,7 @@ struct ChatView: View {
     }
 
     private var temporaryChatAvailable: Bool {
-        OFJBuildEnvironment.current != .release && usesMotionComposer
+        OFJBuildEnvironment.current != .release
     }
 
     private var temporarySessionID: UUID? { chatService.temporarySession?.id }
@@ -54,19 +53,15 @@ struct ChatView: View {
     private var displayedMessageCount: Int { chatService.temporarySession?.messages.count ?? messages.count }
 
     @State private var editingMessageID: UUID?
-    /// Composer focus. The motion composer's UITextView binds to it directly;
-    /// the Release composer's TextField mirrors it through `legacyInputFocused`.
+    /// Composer focus. The motion composer's UITextView binds to it directly.
     @State private var inputFocused = false
-    @FocusState private var legacyInputFocused: Bool
     @AppStorage(ChatModelPreference.storageKey) private var chatModelPreferenceRawValue: String = ChatModelPreference.fast.rawValue
     @State private var composerState = AssistantComposerState()
     @State private var measuredComposerHeight: CGFloat = OFJLayout.assistantComposerRestingHeight + 36
-    @Namespace private var composerGlassNamespace
 
     // Attachment staging
     @State private var pendingAttachments: [ChatDraftAttachment] = []
     @State private var showPhotoPicker = false
-    @State private var showCameraPicker = false
     @State private var photoPickerItems: [PhotosPickerItem] = []
     @State private var showFileImporter = false
     /// Where staged photos came from when they arrived from a Journal scan;
@@ -75,9 +70,8 @@ struct ChatView: View {
     @State private var editLoadID = UUID()
     @State private var scanHandoffNotice: String?
 
-    // Motion composer (Preview/Debug): morphing `+` panel, in-app camera,
-    // and shared-element sends. See AssistantMotionComposer.swift.
-    private let usesMotionComposer = AssistantComposerMotionFeature.isEnabled()
+    // Motion composer: morphing `+` panel, in-app camera, and
+    // shared-element sends. See AssistantMotionComposer.swift.
     @State private var sendFlight = AssistantSendFlightCoordinator()
     @State private var composerFrames = AssistantComposerFrameStore()
     @State private var modeSurfaceVisible = false
@@ -96,9 +90,8 @@ struct ChatView: View {
     @State private var isPlayingComposerDemo = false
     #endif
 
-    // Saved prompts (Preview/Debug): saved from the field's edit menu and
-    // shown directly above the motion composer.
-    private let usesSavedPrompts = AssistantSavedPromptsFeature.isEnabled()
+    // Saved prompts: saved from the field's edit menu and shown directly
+    // above the motion composer.
     @Environment(AssistantSavedPromptStore.self) private var savedPrompts
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var composerText = AssistantComposerTextController()
@@ -117,8 +110,7 @@ struct ChatView: View {
         }
     }
 
-    // Previous-chats sidebar, day headers and send-time peek (Preview/Debug).
-    private let usesHistorySidebar = AssistantHistoryFeature.isEnabled()
+    // Previous-chats sidebar, day headers and send-time peek.
     @State private var sidebarProgress: CGFloat = 0
     @State private var sidebarTarget: CGFloat = 0
     @State private var sidebarMounted = false
@@ -190,7 +182,7 @@ struct ChatView: View {
                     chatBody
                 }
                 .onAppear { closeSidebarInstantly() }
-            } else if usesHistorySidebar {
+            } else {
                 chatBody
                     .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
                     .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
@@ -200,8 +192,6 @@ struct ChatView: View {
                     .onChange(of: isSelected) { _, selected in
                         if !selected { closeSidebarInstantly() }
                     }
-            } else {
-                chatBody
             }
         }
         .onChange(of: temporarySessionID) { _, sessionID in
@@ -227,12 +217,6 @@ struct ChatView: View {
         }
         .onChange(of: cameraRequest == nil) {
             focusComposerAfterCaptureIfReady()
-        }
-        .onChange(of: inputFocused) { _, focused in
-            if !usesMotionComposer, legacyInputFocused != focused { legacyInputFocused = focused }
-        }
-        .onChange(of: legacyInputFocused) { _, focused in
-            if !usesMotionComposer, inputFocused != focused { inputFocused = focused }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             setKeyboardVisible(true)
@@ -276,19 +260,13 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     if showsThreadColumn {
                         EmptyView()
-                    } else if usesHistorySidebar {
+                    } else {
                         Button {
                             openSidebar()
                         } label: {
                             Label("Show Chats", systemImage: "line.3.horizontal")
                         }
                         .accessibilityIdentifier("assistant.sidebar.open")
-                    } else {
-                        Button {
-                            showThreadList = true
-                        } label: {
-                            Label("Conversations", systemImage: "clock.arrow.circlepath")
-                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -320,9 +298,6 @@ struct ChatView: View {
                 #endif
             }
             .navigationDestination(isPresented: $showHealthSources) { HealthDisclaimerView() }
-            .sheet(isPresented: $showThreadList) {
-                ChatThreadListView(activeThread: $activeThread)
-            }
             .sheet(item: $calculatorReview, onDismiss: {
                 // Cancelled review = denial; the editor's onSaved already
                 // resolved the permission when the user actually saved.
@@ -355,13 +330,6 @@ struct ChatView: View {
             .onChange(of: photoPickerItems) {
                 loadPickedPhotos()
             }
-            .fullScreenCover(isPresented: $showCameraPicker) {
-                AssistantCameraPicker(
-                    onCapture: attachCapturedPhoto,
-                    onCancel: { showCameraPicker = false }
-                )
-                .ignoresSafeArea()
-            }
             .fileImporter(
                 isPresented: $showFileImporter,
                 allowedContentTypes: [.pdf]
@@ -390,9 +358,7 @@ struct ChatView: View {
             }
         }
         .onAppear {
-            if usesMotionComposer {
-                navigation.attachmentTransition.landingCornerRadius = AssistantMotionComposerMetrics.tileRadius
-            }
+            navigation.attachmentTransition.landingCornerRadius = AssistantMotionComposerMetrics.tileRadius
         }
         #if DEBUG
         .task(id: isSelected) {
@@ -448,7 +414,6 @@ struct ChatView: View {
             }
         }
         .onChange(of: composerState.overlay == .attachments) { _, isOpen in
-            guard usesMotionComposer else { return }
             syncAttachmentMenu(open: isOpen)
         }
         .onChange(of: composerState.isModelModeOverlayOpen) { _, open in
@@ -588,7 +553,7 @@ struct ChatView: View {
                                 liveRunCard
                                     // Reserve the run's layout, but don't put its
                                     // status surface behind the travelling message.
-                                    .opacity(usesMotionComposer && sendFlight.flight != nil ? 0 : 1)
+                                    .opacity(sendFlight.flight != nil ? 0 : 1)
                                     .id("active-run")
                             }
 
@@ -621,7 +586,7 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity)
                     .environment(\.assistantTimestampReveal, timestampReveal)
                 }
-                .modifier(AssistantOptionalGesture(enabled: usesHistorySidebar, gesture: transcriptPan))
+                .gesture(transcriptPan)
                 .assistantTracksCurrentDay($transcriptNow)
                 .scrollIndicators(.hidden)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -696,20 +661,7 @@ struct ChatView: View {
                     .zIndex(1)
                 }
 
-                // Anchored panels live directly above the composer in the same
-                // keyboard-aware bottom stack so their origin always tracks the
-                // live trigger position (resting, focused, or rotated).
-                VStack(spacing: OFJSpace.s8) {
-                    anchoredComposerOverlay
-                        .padding(.horizontal, 16)
-
-                    Group {
-                        if usesMotionComposer {
-                            motionInputBar
-                        } else {
-                            inputBar
-                        }
-                    }
+                motionInputBar
                     .onGeometryChange(for: CGFloat.self) { proxy in
                         proxy.size.height
                     } action: { newHeight in
@@ -718,12 +670,11 @@ struct ChatView: View {
                             measuredComposerHeight = clamped
                         }
                     }
-                }
-                .frame(maxWidth: transcriptMaxWidth)
-                .frame(maxWidth: .infinity)
-                .zIndex(2)
+                    .frame(maxWidth: transcriptMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .zIndex(2)
 
-                if composerCapabilities.attachments, usesMotionComposer, let menuGeometry {
+                if composerCapabilities.attachments, let menuGeometry {
                     AssistantAttachmentMorphSurface(
                         progress: menuProgress,
                         target: composerState.overlay == .attachments ? 1 : 0,
@@ -776,18 +727,13 @@ struct ChatView: View {
                 if stageSize != frame.size { stageSize = frame.size }
             }
             .overlay {
-                if usesMotionComposer {
-                    AssistantSendFlightLayer(coordinator: sendFlight)
-                }
+                AssistantSendFlightLayer(coordinator: sendFlight)
             }
             .environment(sendFlight)
             .animation(composerSoftnessAnimation, value: composerState.showsProgressiveSoftness)
             // The motion composer's attachment panel runs on its own springs;
             // only the model-mode panel uses the shared anchored animation.
-            .animation(composerAnchoredAnimation, value: usesMotionComposer
-                ? composerState.overlay == .modelMode
-                : composerState.overlay != .none)
-            .animation(composerAnchoredAnimation, value: usesMotionComposer ? false : composerState.overlay == .modelMode)
+            .animation(composerAnchoredAnimation, value: composerState.overlay == .modelMode)
         }
     }
 
@@ -1069,9 +1015,9 @@ struct ChatView: View {
             }
 
             // Keep the contextual scan suggestions when photos are staged.
-            let showStarters = (!AssistantScanHandoffFeature.isEnabled() || pendingAttachments.isEmpty)
+            let showStarters = pendingAttachments.isEmpty
                 && composerState.showsEmptyStateStarters && draft.isEmpty && editingMessageID == nil
-                && !(usesSavedPrompts && savedPrompts.startersHidden)
+                && !savedPrompts.startersHidden
             if showStarters {
                 VStack(spacing: 8) {
                     ForEach(AssistantStarterPrompt.defaults) { starter in
@@ -1097,30 +1043,25 @@ struct ChatView: View {
             .font(.subheadline)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-        if usesSavedPrompts {
-            // Tap fills the draft; touch and hold offers saving or hiding.
-            Menu {
-                Button { applyStarter(starter) } label: { Label("Use Prompt", systemImage: "text.insert") }
-                Button {
-                    withAnimation(composerSurfaceAnimation) { _ = savedPrompts.add(text: starter.text) }
-                } label: {
-                    Label("Save as Prompt", systemImage: "text.badge.plus")
-                }
-                Button { savedPrompts.startersHidden = true } label: {
-                    Label("Hide Suggestions", systemImage: "eye.slash")
-                }
+        // Tap fills the draft; touch and hold offers saving or hiding.
+        Menu {
+            Button { applyStarter(starter) } label: { Label("Use Prompt", systemImage: "text.insert") }
+            Button {
+                withAnimation(composerSurfaceAnimation) { _ = savedPrompts.add(text: starter.text) }
             } label: {
-                label
-            } primaryAction: {
-                applyStarter(starter)
+                Label("Save as Prompt", systemImage: "text.badge.plus")
             }
-            .menuIndicator(.hidden)
-            .buttonStyle(.glass)
-            .accessibilityHint("Fills your message without sending. Touch and hold for more options.")
-        } else {
-            Button { applyStarter(starter) } label: { label }
-                .buttonStyle(.glass)
+            Button { savedPrompts.startersHidden = true } label: {
+                Label("Hide Suggestions", systemImage: "eye.slash")
+            }
+        } label: {
+            label
+        } primaryAction: {
+            applyStarter(starter)
         }
+        .menuIndicator(.hidden)
+        .buttonStyle(.glass)
+        .accessibilityHint("Fills your message without sending. Touch and hold for more options.")
     }
 
     private func applyStarter(_ starter: AssistantStarterPrompt) {
@@ -1158,206 +1099,7 @@ struct ChatView: View {
 
     // MARK: - Input Bar
 
-    @ViewBuilder
-    private var anchoredComposerOverlay: some View {
-        switch composerState.overlay {
-        case .none:
-            EmptyView()
-        case .attachments where usesMotionComposer:
-            // The motion composer's `+` grows into its own panel surface.
-            EmptyView()
-        case .attachments:
-            AssistantAttachmentActionPanel(
-                canAttachCamera: remainingImageAttachmentSlots > 0
-                    && UIImagePickerController.isSourceTypeAvailable(.camera),
-                canAttachPhoto: remainingImageAttachmentSlots > 0,
-                remainingImageSlots: remainingImageAttachmentSlots,
-                onTakePhoto: {
-                    dismissComposerOverlay()
-                    showCameraPicker = true
-                },
-                onPhotoLibrary: {
-                    dismissComposerOverlay()
-                    showPhotoPicker = true
-                },
-                onAttachPDF: {
-                    dismissComposerOverlay()
-                    showFileImporter = true
-                },
-                onDismiss: dismissComposerOverlay
-            )
-        case .modelMode:
-            EmptyView()
-        }
-    }
-
-    private var inputBar: some View {
-        VStack(spacing: 6) {
-            if composerState.showsScanSuggestionTray,
-               let scanHandoffContext,
-               scanHandoffContext.isVisible(with: pendingAttachments) {
-                AssistantScanSuggestionTray(
-                    context: scanHandoffContext,
-                    imageLimit: Self.maximumImageAttachments,
-                    onSelect: applySuggestion,
-                    onDismiss: {
-                        withAnimation(composerSurfaceAnimation) {
-                            self.scanHandoffContext = nil
-                        }
-                    }
-                )
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .opacity.combined(with: .move(edge: .bottom))
-                )
-            }
-
-            GlassEffectContainer(spacing: 8) {
-                HStack(alignment: .bottom, spacing: 8) {
-                    Button {
-                        toggleComposerOverlay(.attachments)
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.body.weight(.semibold))
-                            .rotationEffect(.degrees(
-                                reduceMotion ? 0 : composerState.attachmentTriggerRotationDegrees
-                            ))
-                            .animation(composerAnchoredAnimation, value: composerState.overlay)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(
-                        width: OFJLayout.assistantComposerRestingHeight,
-                        height: OFJLayout.assistantComposerRestingHeight
-                    )
-                    .contentShape(Circle())
-                    .glassEffect(
-                        composerState.overlay == .attachments
-                            ? .regular.tint(Color.accentColor.opacity(0.22)).interactive()
-                            : .regular.interactive(),
-                        in: .circle
-                    )
-                    .glassEffectID("composer.add", in: composerGlassNamespace)
-                    .ofjPreservesKeyboardFocus()
-                    .disabled(chatService.isStreaming)
-                    .accessibilityLabel(
-                        composerState.overlay == .attachments
-                            ? "Close attachment menu"
-                            : "Add attachment"
-                    )
-                    .accessibilityIdentifier("assistant.attach")
-
-                    // Continuous morphing composer surface: keeps one stable
-                    // TextField identity across compact, focused, editing, and
-                    // attachment states so first responder and cursor never drop.
-                    VStack(alignment: .leading, spacing: 0) {
-                        if editingMessageID != nil {
-                            editingHeaderRow
-                                .transition(composerContentTransition)
-                        }
-
-                        if !pendingAttachments.isEmpty {
-                            Group {
-                                if AssistantScanHandoffFeature.isEnabled() {
-                                    AssistantComposerAttachmentStrip(
-                                        attachments: pendingAttachments,
-                                        scanContext: scanHandoffContext,
-                                        transition: navigation.attachmentTransition,
-                                        isSoftened: composerState.softensUnderlyingAttachments,
-                                        onRemove: removePendingAttachment
-                                    )
-                                } else {
-                                    legacyPendingAttachmentsRow
-                                }
-                            }
-                            .padding(.horizontal, OFJSpace.s12)
-                            .padding(.top, editingMessageID == nil ? OFJSpace.s8 : OFJSpace.s4)
-                            .padding(.bottom, OFJSpace.s4)
-                            .transition(composerContentTransition)
-                        }
-
-                        HStack(alignment: .bottom, spacing: OFJSpace.s6) {
-                            TextField("Ask about your nutrition…", text: composerDraft, axis: .vertical)
-                                .lineLimit(1...5)
-                                .focused($legacyInputFocused)
-                                .padding(.vertical, 12)
-                                .accessibilityIdentifier("assistant.input")
-
-                            if !chatService.isStreaming {
-                                modelModeTrigger
-                            }
-                        }
-                        .padding(.leading, 14)
-                        .padding(.trailing, chatService.isStreaming ? 14 : 8)
-                        .frame(minHeight: OFJLayout.assistantComposerRestingHeight)
-                    }
-                    .clipShape(
-                        .rect(cornerRadius: composerState.composerCornerRadius, style: .continuous)
-                    )
-                    .glassEffect(
-                        .regular.interactive(),
-                        in: .rect(cornerRadius: composerState.composerCornerRadius)
-                    )
-                    .glassEffectID("composer.surface", in: composerGlassNamespace)
-
-                    if chatService.isStreaming {
-                        Button {
-                            chatService.cancelCurrentRun()
-                        } label: {
-                            Image(systemName: "stop.fill")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.red)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(
-                            width: OFJLayout.assistantComposerRestingHeight,
-                            height: OFJLayout.assistantComposerRestingHeight
-                        )
-                        .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
-                        .glassEffectID("composer.primary", in: composerGlassNamespace)
-                        .glassEffectTransition(.matchedGeometry)
-                        .accessibilityLabel("Stop Assistant")
-                        .accessibilityIdentifier("assistant.stop")
-                    } else {
-                        Button {
-                            sendMessage(draft)
-                        } label: {
-                            Image(systemName: "arrow.up")
-                                .font(.body.weight(.bold))
-                        }
-                        .buttonStyle(.plain)
-                        .frame(
-                            width: OFJLayout.assistantComposerRestingHeight,
-                            height: OFJLayout.assistantComposerRestingHeight
-                        )
-                        .contentShape(Circle())
-                        .glassEffect(
-                            .regular.tint(Color.accentColor.opacity(0.35)).interactive(),
-                            in: .circle
-                        )
-                        .glassEffectID("composer.primary", in: composerGlassNamespace)
-                        .glassEffectTransition(.matchedGeometry)
-                        .disabled(sendDisabled)
-                        .opacity(sendDisabled ? 0.5 : 1)
-                        .accessibilityIdentifier("assistant.send")
-                    }
-                }
-            }
-            .animation(composerSurfaceAnimation, value: composerState.surfaceMode)
-            .animation(composerSurfaceAnimation, value: editingMessageID != nil)
-            .animation(composerSurfaceAnimation, value: pendingAttachments.count)
-            .animation(composerSurfaceAnimation, value: chatService.isStreaming)
-            .sensoryFeedback(.impact(flexibility: .soft), trigger: composerState.overlay)
-
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
-        .animation(composerOpacityAnimation, value: composerState.showsScanSuggestionTray)
-    }
-
-    // MARK: - Motion composer (Preview/Debug)
+    // MARK: - Input Bar
 
     private var motionInputBar: some View {
         let scope = temporarySessionID
@@ -1454,14 +1196,14 @@ struct ChatView: View {
     }
 
     private var savePromptAction: ((String) -> Void)? {
-        guard usesSavedPrompts, composerCapabilities.savedPrompts else { return nil }
+        guard composerCapabilities.savedPrompts else { return nil }
         return { text in saveSelectionAsPrompt(text) }
     }
 
     /// Hidden on a short landscape screen while typing, where the keyboard
     /// leaves no room for an extra row above the composer.
     private var showsSavedPromptsBar: Bool {
-        composerCapabilities.savedPrompts && usesSavedPrompts && !savedPrompts.prompts.isEmpty
+        composerCapabilities.savedPrompts && !savedPrompts.prompts.isEmpty
             && !(keyboardVisible && verticalSizeClass == .compact)
     }
 
@@ -1775,99 +1517,6 @@ struct ChatView: View {
         inputFocused = false
     }
 
-    private var editingHeaderRow: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: OFJSpace.s8) {
-                Label("Editing message", systemImage: "pencil")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel", action: cancelEditing)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(.horizontal, OFJSpace.s8)
-                    .padding(.vertical, OFJSpace.s4)
-                    .contentShape(Capsule())
-                    .ofjPreservesKeyboardFocus()
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, OFJSpace.s8)
-            .padding(.bottom, OFJSpace.s6)
-            .accessibilityIdentifier("assistant.editing-message")
-
-            Divider()
-                .overlay(Color.secondary.opacity(0.2))
-                .padding(.horizontal, 12)
-        }
-    }
-
-    private var modelModeTrigger: some View {
-        let isHighlighted = selectedModelPreference == .smart || composerState.isModelModeOverlayOpen
-        return Button {
-            toggleComposerOverlay(.modelMode)
-        } label: {
-            HStack(spacing: OFJSpace.s4) {
-                Image(systemName: selectedModelPreference.composerSymbol)
-                    .font(.caption2.weight(.semibold))
-                Text(selectedModelPreference.displayName)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isHighlighted ? Color.accentColor : .secondary)
-            .padding(.horizontal, OFJSpace.s8)
-            .padding(.vertical, OFJSpace.s6)
-            .background(
-                (isHighlighted ? Color.accentColor : Color.secondary).opacity(
-                    composerState.isModelModeOverlayOpen ? 0.20 : 0.12
-                ),
-                in: Capsule()
-            )
-            .frame(minHeight: OFJLayout.minimumHitTarget)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .ofjPreservesKeyboardFocus()
-        .accessibilityLabel("Assistant mode, \(selectedModelPreference.displayName)")
-        .accessibilityHint("Choose between Fast and Smart reasoning modes")
-        .accessibilityIdentifier("assistant.model-mode")
-        .anchorPreference(key: AssistantModelChipAnchor.self, value: .bounds) { $0 }
-    }
-
-    private var legacyPendingAttachmentsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(pendingAttachments) { attachment in
-                    HStack(spacing: 6) {
-                        if attachment.isImage, let image = UIImage(data: attachment.data) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 28, height: 28)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        } else {
-                            Image(systemName: "doc.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(attachment.isImage ? "Photo" : attachment.filename)
-                            .font(.caption)
-                            .lineLimit(1)
-                        Button {
-                            pendingAttachments.removeAll { $0.id == attachment.id }
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .glassEffect(in: .capsule)
-                }
-            }
-        }
-    }
-
     private var composerSurfaceAnimation: Animation? {
         OFJMotion.resolved(OFJMotion.composerSurfaceSpring, reduceMotion: reduceMotion)
     }
@@ -1882,10 +1531,6 @@ struct ChatView: View {
 
     private var composerOpacityAnimation: Animation {
         OFJMotion.resolvedOpacity(reduceMotion: reduceMotion)
-    }
-
-    private var composerContentTransition: AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
     }
 
     private func toggleComposerOverlay(_ target: AssistantComposerOverlay) {
@@ -1974,22 +1619,6 @@ struct ChatView: View {
                     ))
                 }
             }
-        }
-    }
-
-    private func attachCapturedPhoto(_ image: UIImage) {
-        defer { showCameraPicker = false }
-        guard remainingImageAttachmentSlots > 0,
-              let sourceData = image.jpegData(compressionQuality: 0.9),
-              let jpeg = ChatService.downscaledJPEG(from: sourceData)
-        else { return }
-
-        withAnimation(composerSurfaceAnimation) {
-            pendingAttachments.append(ChatDraftAttachment(
-                data: jpeg,
-                mimeType: "image/jpeg",
-                filename: "camera-photo.jpg"
-            ))
         }
     }
 
@@ -2109,10 +1738,6 @@ struct ChatView: View {
         draft = prompt
     }
 
-    private func sendMessage(_ text: String) {
-        _ = submitDraft(text)
-    }
-
     /// Persists and starts the run through ChatService; on acceptance clears
     /// the composer and returns the new user message's ID.
     @discardableResult
@@ -2205,7 +1830,7 @@ struct ChatView: View {
         inputFocused = false
     }
 
-    // MARK: - Previous-chats sidebar (Preview/Debug)
+    // MARK: - Previous-chats sidebar
 
     private var sidebarTravel: CGFloat {
         AssistantSidebarMotion.travel(forWidth: stageSize.width)
@@ -2526,8 +2151,6 @@ private struct ScopedChatTranscript: View {
     @Query private var messages: [ChatMessage]
     @Query private var runs: [ChatAgentRun]
     @State private var infoMessage: ChatMessage?
-    // Day headers and send-time peek (Preview/Debug).
-    private let showsHistoryChrome = AssistantHistoryFeature.isEnabled()
     let now: Date
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
@@ -2559,22 +2182,18 @@ private struct ScopedChatTranscript: View {
     /// with the day header each one starts, if any.
     var body: some View {
         let rows = AssistantActivityRow.project(messages)
-        let headers = showsHistoryChrome ? AssistantTranscriptDates.headers(
+        let headers = AssistantTranscriptDates.headers(
             for: rows.map { (id: $0.id, date: $0.message.timestamp) },
             now: now,
             calendar: AssistantTranscriptDates.calendar(calendar, timeZone: timeZone)
-        ) : [:]
+        )
         ForEach(rows) { row in
             if let day = headers[row.id] {
                 AssistantDayHeader(day: day, now: now)
             }
             if row.calls.isEmpty {
-                if showsHistoryChrome {
-                    chatMessageRow(row.message)
-                        .modifier(AssistantTimestampPeekRow(date: row.message.timestamp, isUser: row.message.role == .user))
-                } else {
-                    chatMessageRow(row.message)
-                }
+                chatMessageRow(row.message)
+                    .modifier(AssistantTimestampPeekRow(date: row.message.timestamp, isUser: row.message.role == .user))
             } else {
                 let runID = row.calls.first?.record.runID ?? row.message.runID
                 AssistantToolActivity(calls: row.calls, run: runs.first { $0.id == runID })
@@ -2802,12 +2421,12 @@ struct ChatBubble: View {
     let message: ChatMessage
     var menu: (() -> AnyView)? = nil
 
-    /// Present while the motion composer is active; destinations report
-    /// their frames to it and stay hidden until their copy lands.
+    /// Destinations report their frames to the send-flight coordinator and
+    /// stay hidden until their copy lands.
     @Environment(AssistantSendFlightCoordinator.self) private var sendFlight: AssistantSendFlightCoordinator?
 
     var body: some View {
-        if message.role == .user, AssistantComposerMotionFeature.isEnabled() {
+        if message.role == .user {
             motionUserBody
         } else {
             bubbleContent
@@ -2816,7 +2435,7 @@ struct ChatBubble: View {
         }
     }
 
-    // MARK: Motion composer destinations (Preview/Debug)
+    // MARK: Motion composer destinations
 
     /// Photos sit outside the text bubble, right-aligned, at their own
     /// aspect; the text bubble follows. Each is the landing target of the
@@ -2926,186 +2545,3 @@ struct ChatBubble: View {
 }
 
 // MARK: - Tool Activity Chip
-
-// MARK: - Thread List
-
-struct ChatThreadListView: View {
-    @Binding var activeThread: ChatThread?
-    @Environment(ChatService.self) private var chatService
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
-
-    @Query(sort: \ChatThread.updatedAt, order: .reverse)
-    private var threads: [ChatThread]
-    @Query(sort: \ChatAttachment.createdAt, order: .reverse)
-    private var attachments: [ChatAttachment]
-
-    /// Threads that have at least one message — lazily created empties from
-    /// "New Conversation" taps are hidden until used.
-    private var visibleThreads: [ChatThread] {
-        threads.filter { !($0.messages ?? []).isEmpty }
-    }
-
-    private var libraryAttachments: [ChatAttachment] {
-        attachments.filter { $0.message?.thread != nil }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if visibleThreads.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Conversations", systemImage: "bubble.left.and.bubble.right")
-                    } description: {
-                        Text("Past conversations with the Assistant appear here.")
-                    }
-                } else {
-                    List {
-                        if !libraryAttachments.isEmpty {
-                            Section("Images & Files") {
-                                attachmentLibrary
-                                    .listRowInsets(EdgeInsets(
-                                        top: OFJSpace.s6,
-                                        leading: OFJSpace.s16,
-                                        bottom: OFJSpace.s8,
-                                        trailing: OFJSpace.s16
-                                    ))
-                            }
-                        }
-
-                        ForEach(visibleThreads) { thread in
-                            HStack(spacing: OFJSpace.s8) {
-                                Button {
-                                    open(thread)
-                                } label: {
-                                    threadRow(thread)
-                                }
-                                .buttonStyle(.plain)
-
-                                Menu {
-                                    Button {
-                                        Task { await chatService.regenerateTitle(in: thread) }
-                                    } label: {
-                                        Label("Regenerate Title", systemImage: "sparkles")
-                                    }
-                                    .disabled(chatService.titleGenerationThreadIDs.contains(thread.id))
-
-                                    Divider()
-
-                                    Button(role: .destructive) {
-                                        delete(thread)
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
-                                } label: {
-                                    Group {
-                                        if chatService.titleGenerationThreadIDs.contains(thread.id) {
-                                            ProgressView().controlSize(.small)
-                                        } else {
-                                            Image(systemName: "ellipsis")
-                                        }
-                                    }
-                                    .frame(
-                                        minWidth: OFJLayout.minimumHitTarget,
-                                        minHeight: OFJLayout.minimumHitTarget
-                                    )
-                                }
-                                .accessibilityLabel("Conversation actions")
-                            }
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    delete(thread)
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
-                        }
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .navigationTitle("Conversations")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private var attachmentLibrary: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: OFJSpace.s8) {
-                ForEach(libraryAttachments) { attachment in
-                    Button {
-                        if let thread = attachment.message?.thread {
-                            open(thread)
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: OFJSpace.s4) {
-                            if attachment.isImage {
-                                AssistantStoredPhoto(attachment: attachment, fill: true, opensOriginal: false)
-                                    .frame(width: 76, height: 64)
-                                    .clipped()
-                            } else {
-                                Image(systemName: attachment.isPDF ? "doc.richtext.fill" : "doc.fill")
-                                    .font(.title2)
-                                    .frame(width: 76, height: 64)
-                                    .background(Color.secondary.opacity(0.10))
-                            }
-
-                            Text(attachment.isImage ? "Photo" : attachment.filename)
-                                .font(.caption2)
-                                .lineLimit(1)
-                                .frame(width: 76, alignment: .leading)
-                        }
-                        .compositingGroup()
-                        .clipShape(.rect(cornerRadius: OFJRadius.badge))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        attachment.isImage
-                            ? "Open conversation containing photo"
-                            : "Open conversation containing \(attachment.filename)"
-                    )
-                }
-            }
-        }
-    }
-
-    private func threadRow(_ thread: ChatThread) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(thread.displayTitle)
-                    .font(.body)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                Text(thread.updatedAt.formatted(.relative(presentation: .named)))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if chatService.activeThreadID == thread.id {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel("Assistant active")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
-    private func delete(_ thread: ChatThread) {
-        if activeThread == thread {
-            activeThread = nil
-        }
-        chatService.deleteConversation(thread)
-    }
-
-    private func open(_ thread: ChatThread) {
-        activeThread = thread
-        dismiss()
-    }
-}

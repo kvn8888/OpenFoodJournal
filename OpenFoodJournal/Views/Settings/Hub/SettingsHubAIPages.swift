@@ -225,24 +225,22 @@ struct SettingsHubAssistantPage: View {
                 }
             }
 
-            if AssistantSavedPromptsFeature.isEnabled() {
-                SettingsHubModule("Instructions & prompts") {
-                    SettingsHubNavigationRow(
-                        icon: .code,
-                        title: "Instructions",
-                        value: customInstructionsEnabled && AssistantCustomInstructions.resolved(customInstructionsText) != nil
-                            ? "Custom" : "Default",
-                        route: .assistantInstructions,
-                        identifier: "settings.assistant.instructions"
-                    )
-                    SettingsHubNavigationRow(
-                        icon: .journal,
-                        title: "Saved prompts",
-                        value: "\(savedPrompts.prompts.count)",
-                        route: .savedPrompts,
-                        identifier: "settings.assistant.saved-prompts"
-                    )
-                }
+            SettingsHubModule("Instructions & prompts") {
+                SettingsHubNavigationRow(
+                    icon: .code,
+                    title: "Instructions",
+                    value: customInstructionsEnabled && AssistantCustomInstructions.resolved(customInstructionsText) != nil
+                        ? "Custom" : "Default",
+                    route: .assistantInstructions,
+                    identifier: "settings.assistant.instructions"
+                )
+                SettingsHubNavigationRow(
+                    icon: .journal,
+                    title: "Saved prompts",
+                    value: "\(savedPrompts.prompts.count)",
+                    route: .savedPrompts,
+                    identifier: "settings.assistant.saved-prompts"
+                )
             }
         }
         .onAppear {

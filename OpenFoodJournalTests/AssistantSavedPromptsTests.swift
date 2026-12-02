@@ -140,13 +140,11 @@ struct AssistantSavedPromptsTests {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(" Be terse. ", forKey: AssistantCustomInstructions.textKey)
-        #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == nil)
+        #expect(AssistantCustomInstructions.activeOverride(in: defaults) == nil)
         defaults.set(true, forKey: AssistantCustomInstructions.enabledKey)
-        #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == "Be terse.")
-        #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .debug) == "Be terse.")
-        #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .release) == "Be terse.")
+        #expect(AssistantCustomInstructions.activeOverride(in: defaults) == "Be terse.")
         defaults.set(" \n ", forKey: AssistantCustomInstructions.textKey)
-        #expect(AssistantCustomInstructions.activeOverride(in: defaults, environment: .preview) == nil)
+        #expect(AssistantCustomInstructions.activeOverride(in: defaults) == nil)
     }
 
     @Test(arguments: [AssistantProvider.gemini, .openAI, .anthropic, .azureOpenAI, .openRouter, .museSpark])

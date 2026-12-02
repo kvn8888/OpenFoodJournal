@@ -45,10 +45,8 @@ struct ScanCameraControls: View {
     let availableZoomLevels: [CameraZoomLevel]
     let torchOn: Bool
     let torchAvailable: Bool
-    let canRetry: Bool
     let isBusy: Bool
     let onExit: () -> Void
-    let onRetry: () -> Void
     let onZoom: (CameraZoomLevel) -> Void
     let onTorch: () -> Void
     let onCapture: () -> Void
@@ -75,22 +73,6 @@ struct ScanCameraControls: View {
                 )
 
                 Spacer()
-
-                if canRetry {
-                    CameraGlassIconButton(
-                        symbol: "arrow.clockwise",
-                        accessibilityLabel: "Retry last scan",
-                        isDisabled: isBusy,
-                        action: onRetry
-                    )
-                } else {
-                    Color.clear
-                        .frame(
-                            width: OFJLayout.cameraTopControlSize,
-                            height: OFJLayout.cameraTopControlSize
-                        )
-                        .accessibilityHidden(true)
-                }
             }
         }
         .padding(.horizontal, OFJLayout.cameraTopBarInset)
@@ -334,10 +316,8 @@ private struct ScanCameraControlsPreview: View {
                 availableZoomLevels: CameraZoomLevel.allCases,
                 torchOn: torchOn,
                 torchAvailable: true,
-                canRetry: true,
                 isBusy: false,
                 onExit: {},
-                onRetry: {},
                 onZoom: { zoom = $0 },
                 onTorch: { torchOn.toggle() },
                 onCapture: {},
