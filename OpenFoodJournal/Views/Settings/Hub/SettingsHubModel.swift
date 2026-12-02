@@ -1,4 +1,4 @@
-// OpenFoodJournal — Modular Hub Settings: gate, tokens and pure models
+// OpenFoodJournal — Modular Hub Settings: tokens and pure models
 // AGPL-3.0 License
 //
 // Everything in this file is UI-free math or vocabulary so the hub's root
@@ -6,14 +6,6 @@
 
 import SwiftUI
 import UIKit
-
-// MARK: - Feature gate
-
-enum SettingsHubFeature {
-    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
-        true
-    }
-}
 
 // MARK: - Layout tokens
 
@@ -493,10 +485,8 @@ enum SettingsHubSearchIndex {
         if environment != .release {
             entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
         }
-        if AssistantSavedPromptsFeature.isEnabled(in: environment) {
-            entries.append(.init(icon: .code, title: "Assistant instructions", crumb: "Assistant", route: .assistantInstructions, keywords: "system prompt custom default persona rules restore"))
-            entries.append(.init(icon: .journal, title: "Saved prompts", crumb: "Assistant", route: .savedPrompts, keywords: "prompt shortcut reorder rename icon starter suggestions"))
-        }
+        entries.append(.init(icon: .code, title: "Assistant instructions", crumb: "Assistant", route: .assistantInstructions, keywords: "system prompt custom default persona rules restore"))
+        entries.append(.init(icon: .journal, title: "Saved prompts", crumb: "Assistant", route: .savedPrompts, keywords: "prompt shortcut reorder rename icon starter suggestions"))
         #if PREVIEW
         if environment == .preview {
             entries.append(.init(icon: .journal, title: "Add sample journal", crumb: "Build environment", route: .environment, keywords: "seed demo mock data history"))

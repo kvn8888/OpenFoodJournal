@@ -43,21 +43,16 @@ struct WhatsNewHighlight: Identifiable, Sendable {
     var isFeatured: Bool { illustration != nil }
 }
 
-/// The highlights for each release, filtered by device and by the feature
-/// gates that decide whether a capability exists in this build.
+/// The highlights for each release, filtered by device.
 enum WhatsNewContent {
-    static func highlights(
-        for release: WhatsNewRelease,
-        environment: OFJBuildEnvironment = .current,
-        isPad: Bool
-    ) -> [WhatsNewHighlight] {
+    static func highlights(for release: WhatsNewRelease, isPad: Bool) -> [WhatsNewHighlight] {
         switch release {
-        case .v1_6: current(environment: environment, isPad: isPad)
+        case .v1_6: current(isPad: isPad)
         case .v1_5: previous
         }
     }
 
-    private static func current(environment: OFJBuildEnvironment, isPad: Bool) -> [WhatsNewHighlight] {
+    private static func current(isPad: Bool) -> [WhatsNewHighlight] {
         var items: [WhatsNewHighlight] = [
             WhatsNewHighlight(
                 id: "background-assistant", symbol: "WhatsNewBackground", illustration: "WhatsNewArtBackground",
@@ -77,34 +72,26 @@ enum WhatsNewContent {
             tint: .green, title: "Food Bank is now Saved Foods",
             detail: "Search by brand and food together. Try the words in either order, even in the archive."
         ))
-        if AssistantScanHandoffFeature.isEnabled(in: environment) {
-            items.append(WhatsNewHighlight(
-                id: "scan-handoff", symbol: "WhatsNewScanAsk",
-                tint: .blue, title: "Ask about a meal or label",
-                detail: "Review your photos, add another angle, then send them to an Assistant draft. Add a question before you hit Send."
-            ))
-        }
-        if AssistantComposerMotionFeature.isEnabled(in: environment) {
-            items.append(WhatsNewHighlight(
-                id: "composer", symbol: "WhatsNewComposer",
-                tint: .cyan, title: "New controls in the composer",
-                detail: "Tap + for attachments or Fast/Smart to switch modes. Each menu opens from its button. Photos move from the camera into your draft, then into the conversation when you send."
-            ))
-        }
-        if AssistantSavedPromptsFeature.isEnabled(in: environment) {
-            items.append(WhatsNewHighlight(
-                id: "saved-prompts", symbol: "WhatsNewSavedPrompt",
-                tint: .purple, title: "Keep a prompt you use often",
-                detail: "Select text in the composer and choose Save as Prompt. Tap it to use it again, or touch and hold to rename or reorder it."
-            ))
-        }
-        if SettingsHubFeature.isEnabled(in: environment) {
-            items.append(WhatsNewHighlight(
-                id: "nutrient-goals", symbol: "WhatsNewGoals",
-                tint: .orange, title: "Set your own nutrient goals",
-                detail: "Open Goals & Meals in Settings to set daily targets for nutrients such as sodium. In Appearance, choose the colors for your Journal and calendar rings."
-            ))
-        }
+        items.append(WhatsNewHighlight(
+            id: "scan-handoff", symbol: "WhatsNewScanAsk",
+            tint: .blue, title: "Ask about a meal or label",
+            detail: "Review your photos, add another angle, then send them to an Assistant draft. Add a question before you hit Send."
+        ))
+        items.append(WhatsNewHighlight(
+            id: "composer", symbol: "WhatsNewComposer",
+            tint: .cyan, title: "New controls in the composer",
+            detail: "Tap + for attachments or Fast/Smart to switch modes. Each menu opens from its button. Photos move from the camera into your draft, then into the conversation when you send."
+        ))
+        items.append(WhatsNewHighlight(
+            id: "saved-prompts", symbol: "WhatsNewSavedPrompt",
+            tint: .purple, title: "Keep a prompt you use often",
+            detail: "Select text in the composer and choose Save as Prompt. Tap it to use it again, or touch and hold to rename or reorder it."
+        ))
+        items.append(WhatsNewHighlight(
+            id: "nutrient-goals", symbol: "WhatsNewGoals",
+            tint: .orange, title: "Set your own nutrient goals",
+            detail: "Open Goals & Meals in Settings to set daily targets for nutrients such as sodium. In Appearance, choose the colors for your Journal and calendar rings."
+        ))
         items.append(WhatsNewHighlight(
             id: "siri", symbol: "WhatsNewSiri",
             tint: .pink, title: "Log a serving with Siri",

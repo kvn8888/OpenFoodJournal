@@ -8,9 +8,9 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
-/// The app settings carried in a JSON backup. Keys and defaults mirror the
-/// production `SettingsView` declarations exactly so export and import stay
-/// interchangeable between the two Settings surfaces.
+/// The app settings carried in a JSON backup. Keys and defaults must match
+/// the `@AppStorage` declarations elsewhere in the app so a backup restores
+/// exactly what each screen reads.
 struct SettingsHubBackupSettings: DynamicProperty {
     @AppStorage(OFJAccentTheme.storageKey) var accentTheme = OFJAccentTheme.defaultTheme.rawValue
     @AppStorage(AIProviderSettings.providerKey) var aiProvider = AIProviderSettings.defaultProvider.rawValue
@@ -165,6 +165,7 @@ struct SettingsHubDataPage: View {
     @State private var importSummary: BackupImportSummary?
     @State private var errorMessage: String?
     @State private var confirmClearDiagnostics = false
+    @State private var exportFile: SettingsHubExportFile?
 
     var body: some View {
         SettingsHubPage(title: "Data & Backup") {
@@ -172,6 +173,18 @@ struct SettingsHubDataPage: View {
             SettingsHubModule("Export") {
                 SettingsHubActionRow(icon: .export, title: "Export spreadsheet (CSV)", subtitle: "For analysis. Not a restorable backup.", tone: .standard, action: exportCSV)
                 SettingsHubActionRow(icon: .data, title: "Export backup", subtitle: "Restorable JSON backup of your journal and saved foods.", tone: .standard, action: exportBackup)
+            }
+            // The system Save panel handles iPhone and iPad presentation. It
+            // sits on its own view, apart from the page's backup importer.
+            .fileExporter(
+                isPresented: Binding(get: { exportFile != nil }, set: { if !$0 { exportFile = nil } }),
+                document: exportFile,
+                contentType: exportFile?.contentType ?? .json,
+                defaultFilename: exportFile?.filename
+            ) { result in
+                if case .failure(let error) = result {
+                    errorMessage = error.localizedDescription
+                }
             }
             SettingsHubModule("Restore", footer: "Importing the same backup again updates existing data instead of duplicating it. API keys are never part of a backup.") {
                 SettingsHubActionRow(icon: .import, title: "Import backup…", tone: .standard) {
@@ -241,17 +254,21 @@ struct SettingsHubDataPage: View {
             showNoDataAlert = true
             return
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenFoodJournal-Spreadsheet.csv")
-        guard (try? csv.write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
-        SettingsHubShareSheet.present(url)
+        exportFile = SettingsHubExportFile(
+            data: Data(csv.utf8),
+            contentType: .commaSeparatedText,
+            filename: "OpenFoodJournal-Spreadsheet.csv"
+        )
     }
 
     private func exportBackup() {
         do {
             let data = try nutritionStore.exportBackup(goals: goals, appSettings: backupSettings.record(mealTimes: mealTimeSettings))
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenFoodJournal-Backup.json")
-            try data.write(to: url, options: .atomic)
-            SettingsHubShareSheet.present(url)
+            exportFile = SettingsHubExportFile(
+                data: data,
+                contentType: .json,
+                filename: "OpenFoodJournal-Backup.json"
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -263,9 +280,11 @@ struct SettingsHubDataPage: View {
                 showNoLogsAlert = true
                 return
             }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenFoodJournal-AI-Logs.csv")
-            guard (try? csv.write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
-            SettingsHubShareSheet.present(url)
+            exportFile = SettingsHubExportFile(
+                data: Data(csv.utf8),
+                contentType: .commaSeparatedText,
+                filename: "OpenFoodJournal-AI-Logs.csv"
+            )
         }
     }
 
@@ -292,11 +311,30 @@ struct SettingsHubDataPage: View {
     }
 }
 
-enum SettingsHubShareSheet {
-    static func present(_ url: URL) {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
-              var presenter = scene.keyWindow?.rootViewController else { return }
-        while let presented = presenter.presentedViewController { presenter = presented }
-        presenter.present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
+/// A generated export handed to the system Save panel through
+/// `fileExporter`. The bytes are produced before the panel opens, so errors
+/// and empty exports are still reported on the Settings page.
+nonisolated struct SettingsHubExportFile: FileDocument {
+    static let readableContentTypes: [UTType] = [.json, .commaSeparatedText]
+
+    let data: Data
+    let contentType: UTType
+    let filename: String
+
+    init(data: Data, contentType: UTType, filename: String) {
+        self.data = data
+        self.contentType = contentType
+        self.filename = filename
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.init(data: data, contentType: configuration.contentType, filename: configuration.file.filename ?? "")
+    }
+
+    func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }

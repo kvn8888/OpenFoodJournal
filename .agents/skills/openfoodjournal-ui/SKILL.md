@@ -133,11 +133,11 @@ See the `swiftui-liquid-glass` skill for the complete Liquid Glass API reference
 
 Each tab wraps its content in `NavigationStack`.
 
-Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `NavigationLink` and pushes Settings on the Journal's existing stack. `SettingsView` must not create a nested `NavigationStack`; previews or other standalone hosts wrap it when needed.
+Settings is not a root tab. `DailyLogView` owns a top-right Settings toolbar `NavigationLink` and pushes Settings on the Journal's existing stack. `SettingsHubView` must not create a nested `NavigationStack`; previews or other standalone hosts wrap it when needed.
 
-### Modular Hub Settings (Preview and Debug)
+### Modular Hub Settings (all builds)
 
-`SettingsHubFeature.isEnabled()` routes all builds to `SettingsHubView` (`Views/Settings/Hub/`). The owner-approved source is the 2026-11-28 "Modular Hub" prototype (`redesign-2.html`), chosen over "Quiet Index". Provider pages explain the settings users need to enter. Key management and Privacy & Safety carry the Keychain disclosures. The Assistant starters (Plan my next meal, Review my week, Log a meal) focus an editable draft.
+`DailyLogView` routes every build to `SettingsHubView` (`Views/Settings/Hub/`). The old Release form (`SettingsView`) and its always-on feature switch were deleted in December 2026; do not reintroduce per-build Settings variants. The owner-approved source is the 2026-11-28 "Modular Hub" prototype (`redesign-2.html`), chosen over "Quiet Index". Provider pages explain the settings users need to enter. Key management and Privacy & Safety carry the Keychain disclosures. The Assistant starters (Plan my next meal, Review my week, Log a meal) focus an editable draft.
 
 - **Root order:** native collapsing large title, an in-content search field (about 20 indexed settings; every typed word must match title, breadcrumb, or keywords), the Environment module (non-Release only, PREVIEW/DEV badge), Daily targets, the AI & models readiness module, one category module (Appearance, Goals & meals, Food Bank, Usage & cost, Health & connections, Data & backup, Privacy & safety, About), and a quiet footer.
 - **Visual language:** `SettingsHubColor` tokens (canvas `#F2F2F4`/black, modules white/`#151517`, hairline border), 28 pt continuous module radius, 56 pt rows with 18 pt padding, 22 pt icons, separators inset 56 pt (18 pt in icon-less modules), uppercase 13 pt module headers, 18 pt gaps. Do not mix `Form`/`List` rows into hub pages; reuse `SettingsHubModule` and the row components. Controls stay native (`Toggle`, menu `Picker`, `DatePicker`, `Link`, segmented `Picker`).
@@ -197,7 +197,7 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 
 ### Scan Lightbox Review
 
-- Applies to Scan Food and Food Label when `AssistantScanHandoffFeature` is enabled. Barcode has its own overlay.
+- Applies to Scan Food and Food Label in every build. Barcode has its own overlay (photo, Retake, Look Up).
 - Dark, photo-first: black stage plus a 30%-opacity, 56 pt-blurred glow of the selected photo *behind* the card. Inside the card there is only the photo — aspect-filled, full-bleed, 34 pt continuous corners. Never add blurred fill, gradient, or letterbox strips inside the card, and never re-crop the stored photo.
 - The only exit is the sheet's interactive swipe-down with a centered 36×5 grip (white 42%). Do not add an X/close button. The grip is a VoiceOver dismiss action; tapping it does nothing.
 - Primary action is the plain text "Ask Assistant" on a solid accent 54 pt capsule — no icon, emoji, or food glyph. Food and nutrition-label photos use the same Assistant handoff. Retake/Start over is the only top-bar control.

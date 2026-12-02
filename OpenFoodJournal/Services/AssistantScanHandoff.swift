@@ -9,14 +9,6 @@
 import Foundation
 import UIKit
 
-// MARK: - Feature gate
-
-enum AssistantScanHandoffFeature {
-    static func isEnabled(in _: OFJBuildEnvironment? = nil) -> Bool {
-        true
-    }
-}
-
 // MARK: - Handoff payload
 
 /// Which scan mode produced the photos. Barcode is intentionally absent: it

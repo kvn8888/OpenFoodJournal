@@ -50,10 +50,8 @@ private struct ScreenshotScanCaptureView: View {
                 availableZoomLevels: CameraZoomLevel.allCases,
                 torchOn: torchOn,
                 torchAvailable: true,
-                canRetry: false,
                 isBusy: false,
                 onExit: { dismiss() },
-                onRetry: {},
                 onZoom: { zoom = $0 },
                 onTorch: { torchOn.toggle() },
                 onCapture: {},
@@ -75,8 +73,6 @@ private struct LiveScanCaptureView: View {
     /// The date the scanned entry will be logged to (passed from DailyLogView)
     var logDate: Date = .now
 
-    @AppStorage("scan.useProModel") private var useProModel: Bool = false
-
     @State private var mode: ScanMode = .foodPhoto
     @State private var cameraPermissionDenied = false
     @State private var showPhotoPicker = false
@@ -85,7 +81,6 @@ private struct LiveScanCaptureView: View {
     // After capture/selection, holds the photos for the review and prompt step.
     @State private var capturedPhotos: [CapturedScanPhoto] = []
     @State private var selectedPhotoID: CapturedScanPhoto.ID?
-    @State private var isCapturingAdditionalPhoto = false
     @State private var promptText = ""
     @FocusState private var isPromptFocused: Bool
 
@@ -156,8 +151,8 @@ private struct LiveScanCaptureView: View {
                         .overlay(alignment: .top) { cameraIntentChip(intent) }
                         .opacity(ScanLightboxCameraReveal.controlsOpacity(progress: cameraReveal))
                 }
-            } else if !capturedPhotos.isEmpty && !isCapturingAdditionalPhoto {
-                // After capturing/selecting photos, show confirmation with prompt field
+            } else if !capturedPhotos.isEmpty {
+                // Barcode: show the captured photo with Retake and Look Up
                 promptOverlay
                     .transition(.opacity)
             } else {
@@ -323,11 +318,8 @@ private struct LiveScanCaptureView: View {
             availableZoomLevels: camera.availableZoomLevels,
             torchOn: camera.torchOn,
             torchAvailable: camera.isTorchAvailable,
-            // Retrying a previous scan would discard photos under review.
-            canRetry: !AssistantScanHandoffFeature.isEnabled() && scanService.lastSubmittedScan != nil,
             isBusy: scanService.isScanning || (usesLightboxReview && isCapturing) || !(usesDemoCamera || camera.isReady),
             onExit: exitCamera,
-            onRetry: retryLastScan,
             onZoom: camera.setZoom,
             onTorch: camera.toggleTorch,
             onCapture: { Task { await capture() } },
@@ -340,8 +332,8 @@ private struct LiveScanCaptureView: View {
 
     // MARK: - Prompt Overlay
 
-    /// Shown after capture/selection. Displays the selected photo and the full
-    /// set of angles before sending them to Gemini together.
+    /// Shown after a barcode capture or selection: the photo, then Retake or
+    /// Look Up. Scan Food and Food Label use the Lightbox review instead.
     private var promptOverlay: some View {
         ZStack {
             // Dim the camera preview behind
@@ -355,103 +347,8 @@ private struct LiveScanCaptureView: View {
                         .resizable()
                         .scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: Self.reviewPhotoCornerRadius))
-                        .frame(maxHeight: supportsMultiplePhotos ? 230 : 300)
+                        .frame(maxHeight: 300)
                         .padding(.horizontal, 24)
-                }
-
-                if supportsMultiplePhotos {
-                    VStack(spacing: 12) {
-                        HStack {
-                            Text("\(capturedPhotos.count) of \(ScanService.maxImagesPerScan) photos")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-
-                            Spacer()
-
-                            if capturedPhotos.count > 1 {
-                                Button {
-                                    removeSelectedPhoto()
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .frame(width: 44, height: 44)
-                                }
-                                .buttonStyle(.glass)
-                                .accessibilityLabel("Remove selected photo")
-                            }
-                        }
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(Array(capturedPhotos.enumerated()), id: \.element.id) { index, photo in
-                                    Button {
-                                        selectedPhotoID = photo.id
-                                    } label: {
-                                        Image(uiImage: photo.image)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 64, height: 64)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                            .overlay {
-                                                RoundedRectangle(cornerRadius: 8)
-                                                    .stroke(photo.id == selectedPhotoID ? .white : .clear, lineWidth: 2)
-                                            }
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Photo \(index + 1)")
-                                }
-                            }
-                        }
-
-                        if canAddAnotherPhoto {
-                            HStack(spacing: 12) {
-                                Button {
-                                    withAnimation { isCapturingAdditionalPhoto = true }
-                                } label: {
-                                    Label("Add Angle", systemImage: "camera")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.glass)
-
-                                Button {
-                                    showPhotoPicker = true
-                                } label: {
-                                    Label("Library", systemImage: "photo.on.rectangle")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.glass)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 32)
-                    .disabled(assistantHandoffToken != nil)
-                }
-
-                // Optional prompt — only shown for food photos, not label scans.
-                // Label scans extract structured data from the nutrition facts panel;
-                // extra context would just confuse the OCR model.
-                if mode == .foodPhoto {
-                    HStack(spacing: 8) {
-                        TextField("Add context, e.g. \"walnut shrimp\"", text: $promptText)
-                            .font(.subheadline)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .focused($isPromptFocused)
-                            .submitLabel(.done)
-                            .onSubmit { isPromptFocused = false }
-                        if !promptText.isEmpty {
-                            Button {
-                                promptText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.white.opacity(0.6))
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.trailing, 8)
-                        }
-                    }
-                    .glassEffect(in: .capsule)
-                    .padding(.horizontal, 32)
-                    .disabled(assistantHandoffToken != nil)
                 }
 
                 // Action buttons
@@ -467,28 +364,17 @@ private struct LiveScanCaptureView: View {
                     }
                     .buttonStyle(.glass)
 
-                    if mode == .barcode {
-                        // Barcode mode — detect barcode from photo, look up on OFF
-                        Button {
-                            if let photo = selectedCapturedPhoto {
-                                Task { await detectAndLookupBarcode(from: photo.image) }
-                            }
-                        } label: {
-                            Label("Look Up", systemImage: "barcode.viewfinder")
-                                .frame(maxWidth: .infinity)
+                    // Detect the barcode in the photo and look it up on Open Food Facts.
+                    Button {
+                        if let photo = selectedCapturedPhoto {
+                            Task { await detectAndLookupBarcode(from: photo.image) }
                         }
-                        .buttonStyle(.glassProminent)
-                        .disabled(isLookingUpBarcode)
-                    } else {
-                        // Label/Food Photo mode — send to Gemini
-                        Button {
-                            startLegacyAnalysis()
-                        } label: {
-                            Label(analyzeButtonTitle, systemImage: "wand.and.sparkles")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glassProminent)
+                    } label: {
+                        Label("Look Up", systemImage: "barcode.viewfinder")
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.glassProminent)
+                    .disabled(isLookingUpBarcode)
                 }
                 .padding(.horizontal, 32)
             }
@@ -498,7 +384,7 @@ private struct LiveScanCaptureView: View {
     // MARK: - Lightbox Review
 
     /// Scan Food and Food Label use the Lightbox review and the Assistant
-    /// handoff when enabled. Barcode keeps the legacy overlay.
+    /// handoff. Barcode keeps its own overlay.
     private var usesLightboxReview: Bool { assistantHandoffEnabled }
 
     /// Synthetic, network-free camera for the Debug Lightbox demo.
@@ -696,7 +582,6 @@ private struct LiveScanCaptureView: View {
             cameraCloseToken = nil
             lightboxCamera = nil
             cameraReveal = 0
-            isCapturingAdditionalPhoto = false
             if flies {
                 captureFlightProgress = 0
                 captureFlight = ScanCaptureFlight(photoID: photo.id, image: image, source: viewfinderFrame)
@@ -760,37 +645,16 @@ private struct LiveScanCaptureView: View {
             cameraCloseToken = nil
             lightboxCamera = nil
         }
-        isCapturingAdditionalPhoto = false
     }
 
     // MARK: - Analysis / Assistant Handoff
 
     private static let reviewPhotoCornerRadius: CGFloat = 16
 
-    /// The two photo modes use the Assistant handoff when enabled. Barcode
-    /// keeps its direct Open Food Facts lookup in every build.
+    /// The two photo modes use the Assistant handoff. Barcode keeps its
+    /// direct Open Food Facts lookup.
     private var assistantHandoffEnabled: Bool {
-        AssistantScanHandoffFeature.isEnabled() && AssistantScanHandoffSource(scanMode: mode) != nil
-    }
-
-    /// The legacy production path: background Gemini scan → ScanResultCard.
-    private func startLegacyAnalysis() {
-        isPromptFocused = false
-        #if DEBUG
-        // The demo never reaches a provider.
-        if usesDemoCamera {
-            dismiss()
-            return
-        }
-        #endif
-        let prompt = promptText.isEmpty ? nil : promptText
-        scanService.scanInBackground(
-            images: capturedPhotos.map(\.image),
-            mode: mode,
-            prompt: prompt,
-            useProModel: useProModel
-        )
-        dismiss()
+        AssistantScanHandoffSource(scanMode: mode) != nil
     }
 
     /// Encodes the photos once (stable attachment IDs), lifts the visible
@@ -938,20 +802,12 @@ private struct LiveScanCaptureView: View {
         mode == .label || mode == .foodPhoto
     }
 
-    private var canAddAnotherPhoto: Bool {
-        supportsMultiplePhotos && capturedPhotos.count < ScanService.maxImagesPerScan
-    }
-
     private var pickerSelectionLimit: Int {
         guard supportsMultiplePhotos else { return 1 }
         if usesLightboxReview && lightboxCamera == .retake {
             return ScanService.maxImagesPerScan
         }
         return max(1, ScanService.maxImagesPerScan - capturedPhotos.count)
-    }
-
-    private var analyzeButtonTitle: String {
-        capturedPhotos.count > 1 ? "Analyze \(capturedPhotos.count) Photos" : "Analyze"
     }
 
     private func addCapturedPhoto(_ image: UIImage) {
@@ -963,20 +819,12 @@ private struct LiveScanCaptureView: View {
             capturedPhotos = [photo]
         }
         selectedPhotoID = photo.id
-        isCapturingAdditionalPhoto = false
-    }
-
-    private func removeSelectedPhoto() {
-        guard let selectedPhotoID else { return }
-        capturedPhotos.removeAll(where: { $0.id == selectedPhotoID })
-        self.selectedPhotoID = capturedPhotos.last?.id
     }
 
     private func resetCapturedPhotos() {
         assistantHandoffToken = nil
         capturedPhotos.removeAll()
         selectedPhotoID = nil
-        isCapturingAdditionalPhoto = false
         promptText = ""
         lightboxCamera = nil
         cameraCloseToken = nil
@@ -984,12 +832,6 @@ private struct LiveScanCaptureView: View {
         captureFlight = nil
         captureFlightProgress = 0
         handoffConcealedPhotoIDs = []
-    }
-
-    private func retryLastScan() {
-        guard scanService.lastSubmittedScan != nil else { return }
-        scanService.redoLastScanInBackground()
-        dismiss()
     }
 
     // MARK: - Debug demo

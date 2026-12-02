@@ -9,15 +9,6 @@ import UIKit
 
 @MainActor
 struct AssistantComposerChoreographyTests {
-    // MARK: Feature gate
-
-    @Test("motion composer is available in all builds")
-    func featureGate() {
-        #expect(AssistantComposerMotionFeature.isEnabled(in: .debug))
-        #expect(AssistantComposerMotionFeature.isEnabled(in: .preview))
-        #expect(AssistantComposerMotionFeature.isEnabled(in: .release))
-    }
-
     // MARK: Send path
 
     @Test("send path: X leads Y at the first quarter and both are nearly done halfway")

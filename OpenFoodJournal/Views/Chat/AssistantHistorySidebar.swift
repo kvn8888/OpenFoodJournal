@@ -1,4 +1,4 @@
-// OpenFoodJournal — Assistant previous-chats sidebar (Preview/Debug only)
+// OpenFoodJournal — Assistant previous-chats sidebar
 // AGPL-3.0 License
 //
 // A full-screen history surface over the Assistant. The chat behind it
@@ -239,22 +239,6 @@ struct AssistantHorizontalPan: UIGestureRecognizerRepresentable {
                 candidate = current.superview
             }
             return false
-        }
-    }
-}
-
-/// Attaches the pan only where the feature is enabled, leaving Release's
-/// view tree untouched. `enabled` is a build constant, so the branch never
-/// flips at runtime and never resets the content's identity.
-struct AssistantOptionalGesture: ViewModifier {
-    let enabled: Bool
-    let gesture: AssistantHorizontalPan
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.gesture(gesture)
-        } else {
-            content
         }
     }
 }

@@ -15,14 +15,9 @@ enum AssistantCustomInstructions {
     static let textKey = "assistant.customInstructions.text"
 
     /// The replacement to send, or nil when the default instructions apply:
-    /// Release builds, the switch is off, or the text is empty.
-    static func activeOverride(
-        in defaults: UserDefaults = .standard,
-        environment: OFJBuildEnvironment = .current
-    ) -> String? {
-        guard AssistantSavedPromptsFeature.isEnabled(in: environment),
-              defaults.bool(forKey: enabledKey)
-        else { return nil }
+    /// the switch is off or the text is empty.
+    static func activeOverride(in defaults: UserDefaults = .standard) -> String? {
+        guard defaults.bool(forKey: enabledKey) else { return nil }
         return resolved(defaults.string(forKey: textKey) ?? "")
     }
 

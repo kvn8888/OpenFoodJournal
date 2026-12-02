@@ -107,13 +107,7 @@ struct DailyLogView: View {
             .navigationDestination(for: JournalRoute.self) { route in
                 switch route {
                 case .settings:
-                    // Preview and Debug ship the approved Modular Hub
-                    // redesign; Release keeps the established form.
-                    if SettingsHubFeature.isEnabled() {
-                        SettingsHubView()
-                    } else {
-                        SettingsView()
-                    }
+                    SettingsHubView()
                 }
             }
         }

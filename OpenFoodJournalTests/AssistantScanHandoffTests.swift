@@ -48,14 +48,7 @@ struct AssistantScanHandoffTests {
         )
     }
 
-    // MARK: Gate and sources
-
-    @Test("handoff is available in all builds")
-    func featureGate() {
-        #expect(AssistantScanHandoffFeature.isEnabled(in: .preview))
-        #expect(AssistantScanHandoffFeature.isEnabled(in: .debug))
-        #expect(AssistantScanHandoffFeature.isEnabled(in: .release))
-    }
+    // MARK: Sources
 
     @Test("only Scan Food and Food Label reach the Assistant; barcode stays on Open Food Facts")
     func sourceMapping() {
@@ -116,7 +109,7 @@ struct AssistantScanHandoffTests {
     func routerConsumeOnce() throws {
         let router = AppNavigationRouter()
         let handoff = Self.handoff()
-        router.openAssistant(withPhotos: handoff, environment: .preview)
+        router.openAssistant(withPhotos: handoff)
         #expect(router.pendingAssistantHandoff == nil)
         #expect(router.pendingAssistantPhotoHandoff?.id == handoff.id)
 
@@ -129,13 +122,13 @@ struct AssistantScanHandoffTests {
         #expect(router.takeAssistantPrompt() == "Log a bowl of soup")
     }
 
-    @Test("Release stages a photo handoff and rejects empty payloads")
+    @Test("router stages a photo handoff and rejects empty payloads")
     func releaseRouterValidatesPhotos() {
         let router = AppNavigationRouter()
         let handoff = Self.handoff()
-        #expect(router.openAssistant(withPhotos: handoff, environment: .release))
+        #expect(router.openAssistant(withPhotos: handoff))
         #expect(router.takeAssistantPhotoHandoff()?.id == handoff.id)
-        #expect(!router.openAssistant(withPhotos: Self.handoff(attachments: []), environment: .release))
+        #expect(!router.openAssistant(withPhotos: Self.handoff(attachments: [])))
         #expect(router.pendingAssistantPhotoHandoff == nil)
     }
 
@@ -144,11 +137,11 @@ struct AssistantScanHandoffTests {
         let router = AppNavigationRouter()
         let handoff = Self.handoff()
         router.updateAssistantImageSlots(1)
-        #expect(!router.openAssistant(withPhotos: handoff, environment: .preview))
+        #expect(!router.openAssistant(withPhotos: handoff))
         #expect(router.pendingAssistantPhotoHandoff == nil)
         router.updateAssistantImageSlots(2)
-        #expect(router.openAssistant(withPhotos: handoff, environment: .preview))
-        #expect(!router.openAssistant(withPhotos: Self.handoff(), environment: .preview))
+        #expect(router.openAssistant(withPhotos: handoff))
+        #expect(!router.openAssistant(withPhotos: Self.handoff()))
         #expect(router.takeAssistantPhotoHandoff()?.id == handoff.id)
     }
 
