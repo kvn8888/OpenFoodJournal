@@ -12,7 +12,7 @@ Do not run local `xcodebuild` for the shipping iOS app or use the physical iPhon
 gh workflow run cloud-ci.yml --ref <branch>
 ```
 
-Cloud CI keeps the generic iOS build-for-testing, Preview device build and simulator test in sequence. It restores Xcode’s content-addressed compiler cache across eligible runs, with a fallback for changed sources on the same architecture and toolchain configuration. Signed archives, test results and other DerivedData products stay outside the cache.
+Cloud CI boots the test simulator in the background, compiles app and test targets once for that simulator, builds the Preview configuration for a generic device on PRs and manual runs (release pushes skip it because the archive follows), then runs the simulator tests. It restores Xcode’s content-addressed compiler cache across eligible runs, with a fallback for changed sources on the same architecture and toolchain configuration. Signed archives, test results and other DerivedData products stay outside the cache.
 
 PRs into `testflight` use the parallel Xcode Cloud simulator and device validation actions. The GitHub required check accepts both actions for the same Git tree or runs the full GitHub suite if evidence is unavailable. A failed Apple check blocks the PR. GitHub owns the signed Preview upload. See the [release guide](../../../../docs/cloud-release-workflow.md) for fallback and rollback controls.
 
@@ -37,7 +37,7 @@ Do not collapse these identities or let Debug or Preview reach the production Cl
 
 ## Release verification is not deployment
 
-Automatic deployment on a protected release branch requires a change to `OpenFoodJournal/` or `OpenFoodJournal.xcodeproj/`. Test-only PRs run validation. Skills, workflow and documentation changes alone require manual dispatch to exercise a release. `testflight` creates a separate Preview UAT build. `app-store` verifies an eligible Preview manifest, then produces a Release candidate from the verified source or reuses the matching production RC; Preview itself cannot be submitted to the production listing. See [the release workflow guide](../../../../docs/cloud-release-workflow.md) and actual workflow files for details. Do not infer a shipped build number from the checkout's project file.
+Automatic deployment on a protected release branch requires a change to `OpenFoodJournal/` or `OpenFoodJournal.xcodeproj/`. Test-only PRs and PRs that change validation or release machinery run validation; screenshot and recording tooling does not. Preview pushes reuse the PR result for the same Git tree unless `preview-validation-reuse.py` or `testflight.yml` changed. Skills, workflow and documentation changes alone require manual dispatch to exercise a release. `testflight` creates a separate Preview UAT build. `app-store` verifies an eligible Preview manifest, then produces a Release candidate from the verified source or reuses the matching production RC; Preview itself cannot be submitted to the production listing. See [the release workflow guide](../../../../docs/cloud-release-workflow.md) and actual workflow files for details. Do not infer a shipped build number from the checkout's project file.
 
 OFJ Preview Settings → Build Environment → Add sample journal seeds the empty Preview store on demand. Its sample definitions and UI compile only with PREVIEW. Seeded nutrition entries have reserved IDs and are excluded from HealthKit writes and repairs. The eligibility check uses local data, including imported entries and saved foods; it cannot detect a pending iCloud download.
 

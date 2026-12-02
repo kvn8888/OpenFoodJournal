@@ -28,6 +28,25 @@ check push "$initial" false false
 check pull_request '' false false
 check workflow_dispatch '' true true
 check push 0000000000000000000000000000000000000000 true true
+mkdir -p .github/scripts
+touch .github/scripts/generate-screenshots.py .github/workflows/screenshots.yml
+git add .github
+git commit -qm 'screenshot tooling'
+check pull_request '' false false
+touch .github/workflows/cloud-ci.yml
+git add .github
+git commit -qm 'validation workflow'
+check pull_request '' false true
+touch .github/scripts/ci-xcodebuild.sh
+git add .github
+git commit -qm 'validation script'
+check pull_request '' false true
+mkdir -p ci_scripts
+touch ci_scripts/ci_post_clone.sh
+git add ci_scripts
+git commit -qm 'xcode cloud script'
+check pull_request '' false true
+check push "$initial" false true
 touch OpenFoodJournalTests/Example.swift
 git add OpenFoodJournalTests
 git commit -qm tests

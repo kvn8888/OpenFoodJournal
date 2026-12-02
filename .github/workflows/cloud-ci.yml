@@ -93,14 +93,30 @@ jobs:
       - name: Verify Debug, Preview, and Release isolation contracts
         run: bash .github/scripts/test-debug-isolation.sh
 
+      # Booting a fresh hosted simulator takes minutes. Start it now so it
+      # finishes while the app compiles instead of before the first test.
+      - name: Select and start booting the unit-test simulator
+        run: |
+          set -euo pipefail
+          simulator_id=$(GITHUB_ENV= bash .github/scripts/select-unit-test-simulator.sh | tail -n 1)
+          test -n "$simulator_id"
+          echo "UNIT_TEST_SIMULATOR_ID=${simulator_id}" >> "$GITHUB_ENV"
+          xcrun simctl boot "$simulator_id" || true
+
+      # Compile once, for the simulator the tests use. Device code is still
+      # compiled by the Preview build below on PRs, by Xcode Cloud's device
+      # validation, and by the signed archive after merge.
       - name: Compile app and all test targets
         run: |
           bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournal \
-            -destination generic/platform=iOS \
+            -destination "platform=iOS Simulator,id=${UNIT_TEST_SIMULATOR_ID}" \
             build-for-testing
 
+      # After a merge, the deploy archives the Preview configuration next, so
+      # compiling it here as well would only repeat that work.
       - name: Compile Preview configuration
+        if: github.event_name != 'push'
         run: |
           bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournal \
@@ -108,8 +124,11 @@ jobs:
             -destination generic/platform=iOS \
             build
 
-      - name: Select unit-test simulator
-        run: bash .github/scripts/select-unit-test-simulator.sh
+      - name: Wait for the unit-test simulator to finish booting
+        run: |
+          start=$SECONDS
+          xcrun simctl bootstatus "$UNIT_TEST_SIMULATOR_ID" -b
+          echo "Simulator ready after $((SECONDS - start))s of waiting."
 
       - name: Execute non-UI unit and provider-contract tests
         run: |
