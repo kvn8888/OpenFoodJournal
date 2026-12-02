@@ -8,6 +8,7 @@ struct LogFoodNutritionCard: View {
     @Environment(UserGoals.self) private var goals
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsMicronutrients = false
+    @FocusState private var calorieFieldFocused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var calorieFontSize: CGFloat = 42
 
     let calories: Double
@@ -66,6 +67,7 @@ struct LogFoodNutritionCard: View {
             if let editDraft {
                 @Bindable var draft = editDraft
                 TextField("0", text: $draft.calories)
+                    .focused($calorieFieldFocused)
                     .keyboardType(.decimalPad)
                     .font(calorieFont)
                     .monospacedDigit()
@@ -73,6 +75,9 @@ struct LogFoodNutritionCard: View {
                     .minimumScaleFactor(0.7)
                     .frame(minWidth: 64, maxWidth: 144)
                     .modifier(LogFoodEditFieldBackground())
+                    .contentShape(.rect)
+                    .ofjPreservesKeyboardFocus()
+                    .simultaneousGesture(TapGesture().onEnded { calorieFieldFocused = true })
                     .accessibilityLabel("Calories per serving")
                     .accessibilityIdentifier("log-food.edit.calories")
                     .transition(.opacity)

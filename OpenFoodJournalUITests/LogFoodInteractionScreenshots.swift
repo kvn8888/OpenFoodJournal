@@ -148,9 +148,13 @@ extension ScreenshotTests {
             func replaceText(in field: XCUIElement, with text: String) {
                 waitForTap(field)
                 let prior = field.value as? String ?? ""
-                // Tap the trailing end of the field so delete starts at the
-                // end; this also works on a select-on-focus numeric field.
-                field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+                // Tap inside the editable text area beyond the fixture text.
+                // XCUI reports the field's padded bounds, including its outer margin.
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5)).tap()
+                let focused = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field
+                )
+                XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 5), .completed)
                 field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: max(4, prior.count + 2)) + text)
                 let done = app.buttons["Done"].firstMatch
                 if done.exists && done.isHittable { done.tap() }
