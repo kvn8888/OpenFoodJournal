@@ -399,7 +399,7 @@ private struct OFJToastProbe: UIViewRepresentable {
         let view = ProbeView()
         view.isUserInteractionEnabled = false
         view.accessibilityElementsHidden = true
-        view.center = center
+        view.toastCenter = center
         view.anchorID = anchorID
         return view
     }
@@ -407,7 +407,7 @@ private struct OFJToastProbe: UIViewRepresentable {
     func updateUIView(_ view: ProbeView, context: Context) {
         if view.center !== center || view.anchorID != anchorID {
             view.unregister()
-            view.center = center
+            view.toastCenter = center
             view.anchorID = anchorID
         }
         view.report()
@@ -418,7 +418,7 @@ private struct OFJToastProbe: UIViewRepresentable {
     }
 
     final class ProbeView: UIView {
-        weak var center: OFJToastCenter?
+        weak var toastCenter: OFJToastCenter?
         var anchorID: UUID?
         private weak var lastWindow: UIWindow?
 
@@ -437,15 +437,15 @@ private struct OFJToastProbe: UIViewRepresentable {
             guard let window else { return }
             lastWindow = window
             if let anchorID {
-                center?.register(anchorID, view: self)
+                toastCenter?.register(anchorID, view: self)
             } else {
-                center?.attach(to: window)
+                toastCenter?.attach(to: window)
             }
         }
 
         func unregister() {
-            if let anchorID { center?.unregister(anchorID, view: self) }
-            else { center?.detach(from: lastWindow) }
+            if let anchorID { toastCenter?.unregister(anchorID, view: self) }
+            else { toastCenter?.detach(from: lastWindow) }
             lastWindow = nil
         }
     }
