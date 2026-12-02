@@ -2,6 +2,8 @@
 
 set -euo pipefail
 bash .github/scripts/test-app-change-scope.sh
+bash .github/scripts/test-external-testflight.sh
+bash .github/scripts/test-app-store-validation-reuse.sh
 
 # Ad hoc task inputs must reach scripts only as environment variables.
 if grep -nE '^\s+run:.*\$\{\{ *inputs\.' .github/workflows/agent-task.yml ||
@@ -21,6 +23,36 @@ python3 .github/scripts/test-preview-uat-notes.py
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "${fixture_root}"' EXIT
 
+expected_checkout_ref="actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+while IFS= read -r checkout_ref; do
+  if [[ "${checkout_ref}" != "${expected_checkout_ref}" ]]; then
+    echo "Unexpected actions/checkout pin: ${checkout_ref}" >&2
+    exit 1
+  fi
+done < <(grep -Rho 'actions/checkout@[^ ]*' .github/workflows)
+
+if [[ ! -f .github/workflows/testflight-external.yml ]]; then
+  echo "External TestFlight promotion workflow is missing." >&2
+  exit 1
+fi
+for required_text in \
+  'environment: app-store-production' \
+  'verify-external-testflight.sh' \
+  'asc builds add-groups' \
+  '--submit' \
+  'confirm_external_promotion'; do
+  if ! grep -Fq -- "${required_text}" .github/workflows/testflight-external.yml; then
+    echo "External TestFlight workflow is missing contract: ${required_text}" >&2
+    exit 1
+  fi
+done
+internal_group_id="$(jq -r '.testFlightGroupID // empty' ci/release-config.json)"
+external_group_id="$(jq -r '.externalTestFlightGroupID // empty' ci/release-config.json)"
+if [[ -z "${external_group_id}" || "${external_group_id}" == "${internal_group_id}" ]]; then
+  echo "External TestFlight group must exist and differ from the internal group." >&2
+  exit 1
+fi
+
 release_runner="$(jq -r '.xcodeRunner' ci/release-config.json)"
 required_xcode_version="$(jq -r '.requiredXcodeVersion' ci/release-config.json)"
 required_xcode_build="$(jq -r '.requiredXcodeBuild' ci/release-config.json)"
@@ -33,6 +65,7 @@ for workflow in \
   .github/workflows/screenshots.yml \
   .github/workflows/agent-task.yml \
   .github/workflows/app-store.yml \
+  .github/workflows/testflight-external.yml \
   .github/workflows/release-credentials-check.yml
 do
   if ! grep -Fq "runs-on: ${release_runner}" "${workflow}"; then
@@ -97,6 +130,23 @@ if ! grep -Fq 'testFlightInternalTestingOnly bool true' .github/workflows/testfl
 fi
 if ! grep -Fq -- '--configuration Release' .github/workflows/app-store.yml; then
   echo "app-store.yml must archive production binaries using the Release configuration." >&2
+  exit 1
+fi
+
+if grep -Fq -- '--exclude-fields' .github/workflows/app-store.yml; then
+  echo "App Store staging must copy a complete localization before its readiness check." >&2
+  exit 1
+fi
+if ! grep -Fq 'if: inputs.submit_for_review != true' .github/workflows/app-store.yml; then
+  echo "Prepared-version submission runs must not re-enter the staging lane." >&2
+  exit 1
+fi
+stage_line="$(grep -n 'asc release stage' .github/workflows/app-store.yml | head -n 1 | cut -d: -f1)"
+metadata_line="$(grep -n 'asc metadata push' .github/workflows/app-store.yml | head -n 1 | cut -d: -f1)"
+strict_line="$(grep -n 'asc validate' .github/workflows/app-store.yml | head -n 1 | cut -d: -f1)"
+if [[ -z "${stage_line}" || -z "${metadata_line}" || -z "${strict_line}" ]] ||
+  (( stage_line >= metadata_line || metadata_line >= strict_line )); then
+  echo "App Store workflow must stage, apply reviewed metadata, then validate strictly." >&2
   exit 1
 fi
 
@@ -204,12 +254,14 @@ mkdir -p \
   "${promotion_repo}/OpenFoodJournal.xcodeproj" \
   "${promotion_repo}/ci"
 cp .github/scripts/validate-release-notes.sh "${promotion_repo}/.github/scripts/"
+cp .github/scripts/prepare-github-app-store-release.sh "${promotion_repo}/.github/scripts/"
 cp .github/scripts/verify-promotion.sh "${promotion_repo}/.github/scripts/"
 cat > "${promotion_repo}/ci/release-config.json" <<'EOF'
 {
   "appStoreAppID": "6761086648",
   "bundleIdentifier": "k3vnc.OpenFoodJournal",
   "cloudKitContainerIdentifier": "iCloud.k3vnc.OpenFoodJournal",
+  "publicReleaseTagPrefix": "v",
   "preview": {
     "appStoreAppID": "9999999999",
     "bundleIdentifier": "k3vnc.OpenFoodJournal.preview",
@@ -286,6 +338,40 @@ jq -n \
       requiresHumanApproval: true
     }
   }' > "${prod_rc_manifest}"
+
+fake_bin="${fixture_root}/fake-bin"
+fake_gh_capture="${fixture_root}/gh-release-create.args"
+mkdir -p "${fake_bin}"
+printf '%s\n' \
+  '#!/bin/bash' \
+  'set -euo pipefail' \
+  'if [[ "$1" == "api" ]]; then' \
+  '  printf "%s\n" "[]"' \
+  'elif [[ "$1" == "release" && "$2" == "create" ]]; then' \
+  '  printf "%s\n" "$@" > "${GH_CAPTURE:?}"' \
+  'else' \
+  '  echo "Unexpected fake gh command: $*" >&2' \
+  '  exit 1' \
+  'fi' \
+  > "${fake_bin}/gh"
+chmod +x "${fake_bin}/gh"
+
+(
+  cd "${promotion_repo}"
+  PATH="${fake_bin}:${PATH}" \
+    GH_CAPTURE="${fake_gh_capture}" \
+    GITHUB_REPOSITORY="kvn8888/OpenFoodJournal" \
+    RUNNER_TEMP="${fixture_root}" \
+    bash .github/scripts/prepare-github-app-store-release.sh \
+      "${prod_rc_manifest}" \
+      "${fixture_whats_new}" >/dev/null
+)
+grep -qx 'v1.6' "${fake_gh_capture}"
+grep -qx -- '--draft' "${fake_gh_capture}"
+grep -qx -- '--target' "${fake_gh_capture}"
+grep -qx "${fixture_commit}" "${fake_gh_capture}"
+grep -qx "${prod_rc_manifest}#release-manifest.json" "${fake_gh_capture}"
+grep -qx "${fixture_whats_new}#whats-new.txt" "${fake_gh_capture}"
 
 (
   cd "${promotion_repo}"

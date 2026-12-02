@@ -1,8 +1,8 @@
 # Cloud CI, TestFlight, and App Store Workflow
 
-Status: workflows, GitHub environments, verified credentials, both protected release branches, environment branch restrictions, the production reviewer gate, immutable future releases, and both deployment enablement variables are configured. Future trusted branch updates now use the cloud release train.
+Status: workflows, GitHub environments, verified credentials, both protected release branches, environment branch restrictions, the production reviewer gate, immutable releases, public-release synchronization, and both deployment enablement variables are configured. Future trusted branch updates now use the cloud release train.
 
-Last updated: 2026-08-03
+Last updated: 2026-08-31
 
 ## Decision
 
@@ -18,8 +18,12 @@ testflight
 immutable TestFlight build + release manifest
     ↓ promote the exact processed build
 app-store
-    ↓ metadata staging, strict validation, optional reviewed submission
+    ↓ metadata staging, strict validation, GitHub release draft, optional reviewed submission
 App Review
+    ↓ Apple publishes the approved version
+public App Store listing
+    ↓ scheduled public-version and manifest verification
+immutable GitHub vX.Y release
 ```
 
 TestFlight and the App Store do not receive separately rebuilt binaries. A binary uploaded to App Store Connect becomes a build resource that can be assigned to internal TestFlight testers and later attached to an App Store version. The production workflow therefore promotes the exact tested build instead of recompiling it.
@@ -43,6 +47,7 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 | Release identity | Build number and local notes had to be tracked manually | TestFlight prerelease stores commit SHA, build ID, version, IPA hash, toolchain, and notes |
 | App Store | A new local archive could be made for release | The exact TestFlight build is promoted; binary changes after the tested tag are rejected |
 | Metadata | Maintained in docs and entered manually | Existing public metadata is copied; version-specific notes are drafted, validated, sealed into the TestFlight manifest, and shown before approval |
+| GitHub release | Public releases could remain stale after an App Store update | Promotion prepares a private `vX.Y` draft; scheduled synchronization publishes it only after Apple exposes that version publicly |
 | AI role | Ad hoc assistance | GitHub Models drafts bounded public notes from commit-derived evidence; deterministic fallback and validation own the artifact |
 | Public submission | Manual | Still requires an explicit workflow input and protected-environment approval |
 
@@ -59,6 +64,10 @@ PRs that change only tests also run validation, as do PRs that change the valida
 For pushes to `testflight`, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must contain both verified Apple actions or the GitHub job that ran the pinned Xcode check, release and isolation checks, the simulator build, the Preview device build, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
 
 The release summary links the reused run. A change to the reuse rules themselves (`preview-validation-reuse.py` or `testflight.yml`), manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. GitHub signs and distributes the Preview build in both cases.
+
+### App Store validation reuse
+
+Promotion PRs into `app-store` and the following `app-store` push look up the newest `preview/*` UAT release reachable from HEAD. If its manifest verifies and the app, Xcode project and test files are identical, the GitHub suite is skipped, because that Preview build shipped only after testflight validation passed. Otherwise the full suite runs. Set `DISABLE_APP_STORE_VALIDATION_REUSE=true` to roll back.
 
 ### `.github/workflows/cloud-ci.yml`
 
@@ -139,6 +148,28 @@ The prerelease manifest is the bridge between TestFlight and App Store promotion
 }
 ```
 
+### `.github/workflows/testflight-external.yml`
+
+Runs only by manual dispatch from the default `app-store` branch. The owner must
+provide an exact immutable `testflight/<version>-<build>` tag and explicitly
+confirm external promotion.
+
+It:
+
+1. Downloads the selected schema-2 manifest without Apple credentials.
+2. Verifies the tag, manifest commit, app ID, version, build number, human-approval marker, and configured external group.
+3. Publishes a reviewable plan and pauses at the protected `app-store-production` environment.
+4. Re-verifies the approved manifest after secrets become available.
+5. Confirms the existing App Store Connect build remains `VALID`, unexpired, and exactly matches the manifest.
+6. Confirms the destination is the configured public-link external group and is different from the internal group.
+7. Assigns the existing build without rebuilding or re-uploading it.
+8. Submits Beta App Review when the build is ready, or exits idempotently when it is already awaiting review or externally testing.
+9. Verifies group assignment and reports the resulting external state and existing public link.
+
+This workflow intentionally reuses the `app-store-production` reviewer gate and
+credentials. Internal TestFlight remains automatic; expanding a build to anyone
+with the public link requires a separate owner-approved action.
+
 ### `.github/workflows/app-store.yml`
 
 Triggers on pushes to `app-store` or manual dispatch. The promotion job runs only when `ENABLE_APP_STORE_AUTOMATION` equals `true`.
@@ -156,15 +187,35 @@ After cloud CI succeeds, it:
 9. Copies version metadata from the current public App Store version, excluding “What’s New.”
 10. Attaches the exact TestFlight build to the target version and applies the approved manifest text.
 11. Runs strict App Store submission validation.
-12. Submits to App Review only when a manual dispatch explicitly sets `submit_for_review=true` and the protected job is approved.
+12. Prepares a private `vX.Y` GitHub release draft targeting the manifest commit, with the immutable TestFlight manifest and hash-bound “What’s New” text attached.
+13. Submits to App Review only when a manual dispatch explicitly sets `submit_for_review=true` and the protected job is approved.
 
-A normal push is the required staging run: it requests approval to stage and validate with `submit_for_review=false`. Public submission requires a separate intentional manual dispatch and protected-environment approval. Neither path recompiles the app.
+A normal push is the required staging run: it requests approval to stage and validate with `submit_for_review=false`. Public submission requires a separate intentional manual dispatch and protected-environment approval. The submission lane assumes the version is already prepared, skips `asc release stage`, reapplies reviewed metadata idempotently, validates strictly, and uses `asc review submit`. Neither path recompiles the app.
+
+### `.github/workflows/app-store-release-sync.yml`
+
+Runs every six hours and by manual dispatch from the default `app-store` branch.
+It does not receive Apple credentials. Instead, it:
+
+1. Reads the currently public version from Apple’s HTTPS iTunes Lookup API.
+2. Finds the matching private GitHub `vX.Y` release draft.
+3. Downloads the draft’s `release-manifest.json` and `whats-new.txt` assets.
+4. Requires a schema-2 manifest whose app ID, version, build, TestFlight tag,
+   commit, target, note content, and note hash all match.
+5. Publishes the draft and marks it Latest only after every check passes.
+6. Does nothing when the matching public release is already published.
+
+This separation is intentional. App Review submission is not proof of public
+availability and can precede release by hours or days. The scheduled workflow
+therefore fails closed instead of publishing a GitHub release early. The draft
+and its assets become immutable when published.
 
 ## Versioned release configuration
 
 Non-secret identifiers and toolchain pins live in [`ci/release-config.json`](../ci/release-config.json):
 
 - App Store Connect app ID.
+- Public App Store storefront country.
 - Bundle ID.
 - Apple team ID.
 - Internal TestFlight group ID.
@@ -174,6 +225,7 @@ Non-secret identifiers and toolchain pins live in [`ci/release-config.json`](../
 - Pinned `asc` version and checksums.
 - Default GitHub Models release-note model.
 - TestFlight tag prefix.
+- Public GitHub release tag prefix.
 
 These values are reviewable configuration, not credentials.
 
@@ -233,6 +285,9 @@ The current scripts consume GitHub environment secrets as environment variables.
 - Preserve the `testflight` commit with a normal merge commit so the immutable TestFlight tag remains an ancestor of `app-store`; do not squash or rebase promotion PRs.
 - Prevent force pushes and deletion.
 - Do not permit app-affecting commits after the selected TestFlight tag. The workflow enforces this again before promotion.
+- Permit the approved promotion workflow to prepare `vX.Y` drafts and the
+  public-release synchronization workflow to publish them after Apple’s public
+  storefront reports the same version.
 
 The legacy `main` branch remains historical and is not part of the release train.
 
@@ -303,6 +358,9 @@ AI must not own:
 13. Keep `ENABLE_APP_STORE_AUTOMATION=true` after the first schema-2 TestFlight manifest exists.
 14. Promote `testflight` to `app-store`; leave `submit_for_review` false for the first staging run.
 15. Review strict validation, metadata, legal declarations, and reviewer notes before manually dispatching submission.
+16. After Apple releases the version, verify **Sync Public App Store Release**
+    published the matching immutable `vX.Y` release. Manual dispatch is
+    available if the six-hour schedule has not run yet.
 
 ## Current blockers
 
@@ -323,6 +381,9 @@ Cloud runners are ephemeral:
 - TestFlight manifests and upload results remain for 14 days.
 - App Store Connect retains the processed build.
 - GitHub prereleases retain the small manifest and notes, not the IPA.
+- Private App Store release drafts retain the public notes and schema-2
+  manifest. Publishing locks the draft’s tag and assets through repository
+  release immutability.
 
 This removes ongoing Xcode/DerivedData/archive growth from the local SSD while preserving enough evidence to reproduce and audit a release.
 
