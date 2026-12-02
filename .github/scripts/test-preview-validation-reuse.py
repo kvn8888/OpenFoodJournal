@@ -40,6 +40,26 @@ class ReuseTests(unittest.TestCase):
     def test_squash_merge_with_the_same_tree(self):
         self.assertEqual(self.lookup(), "run-url")
 
+    def test_split_gate_needs_evidence_from_the_same_attempt(self):
+        jobs = self.responses["repos/owner/OFJ/actions/runs/9/attempts/2/jobs"]["jobs"]
+        gate = jobs[0]
+        marker = self.steps[-1]
+        accepted = dict(name="Accepted parallel Xcode Cloud validation", conclusion="success")
+        gate["steps"] = [marker, dict(name="Require successful validation", conclusion="success"), accepted]
+        self.assertIsNone(self.lookup())
+        jobs.append(dict(name="Check parallel Xcode Cloud results", conclusion="success",
+                         steps=[dict(name="Verify Apple device and simulator checks", conclusion="success")]))
+        self.assertEqual(self.lookup(), "run-url")
+        self.commit["tree"]["sha"] = "different"
+        self.assertIsNone(self.lookup())
+        self.commit["tree"]["sha"] = self.tree
+        accepted["conclusion"] = "skipped"
+        self.assertIsNone(self.lookup())
+        jobs.append(dict(name="GitHub compile and unit tests", conclusion="success", steps=self.steps[:-1]))
+        self.assertEqual(self.lookup(), "run-url")
+        jobs[-1]["steps"][0]["conclusion"] = "skipped"
+        self.assertIsNone(self.lookup())
+
     def test_mismatch_and_unknown_evidence(self):
         for data, key, value in [
             (self.pr, "merged_at", None), (self.pr, "merge_commit_sha", "other"),

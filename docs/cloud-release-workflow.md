@@ -48,11 +48,11 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 
 ## Implemented workflows
 
-### Preview validation reuse pilot
+### Preview validation reuse
 
-For pushes through December 6, 2026 UTC, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must have run the pinned Xcode check, release and isolation checks, both device builds, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
+For pushes to `testflight`, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must contain both verified Apple actions or the GitHub job that ran the pinned Xcode check, release and isolation checks, both device builds, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
 
-The release summary links the reused run. A change to CI machinery, manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. The advisory Xcode Cloud checks continue during the pilot. Compare push-to-installable elapsed time and runner queue time separately.
+The release summary links the reused run. A change to CI machinery, manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. GitHub signs and distributes the Preview build in both cases.
 
 ### `.github/workflows/cloud-ci.yml`
 
@@ -63,7 +63,9 @@ Triggers on:
 - Manual dispatch.
 - Calls from either deployment workflow.
 
-It:
+On same-repository Preview PRs, the required `Compile and unit tests` check accepts the device and simulator actions from the Xcode Cloud GitHub App. Each Apple workflow checks the source tree after cloning. GitHub compares that tree with its PR merge tree. If the trees differ, Apple evidence is unavailable after ten minutes, or `DISABLE_XCODE_CLOUD_VALIDATION=true`, GitHub runs the full suite. A reported Apple test or build failure blocks the check. Manual validation, production promotion, and Preview pushes without eligible PR evidence run the GitHub suite.
+
+The GitHub suite performs these steps:
 
 1. Uses the pinned `xcode-27` image.
 2. Selects and confirms stable Xcode 27.2 build `27B52`.

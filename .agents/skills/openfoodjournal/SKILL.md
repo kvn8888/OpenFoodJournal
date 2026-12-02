@@ -17,7 +17,7 @@ This is the single source of truth for any LLM agent working on this project. Re
 | State Pattern | `@Observable` + `@Environment` injection (no singletons) |
 | Bundle IDs | Release: `k3vnc.OpenFoodJournal`; Preview: `k3vnc.OpenFoodJournal.preview` (`OFJ Preview`); Debug: `k3vnc.OpenFoodJournal.dev` (`OFJ Dev`) |
 | Build System | Xcode (xcodebuild), no SPM dependencies |
-| Build Verification | GitHub Cloud CI (`cloud-ci.yml`) runs hosted compile and unit tests. For an authorized manual run: `gh workflow run cloud-ci.yml --ref <branch>`. |
+| Build Verification | GitHub Cloud CI (`cloud-ci.yml`) verifies parallel Xcode Cloud device and simulator checks for eligible Preview PRs and runs the full GitHub suite as fallback. For an authorized manual run: `gh workflow run cloud-ci.yml --ref <branch>`. |
 | Build Notes | Do not build the shipping iOS app locally or run local development previews on the physical iPhone. Preserve Debug/Preview/Release data isolation; use isolated OFJ Preview TestFlight for authorized device UAT. See [build safety](references/build-safety.md). |
 | Release Automation | GitHub `xcode-27` Cloud CI pinned to stable Xcode 27.2; `testflight` builds OFJ Preview for UAT; `app-store` validates a reachable Preview manifest and builds or reuses the production Release candidate. |
 | Release plan | After Preview 1.6 (27), keep the TestFlight branch on 1.6.1 through its App Store promotion. The 1.6 App Review candidate is pinned separately. Siri AI integration and Apple Foundation Models support target 1.7 (#112 and #100). Classic Siri saved-food shortcuts are already part of 1.6. |

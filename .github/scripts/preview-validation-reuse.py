@@ -1,5 +1,4 @@
 """Find GitHub's successful PR validation of exactly the tree being shipped."""
-import datetime
 import json
 import os
 import re
@@ -7,8 +6,6 @@ import subprocess
 from pathlib import Path
 
 WORKFLOW = ".github/workflows/cloud-ci.yml"
-# End the trial with the advisory Xcode Cloud split pilot.
-PILOT_END = datetime.datetime(2026, 12, 6, 23, 59, 59, tzinfo=datetime.timezone.utc)
 REQUIRED_STEPS = {
     "Verify pinned Xcode toolchain",
     "Verify release workflow contracts",
@@ -21,6 +18,25 @@ REQUIRED_STEPS = {
 
 def github(endpoint):
     return json.loads(subprocess.check_output(["gh", "api", endpoint], text=True, timeout=20))
+
+
+def passed_steps(job):
+    return {step["name"] for step in job["steps"] if step["conclusion"] == "success"}
+
+
+def verified_jobs(jobs, gate_steps):
+    if REQUIRED_STEPS <= gate_steps:
+        return True  # Earlier Cloud CI runs performed every check in the required job.
+    if "Require successful validation" not in gate_steps:
+        return False
+    if "Accepted parallel Xcode Cloud validation" in gate_steps:
+        name = "Check parallel Xcode Cloud results"
+        required = {"Verify Apple device and simulator checks"}
+    else:
+        name = "GitHub compile and unit tests"
+        required = REQUIRED_STEPS
+    return any(job["name"] == name and job["conclusion"] == "success" and required <= passed_steps(job)
+               for job in jobs)
 
 
 def find_validation(repo, sha, tree, api=github):
@@ -46,8 +62,8 @@ def find_validation(repo, sha, tree, api=github):
     for job in jobs:
         if job["name"] != "Compile and unit tests" or job["conclusion"] != "success":
             continue
-        passed = {step["name"] for step in job["steps"] if step["conclusion"] == "success"}
-        if not REQUIRED_STEPS.issubset(passed):
+        passed = passed_steps(job)
+        if not verified_jobs(jobs, passed):
             continue
         for name in passed:
             marker = re.fullmatch(rf"Validated PR {pr['number']} at ([a-f0-9]{{40}})", name)
@@ -63,8 +79,7 @@ def main():
     proof = None
     reason = "Full validation: no matching successful PR validation."
     if (os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_REF"] == "refs/heads/testflight"
-            and os.environ.get("DISABLE_REUSE") != "true"
-            and datetime.datetime.now(datetime.timezone.utc) < PILOT_END):
+            and os.environ.get("DISABLE_REUSE") != "true"):
         try:
             tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
             # Bootstrap and changes to the validation machinery take the full path.
@@ -79,7 +94,7 @@ def main():
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as exc:
             reason = f"Full validation: evidence lookup failed ({type(exc).__name__})."
     else:
-        reason = "Full validation: manual run, non-pilot branch, disabled or expired pilot."
+        reason = "Full validation: manual run, different branch or reuse disabled."
     print(reason)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
         print(reason, file=summary)

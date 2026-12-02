@@ -4,6 +4,7 @@ self-hosted-runner:
     - xcode-27
 
 config-variables:
+  - DISABLE_XCODE_CLOUD_VALIDATION
   - ENABLE_APP_STORE_AUTOMATION
   - ENABLE_TESTFLIGHT_AUTOMATION
   - RELEASE_NOTES_MODEL
