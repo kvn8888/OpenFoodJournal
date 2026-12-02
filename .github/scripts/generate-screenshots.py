@@ -268,8 +268,6 @@ def main():
                 _, summary = run(f"summary-{theme}", ["xcrun", "xcresulttool", "get", "test-results", "summary",
                                                      "--path", str(bundle)])
                 results = json.loads(summary)
-                for failure in results.get("testFailures", []):
-                    print(f"{theme}: {failure.get('failureText', failure)}", flush=True)
                 manifest["tests"][theme] = {key: results.get(key) for key in ["passedTests", "failedTests", "skippedTests"]}
                 manifest["images"].extend(export_images(exported, output, selected, theme))
                 if results.get("passedTests") != len(tests) or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
