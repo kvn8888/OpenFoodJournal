@@ -27,6 +27,9 @@ concurrency:
 jobs:
   cloud-ci:
     name: Validate branch
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/cloud-ci.yml
 
   prepare:

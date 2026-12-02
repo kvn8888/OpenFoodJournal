@@ -40,6 +40,18 @@ do
   fi
 done
 
+# GitHub validates permissions for every job in a called workflow at startup,
+# including the Apple check reader when its PR-only condition is false.
+for workflow in .github/workflows/{testflight,app-store}.yml; do
+  awk '
+    /^  cloud-ci:$/ { caller = 1; next }
+    /^  [^ ]/ { caller = 0 }
+    caller && /^      checks: read$/ { checks = 1 }
+    caller && /^      contents: read$/ { contents = 1 }
+    END { exit !(checks && contents) }
+  ' "$workflow" || { echo "Missing validation caller permissions in $workflow" >&2; exit 1; }
+done
+
 # Host-only signing must not restore widget profiles or provisioning.
 for workflow in .github/workflows/testflight.yml .github/workflows/app-store.yml; do
   grep -Fq 'OFJ_APP_PROFILE_NAME=${OFJ_PROFILE_NAME}' "${workflow}"
