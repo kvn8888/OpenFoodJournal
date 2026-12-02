@@ -78,3 +78,31 @@ distribution certificate and profile, call `resign-preview.sh` with the real
 identity and profile and the allocated build number, run
 `verify-signed-ipa.sh`, then the existing upload. That changes the signing and
 upload path, so it needs a separate, explicit decision.
+
+## Screenshots (`exp-turbo-screenshots.yml`)
+
+Opt in with the `exp-turbo:screenshots` label on a PR into `testflight`. It
+produces the same synthetic-data gallery as Generate Screenshots, which stays
+unchanged.
+
+A recent one-screen run of Generate Screenshots spent about 2.5 min building,
+5.7 min booting a fresh simulator (including 2+ min before the status bar could
+be set), 3.5 min on the light pass and 1.5 min on the dark pass. Navigation is
+a small part, so capturing fewer screens barely helps. The experiment:
+
+1. Boots one simulator per appearance at the start of the job, overlapping
+   the product restore or build.
+2. Restores `~/Library/Developer/CoreSimulator/Caches/dyld` keyed by host
+   macOS build and simulator runtime build, on the theory that first boot is
+   slow because the runtime's shared cache is regenerated on every fresh
+   runner.
+3. Runs light and dark at the same time (`screenshots.py`, which reuses the
+   core script's export and validation).
+
+Expected for a one-screen change: about 4 to 5 min if the boot cache works,
+about 7 if it doesn't, versus 11 to 13.
+
+Hot reload (InjectionNext or InjectionIII) needs a simulator and a Mac that
+stays up. It fits a warm or dedicated runner, not hosted jobs that start cold.
+Rendering SwiftUI without a simulator isn't viable: the views are iOS-only, and
+`ImageRenderer` draws placeholders for lists, navigation and glass.

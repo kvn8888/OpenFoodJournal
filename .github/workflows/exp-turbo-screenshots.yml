@@ -1,0 +1,137 @@
+name: "Experiment · Turbo screenshots"
+
+# Experimental and advisory. Same synthetic-data gallery as Generate
+# Screenshots, but: simulators boot at the start of the job (overlapping the
+# build), the simulator runtime's first-boot caches are restored between runs,
+# and light and dark are captured at the same time on two simulators.
+# Opt in with the `exp-turbo:screenshots` label on a PR into testflight.
+# See ci/experimental/turbo/README.md.
+
+on:
+  pull_request:
+    branches: [testflight]
+    types: [opened, reopened, synchronize, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exp-turbo-screenshots-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Turbo screenshot gallery
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'exp-turbo:screenshots') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'exp-turbo:screenshots')
+    runs-on: ${{ vars.EXP_TURBO_MAC_RUNNER || 'xcode-27' }}
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SCREENSHOT_DEVICE: iPhone 17 Pro
+    steps:
+      - name: Record job start
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Fingerprint simulator runtime and products
+        id: keys
+        run: |
+          set -euo pipefail
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}"
+          runtime_build=$(xcrun simctl list runtimes -j | jq -er --arg id "$runtime" '.runtimes[] | select(.identifier == $id and .isAvailable) | .buildversion | strings')
+          host_build=$(sw_vers -buildVersion)
+          echo "sim=exp-turbo-simcaches-v1-$(uname -m)-${host_build}-${runtime_build}" >> "$GITHUB_OUTPUT"
+          fingerprint=$({
+            git rev-parse 'HEAD^{tree}'
+            uname -m
+            xcodebuild -version
+            xcrun --sdk iphonesimulator --show-sdk-build-version
+            echo "$runtime $runtime_build"
+          } | shasum -a 256 | awk '{print $1}')
+          # Same key as Generate Screenshots, so a product cache it saved is reused here.
+          echo "products=screenshot-products-v1-$fingerprint" >> "$GITHUB_OUTPUT"
+          du -sh ~/Library/Developer/CoreSimulator/Caches 2>/dev/null || echo "No simulator caches on this image yet"
+
+      - name: Restore simulator first-boot caches
+        id: simcache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/Library/Developer/CoreSimulator/Caches/dyld
+          key: ${{ steps.keys.outputs.sim }}
+
+      - name: Boot light and dark simulators in the background
+        run: |
+          echo "BOOT_START=$(( $(date +%s) - JOB_START ))" >> "$GITHUB_ENV"
+          nohup bash ci/experimental/turbo/sim-boot.sh \
+            "$RUNNER_TEMP/sims-ready" "$RUNNER_TEMP/sim-timings" "$SCREENSHOT_DEVICE" \
+            > "$RUNNER_TEMP/sim-boot.log" 2>&1 &
+
+      - name: Select affected gallery screens
+        run: |
+          set -euo pipefail
+          screens=$(git diff --no-renames --name-only -z HEAD^1 HEAD | python3 .github/scripts/generate-screenshots.py --pr-screens)
+          echo "SCREENSHOT_SCREENS=$screens" >> "$GITHUB_ENV"
+
+      - name: Restore simulator app and UI-test runner (read only)
+        id: products
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/ScreenshotDerivedData/Build/Products
+          key: ${{ steps.keys.outputs.products }}
+
+      - name: Build simulator test products on a cache miss
+        if: steps.products.outputs.cache-hit != 'true'
+        run: |
+          start=$(date +%s)
+          xcodebuild -project OpenFoodJournal.xcodeproj -scheme OpenFoodJournalScreenshots \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ScreenshotDerivedData" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing -quiet
+          echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Capture light and dark concurrently
+        run: python3 ci/experimental/turbo/screenshots.py "$RUNNER_TEMP/sims-ready"
+
+      - name: Report timings
+        if: always()
+        run: |
+          {
+            echo "### exp-turbo screenshot timings"
+            echo "- Simulator cache restored: ${{ steps.simcache.outputs.cache-hit == 'true' }}"
+            echo "- Product cache restored: ${{ steps.products.outputs.cache-hit == 'true' }}; build ${BUILD_SECONDS:-0}s"
+            echo "- Boot started at +${BOOT_START}s; boot script timings (s since its start): $(tr '\n' ' ' < "$RUNNER_TEMP/sim-timings" 2>/dev/null)"
+            echo "- Job start to gallery: $(( $(date +%s) - JOB_START ))s"
+            echo "- Simulator caches size: $(du -sh ~/Library/Developer/CoreSimulator/Caches/dyld 2>/dev/null | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/sim-boot.log" || true
+
+      - name: Save simulator first-boot caches
+        if: success() && steps.simcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/Library/Developer/CoreSimulator/Caches/dyld
+          key: ${{ steps.keys.outputs.sim }}
+
+      - name: Upload PNG gallery
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: exp-turbo-screenshots-${{ github.run_id }}
+          path: ${{ runner.temp }}/screenshot-gallery
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Retain failed UI-test diagnostics briefly
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: exp-turbo-screenshot-diagnostics-${{ github.run_id }}
+          path: ${{ runner.temp }}/screenshot-diagnostics
+          if-no-files-found: ignore
+          retention-days: 3
