@@ -2,6 +2,8 @@
 
 set -euo pipefail
 bash .github/scripts/test-app-change-scope.sh
+bash .github/scripts/test-external-testflight.sh
+bash .github/scripts/test-app-store-validation-reuse.sh
 
 python3 .github/scripts/test-preview-validation-reuse.py
 python3 .github/scripts/test-xcode-cloud-checks.py

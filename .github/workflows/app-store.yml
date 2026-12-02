@@ -42,9 +42,33 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: bash .github/scripts/app-change-scope.sh
 
-  cloud-ci:
+  # The promoted code was already validated on testflight before its Preview UAT
+  # build shipped. Re-running the suite on identical app and test files only
+  # adds ~16 minutes, so reuse that result when it applies.
+  validation-evidence:
+    name: Check prior Preview validation
     needs: changes
     if: needs.changes.outputs.app_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      reused: ${{ steps.reuse.outputs.reused }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISABLE_REUSE: ${{ vars.DISABLE_APP_STORE_VALIDATION_REUSE }}
+        run: bash .github/scripts/app-store-validation-reuse.sh
+
+  cloud-ci:
+    needs: [changes, validation-evidence]
+    if: >-
+      !cancelled() && needs.changes.outputs.app_changed == 'true' &&
+      needs.validation-evidence.outputs.reused != 'true'
     name: Validate branch
     permissions:
       contents: read
@@ -53,8 +77,12 @@ jobs:
 
   prepare:
     name: Prepare reviewed promotion plan
-    needs: cloud-ci
-    if: vars.ENABLE_APP_STORE_AUTOMATION == 'true'
+    needs: [changes, validation-evidence, cloud-ci]
+    if: >-
+      !cancelled() && vars.ENABLE_APP_STORE_AUTOMATION == 'true' &&
+      needs.changes.outputs.app_changed == 'true' &&
+      (needs.cloud-ci.result == 'success' ||
+      (needs.cloud-ci.result == 'skipped' && needs.validation-evidence.outputs.reused == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -295,7 +323,9 @@ jobs:
     needs:
       - cloud-ci
       - prepare
-    if: vars.ENABLE_APP_STORE_AUTOMATION == 'true'
+    if: >-
+      !cancelled() && vars.ENABLE_APP_STORE_AUTOMATION == 'true' &&
+      needs.prepare.result == 'success'
     runs-on: xcode-27
     timeout-minutes: 90
     environment: app-store-production
@@ -615,16 +645,29 @@ jobs:
           app_id="$(jq -r '.appStoreAppID' ci/release-config.json)"
           manifest="${RUNNER_TEMP}/promotion-manifest/release-manifest.json"
           locale="$(jq -r '.primaryLocale' "${manifest}")"
+          version="${{ needs.prepare.outputs.version }}"
           metadata_dir="${RUNNER_TEMP}/metadata"
-          metadata_file="${metadata_dir}/version/${{ needs.prepare.outputs.version }}/${locale}.json"
+          metadata_file="${metadata_dir}/version/${version}/${locale}.json"
+          # Start from the live version metadata. Pushing a directory that holds
+          # only What's New makes asc plan deletes for every other field and
+          # locale, which it refuses without --allow-deletes. Overlay the
+          # reviewed fields on the pulled copy so nothing else changes.
+          pulled_dir="${RUNNER_TEMP}/metadata-pulled"
+          asc metadata pull --app "${app_id}" --version "${version}" --dir "${pulled_dir}"
+          mkdir -p "${metadata_dir}/version"
+          if [[ -d "${pulled_dir}/version/${version}" ]]; then
+            cp -R "${pulled_dir}/version/${version}" "${metadata_dir}/version/"
+          fi
           mkdir -p "$(dirname "${metadata_file}")"
+          [[ -s "${metadata_file}" ]] || echo '{}' > "${metadata_file}"
           store="${RUNNER_TEMP}/promotion-manifest/store-metadata.json"
           if [[ -s "${store}" ]]; then
-            jq -s '{whatsNew: .[0].whatsNew} + .[1]' "${manifest}" "${store}" \
-              > "${metadata_file}"
+            jq -s '.[0] + {whatsNew: .[1].whatsNew} + .[2]' "${metadata_file}" "${manifest}" "${store}" \
+              > "${metadata_file}.new"
           else
-            jq '{whatsNew: .whatsNew}' "${manifest}" > "${metadata_file}"
+            jq -s '.[0] + {whatsNew: .[1].whatsNew}' "${metadata_file}" "${manifest}" > "${metadata_file}.new"
           fi
+          mv "${metadata_file}.new" "${metadata_file}"
           asc metadata validate --dir "${metadata_dir}" --output json
           asc metadata push \
             --app "${app_id}" \

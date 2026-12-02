@@ -65,6 +65,10 @@ For pushes to `testflight`, a read-only Linux job looks up the merged same-repos
 
 The release summary links the reused run. A change to the reuse rules themselves (`preview-validation-reuse.py` or `testflight.yml`), manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. GitHub signs and distributes the Preview build in both cases.
 
+### App Store validation reuse
+
+Promotion PRs into `app-store` and the following `app-store` push look up the newest `preview/*` UAT release reachable from HEAD. If its manifest verifies and the app, Xcode project and test files are identical, the GitHub suite is skipped, because that Preview build shipped only after testflight validation passed. Otherwise the full suite runs. Set `DISABLE_APP_STORE_VALIDATION_REUSE=true` to roll back.
+
 ### `.github/workflows/cloud-ci.yml`
 
 Triggers on:

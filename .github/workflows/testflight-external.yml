@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       testflight_tag:
-        description: Immutable TestFlight tag to promote, for example testflight/1.4-27
-        required: true
+        description: Production RC tag to promote, for example release-rc/1.6-14. Leave empty for the newest RC on app-store
+        required: false
+        default: ''
         type: string
       confirm_external_promotion:
         description: Assign this exact build to the public group and submit Beta App Review
@@ -49,11 +50,17 @@ jobs:
 
       - name: Resolve and verify immutable TestFlight build
         id: plan
+        env:
+          testflight_tag: ${{ inputs.testflight_tag }}
         run: |
-          testflight_tag="${{ inputs.testflight_tag }}"
-          tag_prefix="$(jq -r '.testFlightTagPrefix' ci/release-config.json)"
-          if [[ -z "${testflight_tag}" || "${testflight_tag}" != "${tag_prefix}"* ]]; then
-            echo "Tag must begin with ${tag_prefix}." >&2
+          rc_prefix="$(jq -r '.releaseCandidateTagPrefix' ci/release-config.json)"
+          legacy_prefix="$(jq -r '.testFlightTagPrefix' ci/release-config.json)"
+          if [[ -z "${testflight_tag}" ]]; then
+            # Default to the newest production RC reachable from this branch.
+            testflight_tag="$(git tag --merged HEAD --list "${rc_prefix}*" --sort=-creatordate | head -n 1)"
+          fi
+          if [[ -z "${testflight_tag}" || ( "${testflight_tag}" != "${rc_prefix}"* && "${testflight_tag}" != "${legacy_prefix}"* ) ]]; then
+            echo "Tag must begin with ${rc_prefix} (production RC) or ${legacy_prefix} (historical build)." >&2
             exit 1
           fi
 

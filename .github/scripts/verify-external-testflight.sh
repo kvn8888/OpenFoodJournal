@@ -10,19 +10,32 @@ fi
 testflight_tag="$1"
 manifest_path="$2"
 config_path="ci/release-config.json"
-tag_prefix="$(jq -r '.testFlightTagPrefix // empty' "${config_path}")"
 version="$(jq -r '.version // empty' "${manifest_path}")"
 build_number="$(jq -r '.buildNumber // empty' "${manifest_path}")"
+
+# Production RCs (release-rc/*, schema 3) are the current source of production
+# builds. Historical production TestFlight builds (testflight/*, schema 2)
+# remain promotable. Preview UAT builds belong to a different App Store app.
+case "$(jq -r '.schemaVersion // 0' "${manifest_path}")" in
+  2)
+    tag_prefix="$(jq -r '.testFlightTagPrefix // empty' "${config_path}")"
+    ;;
+  3)
+    if [[ "$(jq -r '.manifestKind // empty' "${manifest_path}")" != "production-rc" ]]; then
+      echo "Only production RC manifests are externally promotable; Preview UAT builds use a separate app." >&2
+      exit 1
+    fi
+    tag_prefix="$(jq -r '.releaseCandidateTagPrefix // empty' "${config_path}")"
+    ;;
+  *)
+    echo "Release manifest schema $(jq -r '.schemaVersion // 0' "${manifest_path}") is not externally promotable." >&2
+    exit 1
+    ;;
+esac
 expected_tag="${tag_prefix}${version}-${build_number}"
 
 if [[ -z "${tag_prefix}" || "${testflight_tag}" != "${expected_tag}" ]]; then
   echo "Tag ${testflight_tag} does not match manifest version/build ${expected_tag}." >&2
-  exit 1
-fi
-
-schema_version="$(jq -r '.schemaVersion // 0' "${manifest_path}")"
-if [[ "${schema_version}" -ne 2 ]]; then
-  echo "Release manifest schema ${schema_version} is not externally promotable." >&2
   exit 1
 fi
 

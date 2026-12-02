@@ -19,6 +19,10 @@ PRs into `testflight` use the parallel Xcode Cloud simulator and device validati
 
 Report compilation and test status based on observed results, not an unrun build. The isolated macOS Journal design playground is separate from the shipping iOS target; follow its own README for use.
 
+## App Store promotion reuses Preview validation
+
+A PR into `app-store` and the `app-store` push skip the GitHub suite when the newest `preview/*` UAT release reachable from HEAD has the same `OpenFoodJournal/`, `OpenFoodJournal.xcodeproj/` and test files (`.github/scripts/app-store-validation-reuse.sh`). That Preview build shipped only after testflight validation passed. Set `DISABLE_APP_STORE_VALIDATION_REUSE=true` to force full validation. Release notes are applied by pulling the live version metadata and overlaying the reviewed fields, because `asc metadata push` refuses to delete fields missing from the directory. External TestFlight promotion takes `release-rc/*` Production RC tags (schema 3) and historical `testflight/*` tags (schema 2). Promotion PRs merge with a merge commit, so `app-store`-only release files stay reconciled with `testflight`.
+
 ## Preserve Debug, Preview, and Release isolation
 
 | Contract | Release | Preview TestFlight | Debug |
