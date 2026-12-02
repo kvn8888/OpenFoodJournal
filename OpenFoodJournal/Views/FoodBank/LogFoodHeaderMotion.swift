@@ -1,0 +1,96 @@
+import Observation
+import SwiftUI
+
+/// The scroll observer writes only this value. Card layout and food data do
+/// not depend on it; the small pinned/toolbar motion views read it instead.
+@MainActor
+@Observable
+final class LogFoodHeaderScrollState {
+    var offset: CGFloat = 0
+}
+
+enum LogFoodHeaderMotion {
+    static func titleProgress(offset: CGFloat) -> CGFloat {
+        min(1, max(0, offset / (OFJSpace.s40 + OFJSpace.s24)))
+    }
+
+    static func artScale(offset: CGFloat, artHeight: CGFloat) -> CGFloat {
+        guard artHeight > 0 else { return 1 }
+        return 1 + max(0, -offset) * 0.8 / artHeight
+    }
+
+    static func controlsOffset(offset: CGFloat) -> CGFloat {
+        max(0, -offset) * 0.5
+    }
+
+    static func controlsOpacity(offset: CGFloat) -> CGFloat {
+        // The trailing controls disappear before the glass macro card
+        // reaches the stepper. Their plain unit label may fade sooner.
+        1 - min(1, max(0, offset / OFJSpace.s40))
+    }
+}
+
+struct LogFoodPinnedNameMotion: ViewModifier {
+    let scroll: LogFoodHeaderScrollState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let progress = LogFoodHeaderMotion.titleProgress(offset: scroll.offset)
+        content
+            .opacity(Double(1 - progress))
+            .scaleEffect(reduceMotion ? 1 : 1 - progress * 0.12, anchor: .center)
+    }
+}
+
+struct LogFoodPinnedArtMotion: ViewModifier {
+    let scroll: LogFoodHeaderScrollState
+    let artHeight: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(reduceMotion ? 1 : LogFoodHeaderMotion.artScale(offset: scroll.offset, artHeight: artHeight),
+                            anchor: .top)
+    }
+}
+
+struct LogFoodPinnedControlsMotion: ViewModifier {
+    let scroll: LogFoodHeaderScrollState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let opacity = LogFoodHeaderMotion.controlsOpacity(offset: scroll.offset)
+        content
+            .offset(y: reduceMotion ? 0 : LogFoodHeaderMotion.controlsOffset(offset: scroll.offset))
+            .opacity(Double(opacity))
+            .allowsHitTesting(opacity > 0.5)
+            .accessibilityHidden(opacity <= 0.5)
+    }
+}
+
+struct LogFoodToolbarIdentity: View {
+    let name: String
+    let brand: String?
+    let scroll: LogFoodHeaderScrollState
+
+    var body: some View {
+        let progress = LogFoodHeaderMotion.titleProgress(offset: scroll.offset)
+        VStack(spacing: OFJSpace.s1) {
+            Text(name)
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if let brand, !brand.isEmpty {
+                Text(brand)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .opacity(Double(progress))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("log-food.collapsed-title")
+        .accessibilityHidden(progress < 0.5)
+    }
+}

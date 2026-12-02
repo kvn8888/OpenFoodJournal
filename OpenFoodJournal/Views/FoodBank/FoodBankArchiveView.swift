@@ -60,7 +60,7 @@ struct FoodBankArchiveView: View {
                 } else if food.kind == .composite {
                     CompositeFoodBuilderView(food: food)
                 } else {
-                    EditFoodSheet(food: food)
+                    LogFoodSheet(food: food, logDate: logDate, startsEditing: true)
                 }
             }
         }

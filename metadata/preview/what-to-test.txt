@@ -1,14 +1,29 @@
-Home Screen widgets — retired all existing designs
-Where: iOS Home Screen → Edit → Add Widget; OFJ Preview → Journal → Settings → About.
-Test: Update OFJ Preview to this build. Check the widget picker for OFJ Preview and the About screen. If you had an OFJ Preview Home Screen widget placed, check what iOS does to that existing placement. Open Journal and Saved Foods normally.
-Expected: OFJ Preview offers no Home Screen widgets or Widget Gallery. Existing widget placements may disappear or need to be removed from the Home Screen by iOS or the user. The app still opens normally, and journal, saved foods, iCloud, and Assistant data remain unchanged.
+Log Food — compact date and time picker
+Where: OFJ Preview → Saved Foods → a disposable test food → Log Food.
+Test: Tap Date and Time, choose another date/time and change Meal. Reopen each picker.
+Expected: Native date/time chips replace the old popover and “Today at…” label. Meal and timestamp persist when logging.
 
-Containers — refreshed native sheet and shared food rows
-Where: Journal → bottom + menu → Containers.
-Test: Open the sheet with a completed and an active container. Inspect the top handle/title and scroll the list. Tap Weigh on an active row (then Cancel), tap a completed row to start tracking another container of that food (then Cancel), and tap Start Tracking at the bottom to open Pick a Food. Change the accent color in Settings → Appearance, then return to Containers. Also check the empty sheet, if you have no tracked containers.
-Expected: The native drag indicator is visible without custom top padding; no top-right plus. One full-width Start Tracking pill stays accessible at the bottom and follows the selected accent color (blue is only the default). Completed rows use the same Saved Foods icon/brand/name and three colored macro-pill layout with consumed grams and calories from the container snapshot, including after changes to the saved food. Active rows show starting weight and Weigh instead of inventing consumption. Existing actions and tracking calculations stay unchanged.
+Log Food — recorded nutrition and quantity
+Where: Open a test food with known serving conversions and nutrition.
+Test: Compare all four bars with the selected day's entries and configured targets, then change the quantity, date and unit. Check a macro without a target, and expand the micronutrient disclosure. Repeat with Reduce Motion and VoiceOver.
+Expected: The grams/energy values show the selected portion; each bar reflects the same recorded day totals and the proposed portion. Missing or zero macro targets use the existing composition display. Animated changes avoid jumps; Reduce Motion and unit-aware VoiceOver work. Changing compatible units preserves the represented amount.
 
-Start Tracking — separate weight sheet over Pick a Food
-Where: Journal → bottom + menu → Containers → Start Tracking → pick a saved food.
-Test: Tap a food, check the compact header, then tap X. The prior Pick a Food list/search should still be available. Choose a food again; inspect both Enter Weight and Use Tare. Check the lighter fields and serving weight. If you normally track a container, verify that completing the form closes both sheets.
-Expected: A new native sheet opens above Pick a Food rather than replacing it, with an X instead of Change. The shared icon and calories, brand/name, and known serving grams appear across one row. Unknown gram weights remain blank/editable instead of guessed. The existing weight methods, measurements, meal choice, and logging behavior stay the same; direct retracking still opens the form immediately.
+Log Food — pinned expanded header and stretch
+Where: Open Log Food on iPhone, then expand the food artwork.
+Test: Scroll up at different speeds, return to the top and pull down. Tap art or identity to collapse. Repeat with a long food name/brand, light/dark appearance, a non-default accent and larger text. Compare scrolling with the default collapsed header.
+Expected: Expanded art/glow and identity stay behind scrolling cards; the centered name/brand fade into the toolbar title/subtitle. Downward pull stretches art from its top and moves the quantity controls partway down; they spring back. No glass-on-glass overlap, flicker, text clipping or stuttering. The collapsed header and full quantity card scroll normally. Keeping the collapsed quantity card is an owner-review assumption.
+
+Log Food — quantity controls beside expanded art
+Where: Expanded Log Food.
+Test: Tap minus/plus, hold each to repeat, tap the value to type, and change among compatible units using the menu. Try a long custom unit name, a long number, and Add Unit. Use VoiceOver adjustable actions.
+Expected: Three tappable controls share one real glass capsule; a plain accent unit menu sits beneath. Steps suit the selected unit, values remain valid, held buttons accelerate, and editing preserves the existing serving conversion. Long text fits or truncates; touch targets and full menu unit names remain. Controls fade before the cards overlap them.
+
+Inline Edit Food — save, discard, and other food kinds
+Where: Log Food pencil; Saved Foods and Archive Edit swipe.
+Test: On a disposable single food, edit name/brand, per-serving nutrient values, serving size and mappings; add/remove a micronutrient. Save Changes. Reopen edit, change a field, tap X, cancel the discard dialog, then confirm discard. Check calculator/composite Edit and the row Shelf action. Delete only a disposable food, if testing deletion.
+Expected: One sheet transitions in place; scroll position is retained. Save recalculates the current logging quantity/unit without logging a meal. Edited mappings also update linked journal entries. Confirmed discard leaves saved data unchanged. Destructive deletion asks first. Calculator/composite editors remain separate; Shelf remains a row-menu action.
+
+Assistant hint — above the sheet
+Where: Enter inline Edit Food for a single test food.
+Test: Inspect the HUD, scroll/tap beneath it, dismiss it, then reopen edit. On a fresh Preview preference, try Ask Assistant with a dirty draft. Ask only if ready to send a real provider request using test food details.
+Expected: The toast floats above the sheet and remembers dismissal. Ask Assistant resolves pending edits, opens Assistant and immediately submits the food in a new chat. If Assistant is busy it keeps the prompt as a draft. Food updates still require approval. Entering edit sends nothing.

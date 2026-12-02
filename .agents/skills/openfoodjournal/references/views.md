@@ -67,8 +67,14 @@ enum DailyLogSheet: Identifiable {
 - **Default list**: active foods only; foods auto-hide when `SavedFood.lastUsedAt` is older than 14 days or `archivedAt != nil`
 - **Search**: `FoodBankSearchQuery` matches every normalized word against the name or brand (case/accent/width-insensitive, order-independent, partial-word matching, punctuation as separators except apostrophes). No searchable words means normal browsing; searches include archived foods. The result list and brand-option counts use the same candidates before the existing exact brand filter; the selected sort is unchanged. An empty filtered result offers a Clear Brand Filter action. Search-result rows allow two lines for both name and brand.
 - **Plus menu**: Composite Food, Nutrition Calculator, Search Open Food Facts, Manual Entry, Archive, Manage Brands. AI Search is retired.
-- **Rows**: tap or leading swipe opens `LogFoodSheet` for single/composite foods or `NutritionCalculatorBuildView` for calculators; trailing swipe archives/unarchives or opens `EditFoodSheet`, `CompositeFoodBuilderView`, or `NutritionCalculatorEditorView` by food kind
+- **Rows**: tap or leading swipe opens `LogFoodSheet` for single/composite foods or `NutritionCalculatorBuildView` for calculators; trailing swipe archives/unarchives or opens `LogFoodSheet` directly in inline edit mode for singles, `CompositeFoodBuilderView` for composites, or `NutritionCalculatorEditorView` for calculators
 - **Shelf Suggestions**: each expanded recommendation row has a trailing Remove from Shelf swipe action that saves `isOnShelf = false` and schedules the Turso mirror
+
+### LogFoodSheet (`Views/FoodBank/LogFoodSheet.swift`)
+- **Logging**: compact/default identity and quantity card scroll normally. Expanded art and identity are pinned behind scrolling cards; measure actual header height, crossfade/shrink the name and brand into an accessible principal toolbar title, stretch only the art on downward overscroll, and fade pinned quantity controls before cards overlap them. Use native compact DatePicker for date/time and amount-preserving unit selection.
+- **Nutrition preview**: one shared segment calculation uses recorded day/portion values for all four bars, existing target settings where present, and the existing composition fallback for absent/zero macro targets. Keep quantity conversion, displayed unit labels, accessibility, and `NutritionStore.log(...)` scaling consistent.
+- **Inline single-food edit**: operate on a local draft in the same view tree. Identity, per-serving macro/micronutrient fields, serving size, mapping rows, mapping conversion alert, and explicit destructive Delete are editable. Meal/Date and bars collapse. Save commits the template and mappings, schedules the existing mirror reason, recalculates the current log quantity/unit, and returns to logging without adding an entry. Dirty X asks to discard; no edits leak without Save. Composite/calculator retain separate editors. The Food Bank row menu owns Shelf state.
+- **Assistant hint**: a one-time shared `OFJToast` HUD above the sheet offers Ask Assistant. Resolve pending draft changes before closing Log Food. The existing navigation handoff immediately sends a new conversation prompt naming the saved food and asking for micronutrient lookup; write tools retain their ordinary approval paths.
 
 ### CompositeFoodBuilderView (`Views/FoodBank/CompositeFoodBuilderView.swift`)
 - **Purpose**: creates or edits a `SavedFood(kind: .composite)` from Food Bank ingredient snapshots
@@ -85,7 +91,7 @@ enum DailyLogSheet: Identifiable {
 
 ### FoodBankArchiveView (`Views/FoodBank/FoodBankArchiveView.swift`)
 - **Purpose**: browse foods hidden from the active Food Bank list
-- **Actions**: search archived foods with the same `FoodBankSearchQuery`, log, edit, or unarchive; search never includes active foods
+- **Actions**: search archived foods with the same `FoodBankSearchQuery`, log, edit, or unarchive; search never includes active foods. Single-food Edit opens `LogFoodSheet` in inline edit mode, and composite/calculator Edit continues to use its explicit editor
 - **Unarchive behavior**: clears `archivedAt` and refreshes `lastUsedAt` so the food appears in the active list
 
 ### HistoryView / MacroChartView (`Views/History/`)
