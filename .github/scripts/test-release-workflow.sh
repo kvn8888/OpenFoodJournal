@@ -1,6 +1,7 @@
 #!/bin/bash
 
 set -euo pipefail
+bash .github/scripts/test-app-change-scope.sh
 
 python3 .github/scripts/test-preview-validation-reuse.py
 python3 .github/scripts/test-xcode-cloud-checks.py
