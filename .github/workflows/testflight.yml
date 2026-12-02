@@ -42,6 +42,9 @@ jobs:
       !cancelled() && (needs.validation-evidence.result != 'success' ||
       needs.validation-evidence.outputs.reused != 'true')
     name: Validate candidate
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/cloud-ci.yml
 
   deploy:
