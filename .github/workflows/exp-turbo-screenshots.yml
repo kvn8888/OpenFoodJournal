@@ -136,3 +136,90 @@ jobs:
           path: ${{ runner.temp }}/screenshot-diagnostics
           if-no-files-found: ignore
           retention-days: 3
+
+  deeplink:
+    name: Deep-link screenshots (no XCUITest)
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'exp-turbo:screenshots') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'exp-turbo:screenshots')
+    concurrency:
+      group: exp-turbo-deeplink-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ${{ vars.EXP_TURBO_MAC_RUNNER || 'xcode-27' }}
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SCREENSHOT_DEVICE: iPhone 17 Pro
+    steps:
+      - name: Record job start
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fingerprint simulator runtime
+        id: keys
+        run: |
+          set -euo pipefail
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}"
+          runtime_build=$(xcrun simctl list runtimes -j | jq -er --arg id "$runtime" '.runtimes[] | select(.identifier == $id and .isAvailable) | .buildversion | strings')
+          echo "sim=exp-turbo-simcaches-v1-$(uname -m)-$(sw_vers -buildVersion)-${runtime_build}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore simulator first-boot caches (read only)
+        id: simcache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/Library/Developer/CoreSimulator/Caches/dyld
+          key: ${{ steps.keys.outputs.sim }}
+
+      - name: Boot light and dark simulators in the background
+        run: |
+          nohup bash ci/experimental/turbo/sim-boot.sh \
+            "$RUNNER_TEMP/sims-ready" "$RUNNER_TEMP/sim-timings" "$SCREENSHOT_DEVICE" \
+            > "$RUNNER_TEMP/sim-boot.log" 2>&1 &
+
+      # Read-only use of Cloud CI's compiler cache; never saved from here.
+      - name: Restore Cloud CI compiler cache (read only)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
+          key: ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
+          restore-keys: |
+            ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
+
+      - name: Build the Debug simulator app only
+        run: |
+          start=$(date +%s)
+          bash .github/scripts/ci-xcodebuild.sh -scheme OpenFoodJournal -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build -quiet
+          echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Capture tab roots by deep link
+        run: |
+          bash ci/experimental/turbo/deeplink-shots.sh "$RUNNER_TEMP/sims-ready" \
+            "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/OpenFoodJournal.app" \
+            "$RUNNER_TEMP/deeplink-gallery"
+
+      - name: Report timings
+        if: always()
+        run: |
+          {
+            echo "### exp-turbo deep-link screenshot timings"
+            echo "- Simulator cache restored: ${{ steps.simcache.outputs.cache-hit == 'true' }}"
+            echo "- App build: ${BUILD_SECONDS:-?}s"
+            echo "- Boot script (s since its start): $(tr '\n' ' ' < "$RUNNER_TEMP/sim-timings" 2>/dev/null)"
+            echo "- Capture: $(tr '\n' ' ' < "$RUNNER_TEMP/deeplink-gallery/timings.txt" 2>/dev/null)"
+            echo "- Job start to gallery: $(( $(date +%s) - JOB_START ))s"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/sim-boot.log" || true
+
+      - name: Upload deep-link gallery
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: exp-turbo-deeplink-${{ github.run_id }}
+          path: ${{ runner.temp }}/deeplink-gallery
+          if-no-files-found: warn
+          retention-days: 7
