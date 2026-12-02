@@ -30,7 +30,7 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 | --- | --- | --- |
 | Build host | Kevin's local Mac and external SSD | Ephemeral GitHub `xcode-27` runner |
 | Source branch | `app-store` was development, TestFlight, and App Store release state | `testflight` is integration/beta; `app-store` is production promotion |
-| Pull requests | Local compile verification was performed when requested | Every PR to either protected branch runs cloud compile and non-UI tests |
+| Pull requests | Local compile verification was performed when requested | App, Xcode project and test changes run cloud compile and non-UI tests |
 | Xcode | Local `/Volumes/DevDisk/Xcode-beta.app` | Stable Xcode 27.2 on GitHub `xcode-27` |
 | Xcode drift | Selected manually | Workflow requires Xcode 27.2 build `27B52` and fails on drift |
 | DerivedData | Accumulated under local `.asc` or other local paths | Created under `RUNNER_TEMP` and destroyed after the job |
@@ -45,6 +45,12 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 | Metadata | Maintained in docs and entered manually | Existing public metadata is copied; version-specific notes are drafted, validated, sealed into the TestFlight manifest, and shown before approval |
 | AI role | Ad hoc assistance | GitHub Models drafts bounded public notes from commit-derived evidence; deterministic fallback and validation own the artifact |
 | Public submission | Manual | Still requires an explicit workflow input and protected-environment approval |
+
+## Automatic release scope
+
+A push to `testflight` or `app-store` starts a Linux path check. The automatic build and release jobs run only when the push changes `OpenFoodJournal/` or `OpenFoodJournal.xcodeproj/`. This comparison includes edits, renames and deletions across the entire push. To rehearse a release workflow or promote metadata alone, dispatch the appropriate release workflow manually.
+
+PRs that change only tests also run validation. Documentation, agent skills, GitHub workflows and other repository-only edits can satisfy the GitHub required check without a macOS job or validation receipt. App Store Connect manages the two Xcode Cloud PR triggers separately.
 
 ## Implemented workflows
 

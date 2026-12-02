@@ -37,7 +37,7 @@ Do not collapse these identities or let Debug or Preview reach the production Cl
 
 ## Release verification is not deployment
 
-Pushes to protected release branches can trigger deployment workflows. `testflight` creates a separate Preview UAT build. `app-store` verifies an eligible Preview manifest, then produces a Release candidate from the verified source or reuses the matching production RC; Preview itself cannot be submitted to the production listing. See [the release workflow guide](../../../../docs/cloud-release-workflow.md) and actual workflow files for details. Do not infer a shipped build number from the checkout's project file.
+Automatic deployment on a protected release branch requires a change to `OpenFoodJournal/` or `OpenFoodJournal.xcodeproj/`. Test-only PRs run validation. Skills, workflow and documentation changes alone require manual dispatch to exercise a release. `testflight` creates a separate Preview UAT build. `app-store` verifies an eligible Preview manifest, then produces a Release candidate from the verified source or reuses the matching production RC; Preview itself cannot be submitted to the production listing. See [the release workflow guide](../../../../docs/cloud-release-workflow.md) and actual workflow files for details. Do not infer a shipped build number from the checkout's project file.
 
 OFJ Preview Settings → Build Environment → Add sample journal seeds the empty Preview store on demand. Its sample definitions and UI compile only with PREVIEW. Seeded nutrition entries have reserved IDs and are excluded from HealthKit writes and repairs. The eligibility check uses local data, including imported entries and saved foods; it cannot detect a pending iCloud download.
 
