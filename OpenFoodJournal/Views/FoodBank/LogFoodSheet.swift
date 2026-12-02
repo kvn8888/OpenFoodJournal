@@ -137,6 +137,7 @@ struct LogFoodSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(isEditing ? "Edit Food" : expanded ? food.name : "Log food")
             .navigationSubtitle(expanded && !isEditing ? (foodBrand ?? "") : "")
+            .toolbar(removing: expanded && !isEditing ? .title : nil)
             .navigationBarTitleDisplayMode(.inline)
             .scrollEdgeEffectStyle(.soft, for: .all)
             .safeAreaInset(edge: .bottom, spacing: 0) {

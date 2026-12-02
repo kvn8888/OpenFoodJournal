@@ -74,23 +74,25 @@ struct LogFoodToolbarIdentity: View {
 
     var body: some View {
         let progress = LogFoodHeaderMotion.titleProgress(offset: scroll.offset)
-        VStack(spacing: OFJSpace.s1) {
-            Text(name)
-                .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let brand, !brand.isEmpty {
-                Text(brand)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        if progress > 0 {
+            VStack(spacing: OFJSpace.s1) {
+                Text(name)
+                    .font(.headline)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                if let brand, !brand.isEmpty {
+                    Text(brand)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
+            .multilineTextAlignment(.center)
+            .opacity(Double(progress))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("log-food.collapsed-title")
+            .accessibilityHidden(progress < 0.5)
         }
-        .multilineTextAlignment(.center)
-        .opacity(Double(progress))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("log-food.collapsed-title")
-        .accessibilityHidden(progress < 0.5)
     }
 }

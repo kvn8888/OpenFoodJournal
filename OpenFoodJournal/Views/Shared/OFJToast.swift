@@ -200,7 +200,7 @@ private struct OFJToastPresentation: Identifiable {
 
     private func makeWindow(in scene: UIWindowScene) -> OFJToastOverlayWindow {
         let overlay = OFJToastOverlayWindow(windowScene: scene)
-        overlay.frame = scene.coordinateSpace.bounds
+        overlay.frame = scene.effectiveGeometry.coordinateSpace.bounds
         overlay.windowLevel = UIWindow.Level(UIWindow.Level.normal.rawValue + 11)
         overlay.backgroundColor = .clear
         // Retain before setting the root controller, whose first layout
