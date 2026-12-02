@@ -523,8 +523,10 @@ jobs:
             --notes-file "${RUNNER_TEMP}/promotion-manifest/what-to-test.txt" \
             --prerelease \
             --draft
+          mkdir -p "${RUNNER_TEMP}/production-assets"
+          cp "${rc_manifest}" "${RUNNER_TEMP}/production-assets/release-manifest.json"
           gh release upload "${rc_tag}" \
-            "${rc_manifest}#release-manifest.json" \
+            "${RUNNER_TEMP}/production-assets/release-manifest.json" \
             "${RUNNER_TEMP}/promotion-manifest/what-to-test.txt#what-to-test.txt" \
             "${RUNNER_TEMP}/promotion-manifest/whats-new.txt#whats-new.txt" \
             "${RUNNER_TEMP}/promotion-manifest/release-notes-metadata.json#release-notes-metadata.json"
@@ -642,6 +644,14 @@ jobs:
             --strict \
             --output json \
             --pretty > "${RUNNER_TEMP}/app-store-validation.json"
+
+      - name: Prepare the exact GitHub release draft
+        run: |
+          mkdir -p "${RUNNER_TEMP}/production-assets"
+          cp "${RUNNER_TEMP}/promotion-manifest/prod-rc-manifest.json" "${RUNNER_TEMP}/production-assets/release-manifest.json"
+          bash .github/scripts/prepare-github-app-store-release.sh \
+            "${RUNNER_TEMP}/production-assets/release-manifest.json" \
+            "${RUNNER_TEMP}/promotion-manifest/whats-new.txt"
 
       - name: Submit to App Review
         if: inputs.submit_for_review == true
