@@ -317,7 +317,7 @@ private struct OFJToastCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                     Text(toast.message)
-                        .font(.footnote)
+                        .font(.body)
                         .foregroundStyle(.white.opacity(0.72))
                 }
                 .fixedSize(horizontal: false, vertical: true)

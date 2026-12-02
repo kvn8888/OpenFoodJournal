@@ -20,7 +20,7 @@ Expected: Three tappable controls share one real glass capsule; a plain accent u
 
 Inline Edit Food — save, discard, and other food kinds
 Where: Log Food pencil; Saved Foods and Archive Edit swipe.
-Test: On a disposable single food, edit name/brand, per-serving nutrient values, serving size and mappings; add/remove a micronutrient. Save Changes. Reopen edit, change a field, tap X, cancel the discard dialog, then confirm discard. Check calculator/composite Edit and the row Shelf action. Delete only a disposable food, if testing deletion.
+Test: Increase Text Size in iOS Settings and check the brand, nutrient labels, amounts and units in both appearances. On a disposable single food, edit name/brand, per-serving nutrient values, serving size and mappings; add/remove a micronutrient. Save Changes. Reopen edit, change a field, tap X, cancel the discard dialog, then confirm discard. Check calculator/composite Edit and the row Shelf action. Delete only a disposable food, if testing deletion.
 Expected: One sheet transitions in place; scroll position is retained. Save recalculates the current logging quantity/unit without logging a meal. Edited mappings also update linked journal entries. Confirmed discard leaves saved data unchanged. Destructive deletion asks first. Calculator/composite editors remain separate; Shelf remains a row-menu action.
 
 Assistant hint — above the sheet
