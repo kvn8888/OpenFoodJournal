@@ -71,7 +71,7 @@ let settings: [SwiftSetting] = [
 
 let package = Package(
     name: "OFJLogic",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS("27.0")],
     targets: [
         .target(name: "OFJLogic", path: "Sources/OFJLogic", swiftSettings: settings),
         .testTarget(

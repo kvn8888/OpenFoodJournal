@@ -38,6 +38,30 @@ works once the files reach the default branch.
 compile of the 66k-line app, and Apple's own TestFlight processing (1.5 to
 2.5 min), set floors that hosted runners cannot beat by 10x.
 
+## First measured results (PR #252, December 2, 2026)
+
+| Lane | Measured | Notes |
+|---|---|---|
+| Linux logic lane | 65 s job (26 s first compile, then about 1 s rounds) | Only 9 app files and 6 tests survive discovery. |
+| macOS host logic lane | 2 to 4.5 min in discovery mode | 35 app files and 28 of the 473 tests survive. A pinned run is one compile, so expect about 1 min. |
+| Unsigned Preview archive (prebuild) | 342 s with Cloud CI's compiler cache restored read-only | Runs beside PR validation, so it adds no wall time to the PR if Xcode Cloud is the gate. |
+| Deploy rehearsal (re-sign prebuilt app) | **17 s** from job start to a verified IPA | Download 3 s, stamp and sign 1 s, production `verify-signed-ipa.sh` 1 s. The current signed archive alone takes 384 to 511 s. |
+
+**Deploy.** Re-signing works and passes the production isolation verifier. A
+real deploy built this way would be roughly runner start + 20 s + upload and
+Apple processing (97 to 156 s measured), about 2.5 to 3.5 min instead of 11 to
+14. That is about 4x, the largest win found, and it needs no refactor.
+
+**Logic lanes.** They are fast, but coverage is tiny because shared value
+types live in files that import UIKit. Discovery drops files with errors such as
+`cannot find type 'AssistantProvider'`, `'ChatMessage'`, `'ChatModelProxy'`,
+`'SavedFood'`, `'AssistantPhotoReference'`, `'SiriFoodLogRequest'` and
+`'GeminiScanLog'`. Most of those are defined in `ChatService.swift`,
+`ScanService.swift` or model files that cascade from them. Moving those types
+into UIKit-free files (later, a local Swift package) is what would let most of
+the 473 tests run in about a minute without a simulator. Until then this lane
+is a measurement, not a useful gate.
+
 ## Logic package
 
 `make-logic-package.py discover` starts from every Models/Services file and
