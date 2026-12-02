@@ -16,8 +16,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Check PR inputs
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      validate: ${{ steps.scope.outputs.validate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: .github/scripts
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
+
   validate:
     name: Compile and unit tests
+    needs: changes
+    if: >-
+      !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.validate != 'false')
     runs-on: xcode-27
     timeout-minutes: 45
     env:
