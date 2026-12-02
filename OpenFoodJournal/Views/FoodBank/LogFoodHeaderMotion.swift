@@ -6,7 +6,14 @@ import SwiftUI
 @MainActor
 @Observable
 final class LogFoodHeaderScrollState {
-    var offset: CGFloat = 0
+    private(set) var offset: CGFloat = 0
+    private(set) var showsToolbarIdentity = false
+
+    func update(offset: CGFloat) {
+        self.offset = offset
+        let visible = offset > 1
+        if showsToolbarIdentity != visible { showsToolbarIdentity = visible }
+    }
 }
 
 enum LogFoodHeaderMotion {
@@ -74,25 +81,15 @@ struct LogFoodToolbarIdentity: View {
 
     var body: some View {
         let progress = LogFoodHeaderMotion.titleProgress(offset: scroll.offset)
-        if progress > 0 {
-            VStack(spacing: OFJSpace.s1) {
-                Text(name)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let brand, !brand.isEmpty {
-                    Text(brand)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-            }
-            .multilineTextAlignment(.center)
+        // Navigation supplies the brand subtitle. Leaving the headline mounted
+        // gives the navigation bar a stable principal item across a change of title visibility.
+        Text(name)
+            .font(.headline)
+            .lineLimit(1)
+            .truncationMode(.tail)
             .opacity(Double(progress))
-            .accessibilityElement(children: .combine)
+            .accessibilityValue(brand ?? "")
             .accessibilityIdentifier("log-food.collapsed-title")
             .accessibilityHidden(progress < 0.5)
-        }
     }
 }
