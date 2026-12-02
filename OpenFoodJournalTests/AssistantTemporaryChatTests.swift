@@ -141,17 +141,6 @@ struct AssistantTemporaryChatTests {
         harness.service.endTemporaryChat()
     }
 
-    @Test func experimentSelectionDefaultsToCurrentCustomAndCannotAffectRelease() {
-        #expect(AssistantComposerMenuExperiment.resolved(stored: "unknown", environment: .preview) == .custom)
-        for variant in AssistantComposerMenuExperiment.allCases {
-            #expect(AssistantComposerMenuExperiment.resolved(stored: variant.rawValue, environment: .release) == .custom)
-        }
-        for variant in [AssistantComposerMenuExperiment.sourceBeforeGlass, .sourceAfterGlass] {
-            #expect(AssistantComposerMenuExperiment.resolved(stored: variant.rawValue, environment: .preview, supportsMatchedSourceExperiment: false) == .custom)
-            #expect(AssistantComposerMenuExperiment.resolved(stored: variant.rawValue, environment: .preview, supportsMatchedSourceExperiment: true) == variant)
-        }
-    }
-
     private func waitForReply(_ session: AssistantTemporarySession) async throws {
         for _ in 0..<200 where session.isStreaming {
             try await Task.sleep(for: .milliseconds(10))

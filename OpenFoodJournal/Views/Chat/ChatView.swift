@@ -33,12 +33,6 @@ struct ChatView: View {
     @State private var draft = ""
     @State private var showThreadList = false
     @State private var temporaryStartFailed = false
-    @AppStorage(AssistantComposerMenuExperiment.storageKey) private var menuExperimentRawValue = AssistantComposerMenuExperiment.custom.rawValue
-
-    private var menuExperiment: AssistantComposerMenuExperiment {
-        AssistantComposerMenuExperiment.resolved(stored: menuExperimentRawValue)
-    }
-
     private var temporaryChatAvailable: Bool {
         OFJBuildEnvironment.current != .release && usesMotionComposer
     }
@@ -1421,10 +1415,6 @@ struct ChatView: View {
                 },
                 onToggleMenu: { toggleComposerOverlay(.attachments) },
                 onToggleModelMode: { toggleComposerOverlay(.modelMode) },
-                menuExperiment: menuExperiment,
-                attachmentOptions: attachmentMenuOptions,
-                onNativeAttachment: handleAttachmentMenuAction,
-                onNativeMode: selectModelPreference,
                 onRemove: removePendingAttachment,
                 onSend: {
                     guard temporarySessionID == scope else { return }
@@ -1606,9 +1596,7 @@ struct ChatView: View {
 
     private func openComposerCamera() {
         guard remainingImageAttachmentSlots > 0, composerCameraAvailable else { return }
-        let panel = menuExperiment == .custom
-            ? menuGeometry.map { $0.rect(at: menuProgress) }
-            : (AssistantAttachmentFlightPlan.isUsable(composerFrames.addButton) ? composerFrames.addButton : nil)
+        let panel = menuGeometry.map { $0.rect(at: menuProgress) }
         let origin = panel.map {
             $0.offsetBy(dx: composerFrames.stageGlobalOrigin.x, dy: composerFrames.stageGlobalOrigin.y)
         }
@@ -1619,9 +1607,7 @@ struct ChatView: View {
         withTransaction(transaction) {
             cameraRequest = AssistantComposerCameraRequest(
                 origin: origin,
-                originRadius: menuExperiment == .custom
-                    ? (menuGeometry?.cornerRadius(at: menuProgress) ?? AssistantMotionComposerMetrics.panelRadius)
-                    : (panel?.height ?? 0) / 2,
+                originRadius: menuGeometry?.cornerRadius(at: menuProgress) ?? AssistantMotionComposerMetrics.panelRadius,
                 usesSample: AssistantComposerDemo.isActive
             )
         }

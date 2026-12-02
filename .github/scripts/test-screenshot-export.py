@@ -78,6 +78,10 @@ class ScreenshotExportTests(unittest.TestCase):
             self.assertEqual(exported[0]["file"], f"{screen}-dark.png")
 
     def test_temporary_proof_requires_both_dedicated_ui_tests(self):
+        self.assertEqual(screenshots.TEMPORARY_TESTS, (
+            "OpenFoodJournalUITests/AssistantTemporaryChatUITests/testTemporaryChatEndsWithoutCreatingHistory",
+            "OpenFoodJournalUITests/AssistantTemporaryChatUITests/testTemporaryDraftClearsOnBackground",
+        ))
         self.assertEqual(screenshots.selected_tests(screenshots.screen_selections("all")),
                          (screenshots.GALLERY_TEST,))
         for screen in screenshots.TEMPORARY_ROUTES:
