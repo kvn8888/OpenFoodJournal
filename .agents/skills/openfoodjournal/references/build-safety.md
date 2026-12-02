@@ -22,6 +22,7 @@ Report compilation and test status based on observed results, not an unrun build
 ## Ad hoc macOS runs use the Agent task workflow
 
 Do not add a new workflow file for a one-off simulator capture, recording, benchmark or xcodebuild experiment. Commit `ci/tasks/<name>.sh` on the branch and dispatch `.github/workflows/agent-task.yml` on it; see [ci/tasks/README.md](../../../../ci/tasks/README.md). The job is read-only with no secrets, so release, signing and provider work stays in the release workflows. Changes under `ci/tasks/` do not trigger PR validation.
+
 ## App Store promotion reuses Preview validation
 
 A PR into `app-store` and the `app-store` push skip the GitHub suite when the newest `preview/*` UAT release reachable from HEAD has the same `OpenFoodJournal/`, `OpenFoodJournal.xcodeproj/` and test files (`.github/scripts/app-store-validation-reuse.sh`). That Preview build shipped only after testflight validation passed. Set `DISABLE_APP_STORE_VALIDATION_REUSE=true` to force full validation. Release notes are applied by pulling the live version metadata and overlaying the reviewed fields, because `asc metadata push` refuses to delete fields missing from the directory. External TestFlight promotion takes `release-rc/*` Production RC tags (schema 3) and historical `testflight/*` tags (schema 2). Promotion PRs merge with a merge commit, so `app-store`-only release files stay reconciled with `testflight`.
