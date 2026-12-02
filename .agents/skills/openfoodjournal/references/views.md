@@ -48,7 +48,6 @@ enum DailyLogSheet: Identifiable {
   - Uses `CheckedContinuation` to bridge delegate callback to async
   - `nonisolated` delegate method hops back to MainActor
 - **UI**: mode toggle, torch button, capture button (ring + fill), ProgressView while scanning
-- **Result**: `ScanResultCard` with editable fields, Retake/Add buttons
 - **Review**: Barcode uses `promptOverlay` (photo, Retake, Look Up). Scan Food and Food Label use `ScanLightboxReview` (`Views/Scan/ScanLightboxReview.swift`) layered over the still-running viewfinder; the root `ZStack` defines the `ScanLightboxMetrics.coordinateSpace` shared by the viewfinder, hero card, camera-reveal mask, and the `ScanCaptureFlightLayer` overlay. The review is masked by `ScanLightboxCameraRevealMask` while Add angle/Retake opens the camera over it. The mask converts the named-space origins to its local coordinate space and covers the union of the viewfinder and review safe area; at the fully open endpoint it paints nothing, regardless of stale frame data. The separate black safe-area cover fades out only while opening and returns with the review. `CapturedScanPhoto` (full image, stable ID) is shared by both reviews.
 
 ### ManualEntryView (`Views/ManualEntry/ManualEntryView.swift`)
@@ -97,7 +96,7 @@ enum DailyLogSheet: Identifiable {
 - Backup export/import uses `SettingsHubBackupSettings`, whose AppStorage keys and defaults must match the declarations the rest of the app reads. Saved prompts and custom instructions are optional backup fields: an older backup without them leaves current values untouched.
 - Assistant page → Instructions & prompts: `SettingsHubAssistantInstructionsPage` (switch, editor, Start from Default, Clear, Restore Default, read-only real default, list of context the app still supplies) and `AssistantSavedPromptsManager`.
 
-- **Data exports** (`SettingsHubDataPage`): spreadsheet CSV via `NutritionStore.exportCSV()`, restore-grade JSON backup via `NutritionStore.exportBackup(...)`, and redacted Turso diagnostics CSV via `TursoMirrorService.exportDiagnosticCSV()`. Each export builds a `SettingsHubExportFile` (`FileDocument`) and opens the system Save panel with `.fileExporter`, attached to the Export module so it never shares a view with the backup `.fileImporter`. Do not present `UIActivityViewController` from the root view controller: on iPad it needs a popover anchor.
+- **Data exports** (`SettingsHubDataPage`): spreadsheet CSV via `NutritionStore.exportCSV()`, restore-grade JSON backup via `NutritionStore.exportBackup(...)`, and redacted Turso diagnostics CSV via `TursoMirrorService.exportDiagnosticCSV()`. Each row is a `SettingsHubShareRow` (a `ShareLink` styled as a hub row) over a `SettingsHubExport` `Transferable`, whose file is built only once the user picks a destination; an empty export throws `SettingsHubExportError`, which the share sheet reports. Do not present `UIActivityViewController` from the root view controller: on iPad it needs a popover anchor.
 - **AI logs**: export flushes the bounded delivery outbox and reads scan, AI Search, icon-generation, Assistant, and research diagnostics from Turso's 14-day append-only event table; empty/missing-configuration state shows a "No AI logs" alert.
 
 ### ChatView (`Views/Chat/ChatView.swift`)

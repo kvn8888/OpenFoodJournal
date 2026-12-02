@@ -303,6 +303,27 @@ struct SettingsHubLinkRow: View {
     }
 }
 
+/// Opens the system share sheet for an item. ShareLink anchors the sheet on
+/// iPad, and the item's file is built only once a destination is chosen.
+struct SettingsHubShareRow<Item: Transferable>: View {
+    var icon: SettingsHubIcon?
+    var title: String
+    var subtitle: String?
+    var tone: SettingsHubTone = .standard
+    var identifier: String?
+    let item: Item
+    let preview: SharePreview<Never, Never>
+
+    var body: some View {
+        ShareLink(item: item, preview: preview) {
+            SettingsHubRowLabel(icon: icon, title: title, subtitle: subtitle, tone: tone)
+                .settingsHubRowFrame()
+        }
+        .buttonStyle(SettingsHubRowButtonStyle())
+        .settingsHubIdentifier(identifier)
+    }
+}
+
 /// A tappable action (accent or destructive).
 struct SettingsHubActionRow: View {
     var icon: SettingsHubIcon?

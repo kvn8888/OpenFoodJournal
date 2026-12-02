@@ -174,15 +174,6 @@ struct DailyLogView: View {
         } message: {
             Text(scanService.error?.localizedDescription ?? "An unknown error occurred.")
         }
-        // When scan completes, show result card as a sheet
-        .sheet(isPresented: Binding(
-            get: { scanService.pendingResult != nil },
-            set: { if !$0 { scanService.pendingResult = nil } }
-        )) {
-            if let entry = scanService.pendingResult {
-                ScanResultSheet(entry: entry, logDate: scanDate)
-            }
-        }
     }
 
     // MARK: - Layouts
@@ -496,93 +487,6 @@ enum DailyLogSheet: Identifiable {
         case .logSuggestion(let food, _): "shelf-\(food.id)"
         }
     }
-}
-
-// MARK: - Scan Result Sheet
-
-/// Wraps ScanResultCard in a sheet presented after background scanning completes.
-/// Handles log-only, log+save, and retake actions.
-private struct ScanResultSheet: View {
-    @Environment(NutritionStore.self) private var nutritionStore
-    @Environment(ScanService.self) private var scanService
-    @Environment(MealTimeSettings.self) private var mealTimeSettings
-    @Environment(\.dismiss) private var dismiss
-
-    @Bindable var entry: NutritionEntry
-    let logDate: Date
-    @State private var mealTypeWasEdited = false
-    @State private var didApplyDefaultMealType = false
-    @State private var savedFoodToTrack: SavedFood?
-
-    var body: some View {
-        ScanResultCard(
-            entry: entry,
-            onConfirm: {
-                // Log entry only — no Food Bank save
-                applyMealTypeForLog()
-                nutritionStore.log(entry, to: logDate)
-                scanService.pendingResult = nil
-                dismiss()
-            },
-            onConfirmAndSave: {
-                // Explicitly log and save, linking the journal entry back to
-                // the new Food Bank row for future last-used defaults.
-                applyMealTypeForLog()
-                let saved = saveReviewedFood()
-                entry.savedFoodID = saved.id
-                nutritionStore.log(entry, to: logDate)
-
-                scanService.pendingResult = nil
-                dismiss()
-            },
-            onSaveAndTrack: {
-                // This action intentionally does not log to the journal. The
-                // button says exactly which two persistent actions it performs.
-                savedFoodToTrack = saveReviewedFood()
-            },
-            onRetake: {
-                scanService.pendingResult = nil
-                dismiss()
-            },
-            onRedo: scanService.lastSubmittedScan == nil ? nil : {
-                scanService.pendingResult = nil
-                scanService.redoLastScanInBackground()
-                dismiss()
-            },
-            onMealTypeEdited: {
-                mealTypeWasEdited = true
-            }
-        )
-        .onAppear {
-            applyDefaultMealTypeIfNeeded()
-        }
-        .sheet(item: $savedFoodToTrack, onDismiss: finishScanResult) { food in
-            NewContainerSheet(preselectedFood: food, logDate: logDate)
-        }
-    }
-
-    private func applyDefaultMealTypeIfNeeded() {
-        guard !didApplyDefaultMealType else { return }
-        entry.mealType = mealTimeSettings.mealType()
-        didApplyDefaultMealType = true
-    }
-
-    private func applyMealTypeForLog() {
-        guard !mealTypeWasEdited else { return }
-        entry.mealType = mealTimeSettings.mealType()
-    }
-
-    private func saveReviewedFood() -> SavedFood {
-        let saved = SavedFood(from: entry)
-        nutritionStore.addSavedFood(saved, mirrorReason: "scan_save_to_food_bank")
-        return saved
-    }
-
-    private func finishScanResult() {
-        scanService.pendingResult = nil
-        dismiss()
-    }
-
 }
 
 // MARK: - Scan Progress Overlay
