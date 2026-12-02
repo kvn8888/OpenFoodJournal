@@ -405,7 +405,7 @@ private struct OFJToastProbe: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ProbeView, context: Context) {
-        if view.center !== center || view.anchorID != anchorID {
+        if view.toastCenter !== center || view.anchorID != anchorID {
             view.unregister()
             view.toastCenter = center
             view.anchorID = anchorID
