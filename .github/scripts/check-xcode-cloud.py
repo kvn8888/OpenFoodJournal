@@ -44,8 +44,9 @@ def choose():
     deadline = time.monotonic() + 10 * 60
     while time.monotonic() < deadline:
         try:
-            raw = subprocess.check_output(["gh", "api", "--paginate", "--slurp", endpoint], timeout=25)
-            checks = [check for page in json.loads(raw) for check in page["check_runs"]]
+            fields = ".check_runs[] | {id,head_sha,name,app:{id:.app.id},status,conclusion,html_url} | @json"
+            raw = subprocess.check_output(["gh", "api", "--paginate", endpoint, "--jq", fields], timeout=25)
+            checks = [json.loads(line) for line in raw.splitlines()]
             provider = outcome(checks, head)
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as exc:
             print(f"Apple check evidence unavailable ({type(exc).__name__}). Running GitHub validation.")
