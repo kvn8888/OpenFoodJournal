@@ -3,6 +3,17 @@
 set -euo pipefail
 bash .github/scripts/test-app-change-scope.sh
 
+# Ad hoc task inputs must reach scripts only as environment variables.
+if grep -nE '^\s+run:.*\$\{\{ *inputs\.' .github/workflows/agent-task.yml ||
+   awk '/^ +run: \|/{r=1;next} /^ +- name:/{r=0} r && /\$\{\{ *inputs\./{found=1} END{exit !found}' .github/workflows/agent-task.yml; then
+  echo "agent-task.yml must not interpolate inputs into run scripts." >&2
+  exit 1
+fi
+if grep -Eq 'secrets\.|contents: write' .github/workflows/agent-task.yml; then
+  echo "agent-task.yml must stay read-only without secrets." >&2
+  exit 1
+fi
+
 python3 .github/scripts/test-preview-validation-reuse.py
 python3 .github/scripts/test-xcode-cloud-checks.py
 python3 .github/scripts/test-preview-uat-notes.py
@@ -20,6 +31,7 @@ for workflow in \
   .github/workflows/cloud-ci.yml \
   .github/workflows/testflight.yml \
   .github/workflows/screenshots.yml \
+  .github/workflows/agent-task.yml \
   .github/workflows/app-store.yml \
   .github/workflows/release-credentials-check.yml
 do
@@ -33,6 +45,7 @@ for workflow in \
   .github/workflows/cloud-ci.yml \
   .github/workflows/testflight.yml \
   .github/workflows/screenshots.yml \
+  .github/workflows/agent-task.yml \
   .github/workflows/app-store.yml
 do
   if ! grep -Fq "DEVELOPER_DIR: ${developer_dir}" "${workflow}"; then

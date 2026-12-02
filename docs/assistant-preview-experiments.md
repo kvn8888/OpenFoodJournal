@@ -77,13 +77,14 @@ the hypothesized modifier-order effect.
 
 ### Native recording
 
-After the experiment commit is available on GitHub, manually run **Record
-Assistant native menu comparison** on the intended branch. It uses the pinned
+After the experiment commit is available on GitHub, dispatch the **Agent task**
+workflow on the intended branch with `task=assistant-native-menu` and
+`build=none` (see `ci/tasks/README.md`). It uses the pinned
 hosted Xcode 27.2 runtime, unsigned Debug UI-test products, and
 `OFJ_UI_TEST_MODE=1` with `-ofj-composer-demo menuReview`. Each variant and the
 Saved Foods reference and a Temporary Chat smoke use native simulator screen
 recording plus XCTest screenshot attachments. Download the
-`assistant-native-menu-<run_id>` artifact. Verify each test's status and compare
+`agent-task-assistant-native-menu-<run_id>` artifact. Verify each test's status and compare
 the MP4s, with `provenance.txt` showing commit/SDK/runtime. A failed test can
 capture useful evidence but is not a successful behavior check. The normal
 compile/unit CI job alone is not visual proof.

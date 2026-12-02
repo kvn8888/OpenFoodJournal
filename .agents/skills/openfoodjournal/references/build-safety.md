@@ -19,6 +19,10 @@ PRs into `testflight` use the parallel Xcode Cloud simulator and device validati
 
 Report compilation and test status based on observed results, not an unrun build. The isolated macOS Journal design playground is separate from the shipping iOS target; follow its own README for use.
 
+## Ad hoc macOS runs use the Agent task workflow
+
+Do not add a new workflow file for a one-off simulator capture, recording, benchmark or xcodebuild experiment. Commit `ci/tasks/<name>.sh` on the branch and dispatch `.github/workflows/agent-task.yml` on it; see [ci/tasks/README.md](../../../../ci/tasks/README.md). The job is read-only with no secrets, so release, signing and provider work stays in the release workflows. Changes under `ci/tasks/` do not trigger PR validation.
+
 ## Preserve Debug, Preview, and Release isolation
 
 | Contract | Release | Preview TestFlight | Debug |
