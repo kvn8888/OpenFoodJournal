@@ -39,6 +39,8 @@ gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH
 The source branch must contain the screenshot scheme, fixture support, and scripts.
 PR runs capture GitHub's PR merge checkout, and the artifact records its exact SHA.
 
+Light and dark run as two parallel jobs on separate runners (one simulator each). A final Ubuntu job merges them into the single `screenshots-<run id>` artifact with one `index.html` and `manifest.json`, as before. Per-appearance parts are uploaded as `screenshots-part-<appearance>-<run id>`, and diagnostics as `screenshot-diagnostics-<appearance>-<run id>`.
+
 ## View the result
 
 Download `screenshots-RUN_ID` from the workflow's Artifacts section, unzip it, and

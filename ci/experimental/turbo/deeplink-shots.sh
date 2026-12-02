@@ -1,25 +1,22 @@
 #!/bin/bash
 # Experimental (exp-turbo): capture tab roots without XCUITest. Installs the
-# Debug simulator app on the pre-booted light and dark simulators, launches it
-# straight onto each tab with the screenshot fixture store, and grabs the
-# screen with `simctl io screenshot`. Both appearances run concurrently.
-# Usage: deeplink-shots.sh READY_FILE APP_PATH OUT_DIR
+# Debug simulator app on a booted simulator, launches it straight onto each
+# tab with the screenshot fixture store, and grabs the screen with
+# `simctl io screenshot`, in light and then dark.
+# Usage: deeplink-shots.sh UDID APP_PATH OUT_DIR
 set -euo pipefail
-ready_file="$1"; app="$2"; out="$3"
+udid="$1"; app="$2"; out="$3"
 routes=(journal foodBank history assistant)
 settle="${OFJ_DEEPLINK_SETTLE_SECONDS:-4}"
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.plist")"
 mkdir -p "${out}"
 
-waited=0
-until [[ -f "${ready_file}" ]]; do sleep 2; waited=$((waited + 2)); [[ ${waited} -lt 900 ]]; done
-echo "waited_for_simulators=${waited}" >> "${out}/timings.txt"
-
-capture() {
-  local theme="$1" udid="$2" start
-  start=$(date +%s)
-  xcrun simctl install "${udid}" "${app}"
-  echo "install_${theme}=$(( $(date +%s) - start ))" >> "${out}/timings.txt"
+start=$(date +%s)
+xcrun simctl install "${udid}" "${app}"
+echo "install=$(( $(date +%s) - start ))" >> "${out}/timings.txt"
+for theme in light dark; do
+  t=$(date +%s)
+  xcrun simctl ui "${udid}" appearance "${theme}"
   for route in "${routes[@]}"; do
     SIMCTL_CHILD_OFJ_UI_TEST_MODE=1 SIMCTL_CHILD_OFJ_SCREENSHOT_MODE=1 \
     SIMCTL_CHILD_OFJ_SCREENSHOT_ROUTE="${route}" SIMCTL_CHILD_TZ=UTC \
@@ -29,16 +26,9 @@ capture() {
     sleep "${settle}"
     xcrun simctl io "${udid}" screenshot --type=png "${out}/${route}-${theme}.png" > /dev/null 2>&1
   done
-  xcrun simctl terminate "${udid}" "${bundle_id}" || true
-  echo "capture_${theme}=$(( $(date +%s) - start ))" >> "${out}/timings.txt"
-}
-
-pids=()
-while IFS='=' read -r theme udid; do
-  capture "${theme}" "${udid}" & pids+=($!)
-done < "${ready_file}"
-status=0
-for pid in "${pids[@]}"; do wait "${pid}" || status=1; done
+  echo "capture_${theme}=$(( $(date +%s) - t ))" >> "${out}/timings.txt"
+done
+xcrun simctl terminate "${udid}" "${bundle_id}" || true
 
 count=$(find "${out}" -name '*.png' | wc -l | tr -d ' ')
 echo "images=${count}" >> "${out}/timings.txt"
@@ -49,5 +39,4 @@ echo "images=${count}" >> "${out}/timings.txt"
   for f in "${out}"/*.png; do n="$(basename "$f")"; echo "<figure><img src=\"$n\"><figcaption>$n</figcaption></figure>"; done
   echo '</div>'
 } > "${out}/index.html"
-[[ "${count}" -eq $(( ${#routes[@]} * 2 )) ]] || status=1
-exit "${status}"
+[[ "${count}" -eq $(( ${#routes[@]} * 2 )) ]]
