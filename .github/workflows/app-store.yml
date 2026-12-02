@@ -25,7 +25,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: Check release inputs
+    runs-on: ubuntu-latest
+    outputs:
+      app_changed: ${{ steps.scope.outputs.app_changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: .github/scripts
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
+
   cloud-ci:
+    needs: changes
+    if: needs.changes.outputs.app_changed == 'true'
     name: Validate branch
     permissions:
       contents: read
