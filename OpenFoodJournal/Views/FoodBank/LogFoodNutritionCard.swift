@@ -8,7 +8,6 @@ struct LogFoodNutritionCard: View {
     @Environment(UserGoals.self) private var goals
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsMicronutrients = false
-    @FocusState private var calorieFieldFocused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var calorieFontSize: CGFloat = 42
 
     let calories: Double
@@ -58,7 +57,7 @@ struct LogFoodNutritionCard: View {
             micronutrientSection
         }
         .padding(OFJSpace.s16)
-        .modifier(NutritionSurface())
+        .background { Color.clear.modifier(NutritionSurface()).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
     }
 
@@ -66,18 +65,14 @@ struct LogFoodNutritionCard: View {
         HStack(alignment: .firstTextBaseline, spacing: OFJSpace.s6) {
             if let editDraft {
                 @Bindable var draft = editDraft
-                TextField("0", text: $draft.calories)
-                    .focused($calorieFieldFocused)
-                    .keyboardType(.decimalPad)
-                    .font(calorieFont)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                OFJNumericTextField(
+                    placeholder: "0",
+                    text: $draft.calories,
+                    font: .monospacedDigitSystemFont(ofSize: calorieFontSize, weight: .bold),
+                    textAlignment: .left
+                )
                     .frame(minWidth: 64, maxWidth: 144)
                     .modifier(LogFoodEditFieldBackground())
-                    .contentShape(.rect)
-                    .ofjPreservesKeyboardFocus()
-                    .simultaneousGesture(TapGesture().onEnded { calorieFieldFocused = true })
                     .accessibilityLabel("Calories per serving")
                     .accessibilityIdentifier("log-food.edit.calories")
                     .transition(.opacity)

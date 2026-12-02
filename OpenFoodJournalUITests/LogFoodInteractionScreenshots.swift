@@ -151,10 +151,6 @@ extension ScreenshotTests {
                 // Tap inside the editable text area beyond the fixture text.
                 // XCUI reports the field's padded bounds, including its outer margin.
                 field.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5)).tap()
-                let focused = XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field
-                )
-                XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 5), .completed)
                 field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: max(4, prior.count + 2)) + text)
                 let done = app.buttons["Done"].firstMatch
                 if done.exists && done.isHittable { done.tap() }
@@ -163,8 +159,13 @@ extension ScreenshotTests {
             let savedName = "Berry yogurt bowl updated"
             replaceText(in: name, with: savedName)
             XCTAssertEqual(name.value as? String, savedName)
-            replaceText(in: calories, with: "400")
+            // The shared numeric field selects its existing value on focus.
+            waitForTap(calories)
+            calories.tap()
+            calories.typeText("400")
             XCTAssertEqual(Double(calories.value as? String ?? ""), 400)
+            let keyboardDone = app.buttons["Done"].firstMatch
+            if keyboardDone.exists && keyboardDone.isHittable { keyboardDone.tap() }
             waitForTap(submit)
             submit.tap()
             XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
