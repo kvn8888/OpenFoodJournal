@@ -57,7 +57,7 @@ struct LogFoodNutritionCard: View {
             micronutrientSection
         }
         .padding(OFJSpace.s16)
-        .background { Color.clear.modifier(NutritionSurface()).allowsHitTesting(false) }
+        .modifier(NutritionSurface())
         .accessibilityElement(children: .contain)
     }
 

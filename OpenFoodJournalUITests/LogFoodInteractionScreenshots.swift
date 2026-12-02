@@ -1,3 +1,4 @@
+import Vision
 import XCTest
 
 /// Exercise the real Log Food sheet, including its edit transaction and the
@@ -143,7 +144,10 @@ extension ScreenshotTests {
             dismissHint.tap()
             XCTAssertTrue(toast.waitForNonExistence(timeout: 8))
             settle()
-            if screens.contains("log-food-edit") { capture("log-food-edit") }
+            if screens.contains("log-food-edit") {
+                capture("log-food-edit")
+                XCTAssertNoThrow(try assertEditRowTextIsVisible())
+            }
 
             func replaceText(in field: XCUIElement, with text: String) {
                 waitForTap(field)
@@ -216,6 +220,21 @@ extension ScreenshotTests {
         app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_LOG_FOOD_PASS2")
         if ProcessInfo.processInfo.environment["OFJ_SCREENSHOT_RECORD_VIDEO"] != "1" {
             app.launchEnvironment.removeValue(forKey: "OFJ_RECORD_MOTION")
+        }
+    }
+
+    /// Glass can obscure the rows even when their accessibility elements are hittable.
+    @MainActor
+    private func assertEditRowTextIsVisible() throws {
+        let screenshot = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        request.minimumTextHeight = 0.009
+        try VNImageRequestHandler(cgImage: screenshot).perform([request])
+        let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        for label in ["Protein", "Sodium"] {
+            XCTAssertTrue(text.contains { $0.localizedCaseInsensitiveContains(label) },
+                          "The Edit Food screenshot should visibly contain \(label). Read: \(text)")
         }
     }
 }
