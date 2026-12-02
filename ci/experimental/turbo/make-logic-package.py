@@ -46,6 +46,7 @@ BLOCKED = {
 }
 IMPORT_RE = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:class\s+|struct\s+|enum\s+|func\s+)?([A-Za-z_]+)", re.M)
 ERROR_RE = re.compile(r"^(/[^:\n]+\.swift):\d+:\d+: error:", re.M)
+ERROR_MSG_RE = re.compile(r"^(/[^:\n]+\.swift):\d+:\d+: error: (.*)$", re.M)
 # Swift Testing: "✘ Test foo() recorded an issue at BarTests.swift:12:3: ..."
 ST_FAIL_RE = re.compile(r"✘ .*? at ([A-Za-z0-9_+]+\.swift):\d+")
 # XCTest: "/path/BarTests.swift:12: error: -[...]"
@@ -208,13 +209,16 @@ def discover(out: Path, platform: str, max_rounds: int) -> dict:
             tests = [t for t in tests if t not in bad]
             log(f"Round {round_no}: dropped {len(bad)} test files with runtime failures")
             continue
-        errored = {mapping.get(str(Path(p).resolve()), p) for p in ERROR_RE.findall(output)}
-        errored &= set(app) | set(tests)
+        first_error: dict[str, str] = {}
+        for p, msg in ERROR_MSG_RE.findall(output):
+            first_error.setdefault(mapping.get(str(Path(p).resolve()), p), msg.strip()[:160])
+        errored = set(first_error) & (set(app) | set(tests))
         if not errored:
             log(tail(output))
             raise SystemExit(f"Round {round_no}: build failed without file-attributed errors.")
-        for f in errored:
-            dropped[f] = "compile error"
+        for f in sorted(errored):
+            dropped[f] = f"compile error: {first_error[f]}"
+            log(f"  drop {f}: {first_error[f]}")
         app = [f for f in app if f not in errored]
         tests = [f for f in tests if f not in errored]
         log(f"Round {round_no}: build {secs:.0f}s, dropped {len(errored)} files "
@@ -275,8 +279,16 @@ def main() -> None:
         lines.append(f"- Dropped during discovery: {len(result['dropped'])} files")
     if result.get("new_uncovered"):
         lines.append(f"- Candidate files not in the manifest: {len(result['new_uncovered'])}")
+    if result.get("dropped"):
+        lines.append("")
+        lines.append("<details><summary>Dropped files and first error</summary>")
+        lines.append("")
+        lines.extend(f"- `{f}`: {why}" for f, why in sorted(result["dropped"].items()))
+        lines.append("")
+        lines.append("</details>")
     text = "\n".join(lines) + "\n"
     print(text)
+    print("MANIFEST-JSON " + json.dumps({k: result[k] for k in ("app", "tests", "dropped") if k in result}))
     if summary:
         with open(summary, "a") as fh:
             fh.write(text)
