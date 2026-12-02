@@ -8,6 +8,7 @@ struct LogFoodNutritionCard: View {
     @Environment(UserGoals.self) private var goals
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsMicronutrients = false
+    @ScaledMetric(relativeTo: .largeTitle) private var calorieFontSize: CGFloat = 42
 
     let calories: Double
     let fat: Double
@@ -21,6 +22,8 @@ struct LogFoodNutritionCard: View {
     let onMicronutrientValueChanged: (String, Double) -> Void
 
     private var isEditing: Bool { editDraft != nil }
+
+    private var calorieFont: Font { .system(size: calorieFontSize, weight: .bold, design: .rounded) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: OFJSpace.s16) {
@@ -53,7 +56,6 @@ struct LogFoodNutritionCard: View {
             Divider()
             micronutrientSection
         }
-        .font(.body)
         .padding(OFJSpace.s16)
         .background { Color.clear.modifier(NutritionSurface()).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
@@ -66,7 +68,7 @@ struct LogFoodNutritionCard: View {
                 OFJNumericTextField(
                     placeholder: "0",
                     text: $draft.calories,
-                    font: .preferredFont(forTextStyle: .largeTitle),
+                    font: .monospacedDigitSystemFont(ofSize: calorieFontSize, weight: .bold),
                     textAlignment: .left
                 )
                     .frame(minWidth: 64, maxWidth: 144)
@@ -76,7 +78,8 @@ struct LogFoodNutritionCard: View {
                     .transition(.opacity)
             } else {
                 Text(calories.formatted(.number.precision(.fractionLength(0))))
-                    .font(.largeTitle)
+                    .font(calorieFont)
+                    .monospacedDigit()
                     .minimumScaleFactor(0.7)
                     .ofjNumericTextTransition(value: calories)
                     .transition(.opacity)
@@ -87,12 +90,14 @@ struct LogFoodNutritionCard: View {
             Spacer(minLength: OFJSpace.s4)
             if let editDraft {
                 Text(servingCaption(editDraft.servingSize))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(2)
                     .transition(.opacity)
             } else {
                 Text(daySummary)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .ofjNumericTextTransition(value: currentDayTotals.calories + calories)
@@ -126,6 +131,7 @@ struct LogFoodNutritionCard: View {
                     .frame(width: 8, height: 8)
                     .accessibilityHidden(true)
                 Text(name)
+                    .font(.subheadline.weight(.medium))
                 Spacer(minLength: OFJSpace.s4)
                 if let editDraft {
                     TextField("0", text: Binding(
@@ -133,6 +139,7 @@ struct LogFoodNutritionCard: View {
                         set: { editDraft[keyPath: key] = $0 }
                     ))
                     .keyboardType(.decimalPad)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
                     .multilineTextAlignment(.trailing)
                     .frame(minWidth: 52, maxWidth: 96)
                     .modifier(LogFoodEditFieldBackground())
@@ -140,10 +147,12 @@ struct LogFoodNutritionCard: View {
                     .accessibilityIdentifier("log-food.edit.\(name.lowercased())")
                     .transition(.opacity)
                     Text("g")
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .transition(.opacity)
                 } else {
                     Text("\(formattedMacro(value)) g")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
                         .ofjNumericTextTransition(value: value)
                         .transition(.opacity)
                 }
@@ -245,6 +254,7 @@ struct LogFoodNutritionCard: View {
             .foregroundStyle(.primary)
             .accessibilityIdentifier("log-food.micronutrients")
         }
+        .font(.subheadline)
         .tint(.secondary)
     }
 
@@ -407,6 +417,7 @@ private struct LogFoodMicronutrientRow: View {
                     .transition(.opacity)
                 }
                 Text(name)
+                    .font(.subheadline)
                 Spacer(minLength: OFJSpace.s4)
                 HStack(spacing: OFJSpace.s2) {
                     // Keep the existing caret-stable numeric field for
@@ -415,6 +426,7 @@ private struct LogFoodMicronutrientRow: View {
                         placeholder: "0",
                         text: amountBinding,
                         isFocused: $isFocused,
+                        font: .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .medium),
                         textAlignment: .right
                     )
                     .frame(minWidth: 48, idealWidth: 58, maxWidth: 68)
@@ -440,6 +452,7 @@ private struct LogFoodMicronutrientRow: View {
                         ))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .font(.subheadline)
                         .multilineTextAlignment(.leading)
                         .frame(minWidth: 32, maxWidth: 50)
                         .modifier(LogFoodEditFieldBackground())
@@ -448,6 +461,7 @@ private struct LogFoodMicronutrientRow: View {
                         .transition(.opacity)
                     } else {
                         Text(scaled?.unit ?? "")
+                            .font(.subheadline)
                             .transition(.opacity)
                     }
                 }

@@ -20,10 +20,10 @@ Expected: Three tappable controls share one real glass capsule; a plain accent u
 
 Inline Edit Food — save, discard, and other food kinds
 Where: Log Food pencil; Saved Foods and Archive Edit swipe.
-Test: Increase Text Size in iOS Settings and check the brand, nutrient labels, amounts and units in both appearances. On a disposable single food, edit name/brand, per-serving nutrient values, serving size and mappings; add/remove a micronutrient. Save Changes. Reopen edit, change a field, tap X, cancel the discard dialog, then confirm discard. Check calculator/composite Edit and the row Shelf action. Delete only a disposable food, if testing deletion.
+Test: On a disposable single food, edit name/brand, per-serving nutrient values, serving size and mappings; add/remove a micronutrient. Save Changes. Reopen edit, change a field, tap X, cancel the discard dialog, then confirm discard. Check calculator/composite Edit and the row Shelf action. Delete only a disposable food, if testing deletion.
 Expected: One sheet transitions in place; scroll position is retained. Save recalculates the current logging quantity/unit without logging a meal. Edited mappings also update linked journal entries. Confirmed discard leaves saved data unchanged. Destructive deletion asks first. Calculator/composite editors remain separate; Shelf remains a row-menu action.
 
 Assistant hint — above the sheet
 Where: Enter inline Edit Food for a single test food.
-Test: Inspect the HUD, scroll/tap beneath it, dismiss it, then reopen edit. On a fresh Preview preference, try Ask Assistant with a dirty draft. Ask only if ready to send a real provider request using test food details.
+Test: Increase Text Size in iOS Settings, then enter Edit Food. Read the Assistant message and check that it wraps above Save Changes. Scroll or tap beneath the hint, dismiss it, then reopen edit. On a fresh Preview preference, try Ask Assistant with a dirty draft. Ask only if ready to send a real provider request using test food details.
 Expected: The toast floats above the sheet and remembers dismissal. Ask Assistant resolves pending edits, opens Assistant and immediately submits the food in a new chat. If Assistant is busy it keeps the prompt as a draft. Food updates still require approval. Entering edit sends nothing.

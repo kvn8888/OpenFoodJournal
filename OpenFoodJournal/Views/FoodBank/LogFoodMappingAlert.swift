@@ -42,7 +42,7 @@ struct LogFoodMappingAlert: View {
                 Text(weightOnly ? "Add a weight unit" : "Add Unit").font(.headline)
                 Text(weightOnly ? "Pour one cup and weigh it so you can log \(foodName) by weight."
                      : "Enter an equivalent amount for one \(source) of \(foodName).")
-                    .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 HStack {
                     Text("1 \(source) =")
                     TextField(weightOnly ? "247" : "Amount", text: $amount)
@@ -100,11 +100,11 @@ struct LogFoodServingEditorCard: View {
         VStack(alignment: .leading, spacing: OFJSpace.s12) {
             HStack(spacing: OFJSpace.s12) {
                 Text("Serving size")
-                    .font(.body)
+                    .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 0)
                 TextField("e.g. 1 cup, 170 g", text: $draft.servingSize)
-                    .font(.body)
+                    .font(.subheadline)
                     .multilineTextAlignment(.trailing)
                     .padding(OFJSpace.s8)
                     .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: OFJRadius.badge))
@@ -113,7 +113,7 @@ struct LogFoodServingEditorCard: View {
             }
             Divider()
             Text("Units")
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
             ForEach($draft.mappings) { $mapping in
                 LogFoodMappingEditRow(mapping: $mapping) {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) {
@@ -124,7 +124,7 @@ struct LogFoodServingEditorCard: View {
             }
             Button(action: onAddUnit) {
                 Label("Add Unit", systemImage: "plus.circle")
-                    .font(.body)
+                    .font(.subheadline.weight(.medium))
                     .frame(minHeight: 44, alignment: .leading)
             }
             .buttonStyle(.plain)
@@ -158,21 +158,21 @@ private struct LogFoodMappingEditRow: View {
                 .accessibilityLabel("Remove mapping from \(mapping.from.displayString)")
 
                 Text("\(mapping.from.displayString) =")
-                    .font(.body)
+                    .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
                     .layoutPriority(1)
 
                 Spacer(minLength: 0)
                 TextField("Amount", text: $mapping.toAmount)
                     .keyboardType(OFJNumericInput.defaultKeyboardType)
-                    .font(.body)
+                    .font(.subheadline.monospacedDigit())
                     .multilineTextAlignment(.trailing)
                     .padding(OFJSpace.s6)
                     .frame(minWidth: 48, idealWidth: 70, maxWidth: 84)
                     .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: OFJRadius.badge))
                     .accessibilityLabel("Equivalent amount for \(mapping.from.displayString)")
                 TextField("Unit", text: $mapping.toUnit)
-                    .font(.body)
+                    .font(.subheadline)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(OFJSpace.s6)
@@ -182,7 +182,7 @@ private struct LogFoodMappingEditRow: View {
             }
             if hasDescription {
                 TextField("Unit description (optional)", text: $mapping.toDescription)
-                    .font(.body)
+                    .font(.caption)
                     .padding(OFJSpace.s6)
                     .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: OFJRadius.badge))
                     .padding(.leading, 44 + OFJSpace.s8)
