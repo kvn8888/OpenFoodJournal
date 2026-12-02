@@ -14,7 +14,7 @@ gh workflow run cloud-ci.yml --ref <branch>
 
 Cloud CI keeps the generic iOS build-for-testing, Preview device build and simulator test in sequence. It restores Xcode’s content-addressed compiler cache across eligible runs, with a fallback for changed sources on the same architecture and toolchain configuration. Signed archives, test results and other DerivedData products stay outside the cache.
 
-During the November 29–December 6, 2026 pilot, PRs into `testflight` also start two advisory Xcode Cloud workflows. **OFJ Pilot · Simulator tests** runs the shared unit-test scheme on the pinned simulator. **OFJ Pilot · Device validation** builds the dedicated aggregate project in `ci/XcodeCloud`; its required build phase executes the same contracts and both unsigned device builds as GitHub. The target fails if the script is missing or any check fails, independent of its App Store Connect workflow name. GitHub’s existing required check and Preview uploader remain authoritative during the trial.
+PRs into `testflight` use the parallel Xcode Cloud simulator and device validation actions. The GitHub required check accepts both actions for the same Git tree or runs the full GitHub suite if evidence is unavailable. A failed Apple check blocks the PR. GitHub owns the signed Preview upload. See the [release guide](../../../../docs/cloud-release-workflow.md) for fallback and rollback controls.
 
 
 Report compilation and test status based on observed results, not an unrun build. The isolated macOS Journal design playground is separate from the shipping iOS target; follow its own README for use.
@@ -41,4 +41,4 @@ Pushes to protected release branches can trigger deployment workflows. `testflig
 
 OFJ Preview Settings → Build Environment → Add sample journal seeds the empty Preview store on demand. Its sample definitions and UI compile only with PREVIEW. Seeded nutrition entries have reserved IDs and are excluded from HealthKit writes and repairs. The eligibility check uses local data, including imported entries and saved foods; it cannot detect a pending iCloud download.
 
-During the Preview CI pilot, the trusted release workflow can reuse successful PR validation of the identical Git tree. See the release workflow guide for proof requirements, expiry, and fallback. The signed Preview IPA check and tester assignment run on every Preview upload.
+The trusted release workflow can reuse successful PR validation of the identical Git tree. See the release workflow guide for proof requirements and fallback. The signed Preview IPA check and tester assignment run on every Preview upload.

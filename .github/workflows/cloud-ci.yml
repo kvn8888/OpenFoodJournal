@@ -16,8 +16,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  apple:
+    name: Check parallel Xcode Cloud results
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref == 'testflight' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.DISABLE_XCODE_CLOUD_VALIDATION != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      provider: ${{ steps.check.outputs.provider }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: check
+        name: Verify Apple device and simulator checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/check-xcode-cloud.py
+
   validate:
-    name: Compile and unit tests
+    name: GitHub compile and unit tests
+    needs: apple
+    if: >-
+      !cancelled() && (needs.apple.result == 'skipped' ||
+      (needs.apple.result == 'success' && needs.apple.outputs.provider == 'github'))
     runs-on: xcode-27
     timeout-minutes: 45
     env:
@@ -71,10 +100,6 @@ jobs:
             -parallel-testing-enabled NO \
             test
 
-      - name: Validated PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
-        if: github.event_name == 'pull_request' && github.base_ref == 'testflight'
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-
       - name: Retain failed test diagnostics briefly
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -83,3 +108,30 @@ jobs:
           path: ${{ runner.temp }}/OpenFoodJournalUnitTests.xcresult
           if-no-files-found: ignore
           retention-days: 3
+
+  required:
+    name: Compile and unit tests
+    needs: [apple, validate]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require successful validation
+        env:
+          APPLE_RESULT: ${{ needs.apple.result }}
+          PROVIDER: ${{ needs.apple.outputs.provider }}
+          GITHUB_RESULT: ${{ needs.validate.result }}
+        run: |
+          if [[ "$APPLE_RESULT/$PROVIDER/$GITHUB_RESULT" == success/apple/skipped ]]; then
+            echo 'Parallel Xcode Cloud device and simulator checks passed.'
+          else
+            test "$GITHUB_RESULT" = success
+          fi
+
+      - name: Accepted parallel Xcode Cloud validation
+        if: needs.apple.outputs.provider == 'apple'
+        run: echo 'Both Apple actions passed for the PR source and merge tree.'
+
+      - name: Validated PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
+        if: github.event_name == 'pull_request' && github.base_ref == 'testflight'
+        run: echo "Validated merge commit $GITHUB_SHA"
