@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 WORKFLOW = ".github/workflows/cloud-ci.yml"
+REUSE_MACHINERY = (".github/scripts/preview-validation-reuse.py", ".github/workflows/testflight.yml")
 REQUIRED_STEPS = {
     "Verify pinned Xcode toolchain",
     "Verify release workflow contracts",
@@ -82,13 +83,14 @@ def main():
             and os.environ.get("DISABLE_REUSE") != "true"):
         try:
             tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
-            # Bootstrap and changes to the validation machinery take the full path.
+            # The PR run already executed its own workflows on this exact tree, so
+            # only a change to how this evidence is found takes the full path.
             changed = subprocess.run(["git", "diff", "--quiet", "HEAD^", "HEAD", "--",
-                                      ".github", "ci", "ci_scripts"]).returncode
+                                      *REUSE_MACHINERY]).returncode
             if changed == 0:
                 proof = find_validation(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"], tree)
             else:
-                reason = "Full validation: CI inputs changed or the prior tree was unavailable."
+                reason = "Full validation: the reuse rules changed or the prior tree was unavailable."
             if proof:
                 reason = f"Reused [PR validation]({proof}) for Git tree `{tree}`."
         except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as exc:

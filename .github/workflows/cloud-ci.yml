@@ -16,10 +16,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Check PR inputs
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      validate: ${{ steps.scope.outputs.validate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: .github/scripts
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
+
   apple:
     name: Check parallel Xcode Cloud results
+    needs: changes
     if: >-
-      github.event_name == 'pull_request' && github.base_ref == 'testflight' &&
+      needs.changes.outputs.validate == 'true' && github.base_ref == 'testflight' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       vars.DISABLE_XCODE_CLOUD_VALIDATION != 'true'
     runs-on: ubuntu-latest
@@ -43,9 +62,10 @@ jobs:
 
   validate:
     name: GitHub compile and unit tests
-    needs: apple
+    needs: [changes, apple]
     if: >-
-      !cancelled() && (needs.apple.result == 'skipped' ||
+      !cancelled() && (needs.changes.result == 'skipped' || needs.changes.outputs.validate == 'true') &&
+      (needs.apple.result == 'skipped' ||
       (needs.apple.result == 'success' && needs.apple.outputs.provider == 'github'))
     runs-on: xcode-27
     timeout-minutes: 45
@@ -73,14 +93,30 @@ jobs:
       - name: Verify Debug, Preview, and Release isolation contracts
         run: bash .github/scripts/test-debug-isolation.sh
 
+      # Booting a fresh hosted simulator takes minutes. Start it now so it
+      # finishes while the app compiles instead of before the first test.
+      - name: Select and start booting the unit-test simulator
+        run: |
+          set -euo pipefail
+          simulator_id=$(GITHUB_ENV= bash .github/scripts/select-unit-test-simulator.sh | tail -n 1)
+          test -n "$simulator_id"
+          echo "UNIT_TEST_SIMULATOR_ID=${simulator_id}" >> "$GITHUB_ENV"
+          xcrun simctl boot "$simulator_id" || true
+
+      # Compile once, for the simulator the tests use. Device code is still
+      # compiled by the Preview build below on PRs, by Xcode Cloud's device
+      # validation, and by the signed archive after merge.
       - name: Compile app and all test targets
         run: |
           bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournal \
-            -destination generic/platform=iOS \
+            -destination "platform=iOS Simulator,id=${UNIT_TEST_SIMULATOR_ID}" \
             build-for-testing
 
+      # After a merge, the deploy archives the Preview configuration next, so
+      # compiling it here as well would only repeat that work.
       - name: Compile Preview configuration
+        if: github.event_name != 'push'
         run: |
           bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournal \
@@ -88,8 +124,11 @@ jobs:
             -destination generic/platform=iOS \
             build
 
-      - name: Select unit-test simulator
-        run: bash .github/scripts/select-unit-test-simulator.sh
+      - name: Wait for the unit-test simulator to finish booting
+        run: |
+          start=$SECONDS
+          xcrun simctl bootstatus "$UNIT_TEST_SIMULATOR_ID" -b
+          echo "Simulator ready after $((SECONDS - start))s of waiting."
 
       - name: Execute non-UI unit and provider-contract tests
         run: |
@@ -111,18 +150,22 @@ jobs:
 
   required:
     name: Compile and unit tests
-    needs: [apple, validate]
+    needs: [changes, apple, validate]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Require successful validation
         env:
+          CHANGE_RESULT: ${{ needs.changes.result }}
+          VALIDATE: ${{ needs.changes.outputs.validate }}
           APPLE_RESULT: ${{ needs.apple.result }}
           PROVIDER: ${{ needs.apple.outputs.provider }}
           GITHUB_RESULT: ${{ needs.validate.result }}
         run: |
-          if [[ "$APPLE_RESULT/$PROVIDER/$GITHUB_RESULT" == success/apple/skipped ]]; then
+          if [[ "$CHANGE_RESULT/$VALIDATE/$APPLE_RESULT/$GITHUB_RESULT" == success/false/skipped/skipped ]]; then
+            echo 'No app, project or test changes in this PR.'
+          elif [[ "$APPLE_RESULT/$PROVIDER/$GITHUB_RESULT" == success/apple/skipped ]]; then
             echo 'Parallel Xcode Cloud device and simulator checks passed.'
           else
             test "$GITHUB_RESULT" = success
@@ -133,5 +176,5 @@ jobs:
         run: echo 'Both Apple actions passed for the PR source and merge tree.'
 
       - name: Validated PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
-        if: github.event_name == 'pull_request' && github.base_ref == 'testflight'
+        if: needs.changes.outputs.validate == 'true' && github.base_ref == 'testflight'
         run: echo "Validated merge commit $GITHUB_SHA"

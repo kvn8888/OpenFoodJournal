@@ -30,7 +30,7 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 | --- | --- | --- |
 | Build host | Kevin's local Mac and external SSD | Ephemeral GitHub `xcode-27` runner |
 | Source branch | `app-store` was development, TestFlight, and App Store release state | `testflight` is integration/beta; `app-store` is production promotion |
-| Pull requests | Local compile verification was performed when requested | Every PR to either protected branch runs cloud compile and non-UI tests |
+| Pull requests | Local compile verification was performed when requested | App, Xcode project and test changes run cloud compile and non-UI tests |
 | Xcode | Local `/Volumes/DevDisk/Xcode-beta.app` | Stable Xcode 27.2 on GitHub `xcode-27` |
 | Xcode drift | Selected manually | Workflow requires Xcode 27.2 build `27B52` and fails on drift |
 | DerivedData | Accumulated under local `.asc` or other local paths | Created under `RUNNER_TEMP` and destroyed after the job |
@@ -46,13 +46,19 @@ TestFlight and the App Store do not receive separately rebuilt binaries. A binar
 | AI role | Ad hoc assistance | GitHub Models drafts bounded public notes from commit-derived evidence; deterministic fallback and validation own the artifact |
 | Public submission | Manual | Still requires an explicit workflow input and protected-environment approval |
 
+## Automatic release scope
+
+A push to `testflight` or `app-store` starts a Linux path check. The automatic build and release jobs run only when the push changes `OpenFoodJournal/` or `OpenFoodJournal.xcodeproj/`. This comparison includes edits, renames and deletions across the entire push. To rehearse a release workflow or promote metadata alone, dispatch the appropriate release workflow manually.
+
+PRs that change only tests also run validation, as do PRs that change the validation and release machinery (`ci/`, `ci_scripts/`, `.github/scripts/` other than screenshot and recording tooling, and the `cloud-ci`, `testflight` and `app-store` workflows). Documentation, agent skills, screenshot tooling and other repository-only edits can satisfy the GitHub required check without a macOS job or validation receipt. App Store Connect manages the two Xcode Cloud PR triggers separately.
+
 ## Implemented workflows
 
 ### Preview validation reuse
 
-For pushes to `testflight`, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must contain both verified Apple actions or the GitHub job that ran the pinned Xcode check, release and isolation checks, both device builds, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
+For pushes to `testflight`, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must contain both verified Apple actions or the GitHub job that ran the pinned Xcode check, release and isolation checks, the simulator build, the Preview device build, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
 
-The release summary links the reused run. A change to CI machinery, manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. GitHub signs and distributes the Preview build in both cases.
+The release summary links the reused run. A change to the reuse rules themselves (`preview-validation-reuse.py` or `testflight.yml`), manual dispatch, direct push without matching PR evidence, fork, lookup error, or different tree takes the full-validation path. Set the repository variable `DISABLE_PREVIEW_VALIDATION_REUSE=true` to roll back early. Both paths still use the signed archive, entitlement check, Apple processing wait and internal group assignment. GitHub signs and distributes the Preview build in both cases.
 
 ### `.github/workflows/cloud-ci.yml`
 
@@ -70,10 +76,11 @@ The GitHub suite performs these steps:
 1. Uses the pinned `xcode-27` image.
 2. Selects and confirms stable Xcode 27.2 build `27B52`.
 3. Runs the release-note and promotion-manifest contract tests.
-4. Compiles the app, unit-test target, and UI-test target with `build-for-testing`.
-5. Selects an available hosted iPhone simulator.
-6. Executes only `OpenFoodJournalUnitTests`, which includes provider-contract tests.
-7. Uploads an `.xcresult` for three days only when the test job fails.
+4. Selects an available hosted iPhone simulator and starts booting it, so the boot overlaps compilation.
+5. Compiles the app, unit-test target, and UI-test target once with `build-for-testing` for that simulator.
+6. On PRs and manual runs, compiles the Preview configuration for a generic iOS device. Calls from a release push skip it because the signed Preview or Release archive compiles device code next.
+7. Waits for the simulator boot and executes only `OpenFoodJournalUnitTests`, which includes provider-contract tests. The test step reuses the simulator build.
+8. Uploads an `.xcresult` for three days only when the test job fails.
 
 It receives no App Store Connect, signing, or AI-provider credentials. Pull-request live provider tests continue to skip when their opt-in credentials are absent. The protected TestFlight workflow owns the required billable Gemini image canary so provider secrets are never exposed to pull-request jobs.
 
