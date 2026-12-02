@@ -87,7 +87,7 @@ extension ScreenshotTests {
                 }
                 XCTAssertTrue(collapsedTitle.waitForExistence(timeout: 8),
                               "Scrolling must reveal the collapsed food title in the native toolbar")
-                waitForLabel(collapsedTitle, containing: originalName)
+                XCTAssertEqual(collapsedTitle.label, originalName)
                 capture("log-food-scrolled")
 
                 for _ in 0..<4 where collapsedTitle.exists {
