@@ -54,6 +54,18 @@ PRs that change only tests also run validation, as do PRs that change the valida
 
 ## Implemented workflows
 
+### Prebuilt Preview archive
+
+For same-repository PRs into `testflight` that need validation, Cloud CI's `prebuild-preview` job archives the Preview configuration without signing, in parallel with validation, and uploads it as `preview-prebuilt-<tree SHA>` (7-day retention). It is not part of the required check.
+
+After merge, the Preview deploy looks for the artifact whose recorded tree equals the pushed commit's tree, from a run whose head branch is in this repository. The repository variable `PREVIEW_PREBUILT_ARCHIVE` selects what happens next:
+
+- `shadow` (default): the clean signed archive ships as before. The prebuilt archive is stamped with the same build number, signed with the distribution identity, profile and Preview entitlements, exported with the same export options, and compared with the shipped IPA (entitlements, Info.plist and file list must match; executable differences are reported). It is never uploaded.
+- `on`: the prebuilt archive is signed, exported and checked with `verify-signed-ipa.sh`, replacing the 6 to 8 minute clean archive. If anything fails before upload, the job builds the clean archive instead.
+- `off`: no prebuild and no lookup.
+
+Switch to `on` only after a shadow check has passed on a real deploy.
+
 ### Preview validation reuse
 
 For pushes to `testflight`, a read-only Linux job looks up the merged same-repository PR and its GitHub Cloud CI run. The successful attempt must contain both verified Apple actions or the GitHub job that ran the pinned Xcode check, release and isolation checks, the simulator build, the Preview device build, and simulator tests. The final PR step identifies the synthetic merge commit that CI actually checked out. GitHub's commit API must return a Git tree identical to the one about to ship. A squash merge can change the commit ID while retaining that tree.
