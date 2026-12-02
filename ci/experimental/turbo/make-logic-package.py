@@ -146,10 +146,14 @@ def write_package(out: Path, platform: str, app: list[str], tests: list[str]) ->
     return mapping
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def run(cmd: list[str], cwd: Path) -> tuple[int, str, float]:
     start = time.monotonic()
     proc = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return proc.returncode, proc.stdout, time.monotonic() - start
+    # Diagnostics are colored even when piped; strip escapes before parsing.
+    return proc.returncode, ANSI_RE.sub("", proc.stdout), time.monotonic() - start
 
 
 def build(out: Path) -> tuple[int, str, float]:
