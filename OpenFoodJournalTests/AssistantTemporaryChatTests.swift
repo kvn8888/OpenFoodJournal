@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct AssistantTemporaryChatTests {
-    @Test func textOnlyMultiturnHasNoPersistentArtifactsOrDiagnostics() async throws {
+    @Test func multimodalFollowUpHasNoPersistentArtifactsOrDiagnostics() async throws {
         let harness = try ChatTestHarness(customInstructions: { "DURABLE_CUSTOM_INSTRUCTIONS" })
         let normal = harness.makeThread(title: "Existing normal thread")
         let durable = ChatMessage(role: .user, text: "DURABLE_NORMAL_CONTENT")
@@ -22,10 +22,9 @@ struct AssistantTemporaryChatTests {
         let blocked = harness.service.submit("blocked normal send", in: normal)
         if case .rejectedBusy = blocked {} else { Issue.record("Normal sends must not cross the temporary session gate") }
 
-        temporary.updateDraft("Temporary first question")
-        #expect(temporary.draft == "Temporary first question")
-        #expect(temporary.sendDraft())
-        #expect(temporary.draft.isEmpty)
+        let photo = ChatDraftAttachment(data: Data([0x01, 0x02]), mimeType: "image/jpeg", filename: "label.jpg")
+        let pdf = ChatDraftAttachment(data: Data("%PDF".utf8), mimeType: "application/pdf", filename: "menu.pdf")
+        #expect(temporary.send("", attachments: [photo, pdf]))
         try await waitForReply(temporary)
         #expect(temporary.send("Temporary second question"))
         try await waitForReply(temporary)
@@ -35,11 +34,15 @@ struct AssistantTemporaryChatTests {
         #expect(request.systemPrompt == AssistantTemporarySession.instructions)
         #expect(!request.systemPrompt.contains("DURABLE_CUSTOM_INSTRUCTIONS"))
         #expect(request.messages == [
-            ChatModelMessage(role: .user, parts: [.text("Temporary first question")]),
+            ChatModelMessage(role: .user, parts: [
+                .attachment(.init(data: photo.data, mimeType: "image/jpeg", filename: "label.jpg")),
+                .attachment(.init(data: pdf.data, mimeType: "application/pdf", filename: "menu.pdf"))
+            ]),
             ChatModelMessage(role: .model, parts: [.text("Temporary first answer")]),
             ChatModelMessage(role: .user, parts: [.text("Temporary second question")]),
         ])
         #expect(temporary.messages.count == 4)
+        #expect(temporary.messages.first?.attachments.map(\.id) == [photo.id, pdf.id])
         #expect(try harness.context.fetchCount(FetchDescriptor<ChatThread>()) == 1)
         #expect(try harness.context.fetchCount(FetchDescriptor<ChatMessage>()) == 1)
         #expect(try harness.context.fetchCount(FetchDescriptor<ChatAttachment>()) == 0)
@@ -51,11 +54,14 @@ struct AssistantTemporaryChatTests {
         #expect(harness.diagnostics.events.isEmpty)
         #expect(harness.proxy.searches.isEmpty)
 
-        temporary.updateDraft("Unsent private draft")
+        temporary.composer.text = "Unsent private draft"
+        temporary.composer.attachments = [photo]
         harness.service.endTemporaryChat()
-        #expect(temporary.draft.isEmpty)
-        temporary.updateDraft("Late UIKit callback")
-        #expect(temporary.draft.isEmpty)
+        #expect(temporary.composer.text.isEmpty)
+        temporary.composer.text = "Late UIKit callback"
+        temporary.composer.attachments = [pdf]
+        #expect(temporary.composer.attachments.isEmpty)
+        #expect(temporary.composer.text.isEmpty)
         #expect(temporary.messages.isEmpty)
         #expect(temporary.isEnded)
         #expect(!temporary.send("Stale send"))
@@ -64,7 +70,7 @@ struct AssistantTemporaryChatTests {
         let newSession = try #require(harness.service.temporarySession)
         #expect(newSession.id != temporary.id)
         #expect(newSession.messages.isEmpty)
-        #expect(newSession.draft.isEmpty)
+        #expect(newSession.composer.text.isEmpty)
         #expect(try harness.context.fetch(FetchDescriptor<ChatMessage>()).map(\.text) == ["DURABLE_NORMAL_CONTENT"])
         harness.service.endTemporaryChat()
         // Ordinary persistence and tool registry are unchanged when the gate is released.
@@ -79,17 +85,86 @@ struct AssistantTemporaryChatTests {
         #expect(harness.service.beginTemporaryChat())
         let session = try #require(harness.service.temporarySession)
         let longDraft = String(repeating: "p", count: AssistantTemporarySession.maxMessageBytes + 1)
-        session.updateDraft(longDraft)
-        #expect(!session.sendDraft())
-        #expect(session.draft == longDraft)
+        session.composer.text = longDraft
+        #expect(!session.send(session.composer.text))
+        #expect(session.composer.text == longDraft)
         #expect(session.messages.isEmpty)
         #expect(harness.proxy.turns.isEmpty)
         #expect(try harness.context.fetchCount(FetchDescriptor<ChatMessage>()) == 0)
         harness.service.endTemporaryChat()
-        session.updateDraft("Late marked text")
-        #expect(session.draft.isEmpty)
+        session.composer.text = "Late marked text"
+        #expect(session.composer.text.isEmpty)
         #expect(try harness.context.fetchCount(FetchDescriptor<ChatThread>()) == 0)
         #expect(harness.diagnostics.events.isEmpty)
+    }
+
+    @Test func unsupportedAndOversizedAttachmentsAreRejectedBeforeSending() throws {
+        let harness = try ChatTestHarness()
+        #expect(harness.service.beginTemporaryChat())
+        let session = try #require(harness.service.temporarySession)
+        let unsupported = ChatDraftAttachment(data: Data([0x01]), mimeType: "audio/mpeg", filename: "audio.mp3")
+        #expect(!session.send("", attachments: [unsupported]))
+        #expect(session.errorMessage?.contains("attachment type") == true)
+        let megabyte = ChatDraftAttachment(data: Data(repeating: 0x41, count: 1_048_576), mimeType: "application/pdf", filename: "sample.pdf")
+        let oversized = Array(repeating: megabyte, count: AssistantTemporarySession.maxAttachmentBytes / megabyte.data.count + 1)
+        #expect(!session.send("", attachments: oversized))
+        #expect(session.errorMessage?.contains("memory limit") == true)
+        #expect(!session.send(" "))
+        #expect(harness.proxy.turns.isEmpty)
+        #expect(session.messages.isEmpty)
+    }
+
+    @Test func switchingModelsReplaysMediaAndVisibleRepliesWithoutForeignContinuations() async throws {
+        let proxy = ScriptedChatModelProxy()
+        let continuation = ChatProviderContinuation(providerID: "openAI", modelTurnID: "turn", ordinal: 0,
+                                                   kind: "reasoning", payload: .object([:]))
+        proxy.enqueue(ChatModelTurn(text: "Reply", continuations: [continuation]))
+        proxy.enqueue(ChatModelTurn(text: "Follow-up reply"))
+        let session = AssistantTemporarySession(providerName: "OpenAI", transport: URLSession(configuration: .ephemeral)) { preference, _ in
+            let model = preference == .smart ? "smart-model" : "fast-model"
+            let selection = AssistantModelSelection(descriptor: ChatModelCatalog.descriptor(provider: .openAI, model: model),
+                                                   endpoint: nil, routingMode: .automatic)
+            proxy.configure(for: selection, apiKey: "fixture")
+            return proxy
+        }
+        let photo = ChatDraftAttachment(data: Data([0x01]), mimeType: "image/jpeg", filename: "food.jpg")
+        #expect(session.send("What is this?", attachments: [photo], modelPreference: .fast))
+        try await waitForReply(session)
+        #expect(session.send("Which ingredient is visible?", modelPreference: .smart))
+        try await waitForReply(session)
+        #expect(proxy.turns.map(\.model) == ["fast-model", "smart-model"])
+        let messages = try #require(proxy.turns.last?.request.messages)
+        #expect(messages[0].parts == [.text("What is this?"), .attachment(.init(data: photo.data, mimeType: photo.mimeType, filename: photo.filename))])
+        #expect(messages[1].parts == [.text("Reply")])
+        session.end()
+    }
+
+    @Test func failedUploadRestoresTheSubmittedDraftUnlessTheComposerHasNewInput() async throws {
+        let harness = try ChatTestHarness()
+        #expect(harness.service.beginTemporaryChat())
+        let session = try #require(harness.service.temporarySession)
+        let photo = ChatDraftAttachment(data: Data([1, 2, 3]), mimeType: "image/jpeg", filename: "private.jpg")
+        let text = "  Look at my photo  "
+        harness.proxy.enqueue(error: ChatError.serverError(415, "Private provider payload"))
+        #expect(session.send(text, attachments: [photo]))
+        try await waitForReply(session)
+        #expect(session.messages.isEmpty)
+        #expect(session.composer.text == text)
+        #expect(session.composer.attachments.map(\.id) == [photo.id])
+        #expect(session.errorMessage?.contains("rejected these attachments") == true)
+
+        harness.proxy.enqueue(error: ChatError.invalidResponse)
+        #expect(session.send(session.composer.text, attachments: session.composer.attachments))
+        // The composer clears after acceptance, then the user starts a new draft.
+        session.composer = AssistantComposerDraft(text: "Next question")
+        try await waitForReply(session)
+        #expect(session.composer.text == "Next question")
+        #expect(session.composer.attachments.isEmpty)
+        #expect(try harness.context.fetchCount(FetchDescriptor<ChatMessage>()) == 0)
+        #expect(try harness.context.fetchCount(FetchDescriptor<ChatAttachment>()) == 0)
+        #expect(harness.diagnostics.events.isEmpty)
+        harness.service.endTemporaryChat()
+        #expect(session.composer.text.isEmpty)
     }
 
     @Test func unexpectedProviderToolCallIsNotExecutedOrReplayed() async throws {
@@ -121,7 +196,8 @@ struct AssistantTemporaryChatTests {
         harness.proxy.preResultEvents = [.visibleText("Provisional private content")]
         #expect(harness.service.beginTemporaryChat())
         let temporary = try #require(harness.service.temporarySession)
-        #expect(temporary.send("Private in-flight question"))
+        let photo = ChatDraftAttachment(data: Data([1]), mimeType: "image/png", filename: "private.png")
+        #expect(temporary.send("Private in-flight question", attachments: [photo]))
         for _ in 0..<100 where temporary.streamingText.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }

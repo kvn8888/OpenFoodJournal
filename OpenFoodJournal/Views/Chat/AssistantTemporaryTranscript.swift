@@ -13,7 +13,7 @@ struct AssistantTemporaryTranscript: View {
         header
             .id("assistant.temporary.empty")
         ForEach(session.messages) { message in
-            messageRow(message.text, isUser: message.role == .user)
+            messageRow(message.text, isUser: message.role == .user, attachments: message.attachments)
         }
         if session.isStreaming {
             if session.streamingText.isEmpty {
@@ -57,7 +57,7 @@ struct AssistantTemporaryTranscript: View {
                 Button {
                     showsAbout.toggle()
                 } label: {
-                    Label("Text only · About", systemImage: "info.circle")
+                    Label("About", systemImage: "info.circle")
                         .font(.caption)
                         .frame(minHeight: OFJLayout.minimumHitTarget)
                 }
@@ -66,7 +66,7 @@ struct AssistantTemporaryTranscript: View {
             }
             .foregroundStyle(.secondary)
             if showsAbout {
-                Text("Messages go to \(session.providerName), which may retain or bill them. OFJ does not save this conversation or count it in usage totals. Text only: no attachments, personal data, research, actions or saved prompts. Leaving or backgrounding the app ends the session.")
+                Text("Your messages and attachments go to \(session.providerName), whose own data policy applies. OFJ keeps the conversation in memory until you end Temporary Chat, leave Assistant or background the app.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -76,18 +76,39 @@ struct AssistantTemporaryTranscript: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func messageRow(_ text: String, isUser: Bool) -> some View {
-        HStack {
+    private func messageRow(_ text: String, isUser: Bool, attachments: [ChatDraftAttachment] = []) -> some View {
+        let photos = attachments.filter(\.isImage)
+        let files = attachments.filter { !$0.isImage }
+        return HStack {
             if isUser { Spacer(minLength: 40) }
-            AssistantBubbleText(text: text, isUser: isUser)
-                .assistantGlassBubble(isUser: isUser)
-                .modifier(ChatBubbleMenu(cornerRadius: AssistantBubbleStyle.radius, menu: {
-                    AnyView(Button {
-                        UIPasteboard.general.string = text
-                    } label: {
-                        Label("Copy", systemImage: "doc.on.doc")
-                    })
-                }))
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 7) {
+                if !photos.isEmpty {
+                    AssistantTrailingFlowLayout(spacing: 8) {
+                        ForEach(photos) { photo in
+                            AssistantSentPhoto(source: .temporary(photo))
+                                .accessibilityIdentifier("assistant.temporary.photo")
+                        }
+                    }
+                }
+                if !text.isEmpty || !files.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(files) { file in
+                            Label(file.filename, systemImage: "doc.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if !text.isEmpty { AssistantBubbleText(text: text, isUser: isUser) }
+                    }
+                    .assistantGlassBubble(isUser: isUser)
+                    .modifier(ChatBubbleMenu(cornerRadius: AssistantBubbleStyle.radius, menu: text.isEmpty ? nil : {
+                        AnyView(Button {
+                            UIPasteboard.general.string = text
+                        } label: {
+                            Label("Copy", systemImage: "doc.on.doc")
+                        })
+                    }))
+                }
+            }
             if !isUser { Spacer(minLength: 40) }
         }
         .frame(maxWidth: .infinity)

@@ -434,7 +434,7 @@ final class ChatService {
 
     var hasActiveRun: Bool { activeRunTask != nil || activeRunID != nil }
 
-    /// Preview-only v1: separate HTTP session and provider-neutral text values,
+    /// Preview-only v1: separate HTTP session and provider-neutral message parts,
     /// no SwiftData objects, normal context, research, tools or diagnostics.
     @discardableResult
     func beginTemporaryChat() -> Bool {
@@ -450,19 +450,15 @@ final class ChatService {
         config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 180
         let transport = URLSession(configuration: config)
-        do {
-            let proxy = try temporaryProxyFactory(selection, transport)
-            temporarySession = AssistantTemporarySession(
-                providerName: selection.provider.displayName,
-                modelName: selection.descriptor.displayName,
-                proxy: proxy,
-                transport: transport
-            )
-            return true
-        } catch {
-            transport.invalidateAndCancel()
-            return false
+        let provider = selection.provider
+        temporarySession = AssistantTemporarySession(providerName: provider.displayName, transport: transport) {
+            [requestConfigProvider, temporaryProxyFactory, modelCatalog] preference, transport in
+            let selection = requestConfigProvider(preference).primary
+            guard selection.provider == provider else { throw ChatError.invalidResponse }
+            let resolved = modelCatalog?.selectionResolvingRuntimeMetadata(selection) ?? selection
+            return try temporaryProxyFactory(resolved, transport)
         }
+        return true
     }
 
     func endTemporaryChat() {
