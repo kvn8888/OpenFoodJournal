@@ -296,16 +296,24 @@ struct LogFoodSheet: View {
                             VStack(spacing: OFJSpace.s16) {
                                 nutritionSection
                                     .background(LogFoodReadingMarker(position: readingPosition, editing: isEditing))
-                                if !expanded || isEditing {
-                                    servingSection
-                                        .transition(.identity)
+                                VStack(spacing: OFJSpace.s16) {
+                                    if !expanded || isEditing {
+                                        servingSection
+                                            .transition(.identity)
+                                    }
+                                    if isEditing {
+                                        deleteFoodButton
+                                            .transition(.identity)
+                                    } else {
+                                        mealPicker
+                                            .transition(.identity)
+                                    }
                                 }
-                                if isEditing {
-                                    deleteFoodButton
-                                        .transition(.identity)
-                                } else {
-                                    mealPicker
-                                        .transition(.identity)
+                                .transaction(value: isEditing) { transaction in
+                                    // Keep the two lower cards separated as this
+                                    // stack moves with the nutrition card.
+                                    transaction.animation = nil
+                                    transaction.disablesAnimations = true
                                 }
                             }
                         }
@@ -591,6 +599,10 @@ struct LogFoodSheet: View {
         } label: {
             Text(isEditing ? "Save Changes" : "Add to \(mealTypeForLog.rawValue.capitalized) · \(Int(scaledCalories.rounded())) kcal")
                 .contentTransition(.opacity)
+                .transaction(value: isEditing) { transaction in
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
                 .font(.headline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, OFJSpace.s6)
