@@ -14,7 +14,7 @@ final class ScreenshotTests: XCTestCase {
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let supported = galleryScreens.union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -200,27 +200,20 @@ final class ScreenshotTests: XCTestCase {
             if screens.contains("food-bank") { capture("food-bank") }
             if screens.contains("log-food") {
                 app.openGalleryLogFood(food)
-                XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
-                capture("log-food")
                 let header = app.buttons["log-food.header"].firstMatch
                 XCTAssertTrue(header.waitForExistence(timeout: 5))
-                XCTAssertEqual(header.label, "Show larger food image")
+                XCTAssertEqual(header.label, "Show smaller food image")
+                capture("log-food")
                 header.tap()
-                let collapse = XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "exists == true AND label == %@", "Show smaller food image"),
-                    object: header
-                )
-                XCTAssertEqual(XCTWaiter.wait(for: [collapse], timeout: 5), .completed)
-                let expanded = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                expanded.name = "Expanded Log Food " + appearance
-                expanded.lifetime = .keepAlways
-                add(expanded)
-                header.tap()
-                let expand = XCTNSPredicateExpectation(
+                let compact = XCTNSPredicateExpectation(
                     predicate: NSPredicate(format: "exists == true AND label == %@", "Show larger food image"),
                     object: header
                 )
-                XCTAssertEqual(XCTWaiter.wait(for: [expand], timeout: 5), .completed)
+                XCTAssertEqual(XCTWaiter.wait(for: [compact], timeout: 5), .completed)
+                let comparison = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                comparison.name = "Compact Log Food " + appearance
+                comparison.lifetime = .keepAlways
+                add(comparison)
                 if environment["OFJ_SCREENSHOT_RECORD_VIDEO"] == "1" {
                     app.buttons["log-food.quantity.increment"].tap()
                     app.buttons["log-food.quantity.decrement"].tap()
@@ -491,6 +484,9 @@ final class ScreenshotTests: XCTestCase {
         // Each route relaunches with an isolated fixture store and native motion.
         for screen in Self.journalInteractionScreens.sorted() where screens.contains(screen) {
             captureJournalInteraction(screen, in: app, capture: capture)
+        }
+        if screens.contains("log-food-expanded-editor") {
+            captureExpandedEditor(in: app, capture: capture)
         }
         if !Self.logFoodInteractionScreens.isDisjoint(with: screens) {
             captureLogFoodInteractions(screens, in: app, capture: capture)
