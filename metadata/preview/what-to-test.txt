@@ -1,9 +1,9 @@
-Editable fields across Open Food Journal
-Where: In OFJ Preview, open Saved Foods (or Pantry), select a food and tap the edit pencil. Also open Journal → Manual Entry, Containers → Start Tracking, and Settings → Goals & Meals.
-Test: Edit a food name, micronutrient amount and unit, enter a starting container weight, then edit a daily calorie goal. Check the fields with the keyboard open and dismissed. Repeat in dark mode, with larger text, or with Increase Contrast.
-Expected: Editable values have a white surface with a fine outline in light mode. Fixed grams stay beside their number, the weight-and-unit group has one boundary, and keyboard entry and focus continue to work. Dark-mode fields adapt to the system appearance.
+Log Food — tap to expand or minimize the food icon
+Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food, and open Log Food. On iPad, tap Log in the food detail.
+Test: Tap the food icon or name above the nutrition card, watch the artwork, then tap again to collapse it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
+Expected: The same icon grows and moves from the leading edge to the center, then shrinks back along the same path. It stays visible throughout. Expanded artwork stays pinned behind the nutrition card when scrolling; the small icon scrolls with its row.
 
-Multiline text and credentials
-Where: Open Settings → AI & Models → Assistant → Instructions. For a masked field, open a provider’s credential editor using a disposable test credential.
-Test: Type multiple lines, scroll, move the cursor and dismiss the keyboard. Enter a temporary character into the secure field, then leave without saving it.
-Expected: The editors use the same outlined treatment, instruction text still scrolls, and credentials stay masked.
+Edit Food — return to logging after Save Changes
+Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.
+Test: Save an edit to a test food. Repeat with a second edit and choose Discard Changes from the close button. Watch the area between Micronutrients and the serving stepper. Then expand Micronutrients yourself, enter Edit Food again and save.
+Expected: When the section started closed, its rows and bars clear as the stepper returns. It stays open when you opened it yourself. Your saved values appear in Log Food.
