@@ -140,6 +140,21 @@ struct FoodBankView: View {
                 }
             }
             // Sheet to log a selected food to the selected day's journal
+            #if DEBUG
+            .task(id: allFoods.count) {
+                guard ScreenshotConfiguration.isEnabled,
+                      let route = ProcessInfo.processInfo.environment["OFJ_DUO_PREVIEW_SCREEN"],
+                      let food = allFoods.first(where: { $0.name == "Berry yogurt bowl" }) else { return }
+                switch route {
+                case "log-food":
+                    selectedLog = .standard(food)
+                case "log-food-edit", "log-food-toast":
+                    foodToEdit = food
+                default:
+                    break
+                }
+            }
+            #endif
             .sheet(item: $selectedLog) { selection in
                 let food = selection.food
                 if food.kind == .calculator, selection.recommendation == nil {

@@ -265,6 +265,30 @@ def main():
                            "--batteryState", "charged", "--batteryLevel", "100"])
         for theme in appearances:
             run(f"appearance-{theme}", ["xcrun", "simctl", "ui", identifier, "appearance", theme])
+            if device_name == "iPhone Duo" and os.environ.get("SCREENSHOT_DUO_POSE") == "open":
+                # The device has two displays. XCUITest can time out querying
+                # the system tab rail on the inner one. Launch the real views
+                # using the in-memory fixture and capture display 3 explicitly.
+                run("install-duo", ["xcrun", "simctl", "install", identifier,
+                    str(products / "Debug-iphonesimulator" / "OpenFoodJournal.app")])
+                manifest["selectedTests"] = []
+                manifest["captureMethod"] = "Device Hub Open; fixture deep link; simctl inner display 3"
+                for screen in selected:
+                    env = dict(os.environ, SIMCTL_CHILD_OFJ_UI_TEST_MODE="1", SIMCTL_CHILD_OFJ_SCREENSHOT_MODE="1",
+                               SIMCTL_CHILD_OFJ_FIXTURE_LOG_FOOD_PASS2="1", SIMCTL_CHILD_OFJ_DUO_PREVIEW_SCREEN=screen,
+                               SIMCTL_CHILD_OFJ_SCREENSHOT_ROUTE="assistant" if screen == "assistant-column" else "foodBank",
+                               SIMCTL_CHILD_TZ="UTC")
+                    run("launch-" + screen, ["xcrun", "simctl", "launch", "--terminate-running-process",
+                        identifier, "k3vnc.OpenFoodJournal.dev", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"], env)
+                    time.sleep(10)
+                    filename = f"{screen}-{theme}.png"
+                    run("capture-" + screen, ["xcrun", "simctl", "io", identifier, "screenshot",
+                        "--display=3", str(output / filename)])
+                    data = (output / filename).read_bytes()
+                    width, height = struct.unpack(">II", data[16:24])
+                    manifest["images"].append({"screen": screen, "appearance": theme, "file": filename,
+                        "width": width, "height": height, "sha256": hashlib.sha256(data).hexdigest()})
+                continue
             environment = os.environ.copy()
             environment.update({"TEST_RUNNER_OFJ_CAPTURE_SCREENSHOTS": "1",
                                 "TEST_RUNNER_OFJ_SCREENSHOT_SCREENS": ",".join(selected),
