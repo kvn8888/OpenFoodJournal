@@ -42,9 +42,9 @@ struct SettingsHubBackupSettings: DynamicProperty {
     @AppStorage(AIProviderSettings.openAICompatibleSmartModelKey) var openAICompatibleSmartModel = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAIImageModelKey) var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) var openAICompatibleImageModel = AIProviderSettings.defaultOpenAICompatibleImageModel
-    @AppStorage(AIProviderSettings.foodIconImageProviderKey) var foodIconImageProvider = FoodIconImageProvider.gemini.rawValue
+    @AppStorage(AIProviderSettings.foodIconImageProviderKey) var foodIconImageProvider = FoodIconImageProvider.automaticSelection
     @AppStorage(AIProviderSettings.chatContextBudgetKey) var chatContextBudget = ChatContextBudget.balanced.rawValue
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) var useGeneratedFoodIconImages = false
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) var useGeneratedFoodIconImages = FoodBankEmojiSettings.defaultEnabled
     @AppStorage(JournalPalette.storageKey) var journalPaletteData = Data()
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) var showJournalFoodImages = JournalAppearanceSettings.defaultShowFoodImages
     @AppStorage(PinnedMicronutrientSettings.idsKey) var pinnedMicronutrientIDsRaw = ""

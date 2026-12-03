@@ -21,7 +21,7 @@ struct LogFoodSheet: View {
     @Environment(MealTimeSettings.self) private var mealTimeSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.ofjAccentTheme) private var accentTheme
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = false
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = FoodBankEmojiSettings.defaultEnabled
 
     // ── Input: the saved food to potentially log ──────────────────
     let food: SavedFood
@@ -77,7 +77,7 @@ struct LogFoodSheet: View {
         startsEditing: Bool = false
     ) {
         self.food = food
-        let artwork = LogFoodArtworkSource(food: food, useGenerated: UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey))
+        let artwork = LogFoodArtworkSource(food: food, useGenerated: FoodBankEmojiSettings.usesGeneratedImages())
         _artworkLayout = State(initialValue: LogFoodArtworkLayout(
             inlinePixels: LogFoodArtworkSource.pixelLength(artwork.inline),
             isEditing: startsEditing && food.kind == .single

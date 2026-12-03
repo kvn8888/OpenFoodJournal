@@ -1160,7 +1160,7 @@ struct ChatView: View {
 
     private var missingKeyBanner: some View {
         HStack {
-            Label("Add your \(chatService.providerDisplayName) API key in Settings to use the Assistant.", systemImage: "key.fill")
+            Label("Add your AI provider’s API key in Settings to use the Assistant.", systemImage: "key.fill")
                 .font(.caption)
             Spacer()
             dismissNoticeButton { dismissedKeyProvider = chatService.providerDisplayName }

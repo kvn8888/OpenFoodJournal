@@ -9,7 +9,7 @@ final class ScreenshotTests: XCTestCase {
             throw XCTSkip("Screenshot generation is an explicit CI action.")
         }
         continueAfterFailure = false
-        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai", "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient"]
+        let hubScreens: Set<String> = ["settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai", "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient", "settings-onboarding-weight-loss", "settings-food-icons"]
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
@@ -26,6 +26,9 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         if screens.contains("log-food") {
             app.launchEnvironment["OFJ_FIXTURE_ART_TAP"] = "1"
+        }
+        if screens.contains("settings-onboarding-gradient") || screens.contains("settings-onboarding-weight-loss") || screens.contains("settings-food-icons") {
+            app.launchEnvironment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] = "1"
         }
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
         app.launchEnvironment["OFJ_SCREENSHOT_MODE"] = "1"
@@ -410,7 +413,23 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(settingsVisible())
                 for _ in 0..<6 { app.swipeDown() }
             }
-            if screens.contains("settings-onboarding-gradient") {
+            if screens.contains("settings-food-icons") {
+                let collection = app.descendants(matching: .any)["settings.hub.food-bank"]
+                for _ in 0..<6 where !(collection.exists && collection.isHittable) { app.swipeUp() }
+                XCTAssertTrue(collection.waitForExistence(timeout: 10))
+                collection.tap()
+                XCTAssertTrue(app.navigationBars["Saved Foods"].waitForExistence(timeout: 10))
+                app.descendants(matching: .any)["settings.hub.food-icons"].tap()
+                XCTAssertTrue(app.navigationBars["Food Icons"].waitForExistence(timeout: 10))
+                XCTAssertEqual(app.switches["settings.food-icons.generate"].value as? String, "1")
+                XCTAssertEqual(app.switches["settings.food-icons.images"].value as? String, "1")
+                XCTAssertTrue(app.staticTexts["OpenAI images"].exists || app.descendants(matching: .any)["settings.hub.key.openAI"].exists)
+                capture("settings-food-icons")
+                app.navigationBars["Food Icons"].buttons.element(boundBy: 0).tap()
+                app.navigationBars["Saved Foods"].buttons.element(boundBy: 0).tap()
+                for _ in 0..<6 { app.swipeDown() }
+            }
+            if screens.contains("settings-onboarding-gradient") || screens.contains("settings-onboarding-weight-loss") {
                 let about = app.descendants(matching: .any)["settings.hub.about"]
                 for _ in 0..<6 where !(about.exists && about.isHittable) { app.swipeUp() }
                 XCTAssertTrue(about.waitForExistence(timeout: 10))
@@ -425,16 +444,39 @@ final class ScreenshotTests: XCTestCase {
                 let skipTargets = app.buttons["onboarding.targets.skip"]
                 XCTAssertTrue(skipTargets.waitForExistence(timeout: 10))
                 skipTargets.tap()
+                let assistantContinue = app.buttons["onboarding.assistant.continue"]
+                XCTAssertTrue(assistantContinue.waitForExistence(timeout: 10))
+                XCTAssertTrue(app.staticTexts["OpenAI"].exists || app.buttons["Provider"].value as? String == "OpenAI")
+                assistantContinue.tap()
+                XCTAssertTrue(app.navigationBars["Other Options"].waitForExistence(timeout: 10))
+                let weightLoss = app.switches["onboarding.weight-loss"]
+                let generateImages = app.switches["onboarding.generate-food-images"]
+                XCTAssertEqual(weightLoss.value as? String, "0")
+                XCTAssertEqual(generateImages.value as? String, "1")
                 let gradient = app.descendants(matching: .any)["onboarding.background-gradient"]
                 for _ in 0..<5 where !(gradient.exists && gradient.isHittable) { app.swipeUp() }
                 XCTAssertTrue(gradient.waitForExistence(timeout: 10))
-                capture("settings-onboarding-gradient")
+                if screens.contains("settings-onboarding-gradient") { capture("settings-onboarding-gradient") }
                 gradient.tap()
                 XCTAssertTrue(app.navigationBars["Background gradient"].waitForExistence(timeout: 10))
                 let original = app.buttons["settings.gradient.appDefault"]
                 XCTAssertTrue(original.waitForExistence(timeout: 10))
                 XCTAssertTrue(original.isSelected, "Skipping customization must leave the saved palette untouched")
                 app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
+                weightLoss.tap()
+                XCTAssertEqual(weightLoss.value as? String, "1")
+                if screens.contains("settings-onboarding-weight-loss") { capture("settings-onboarding-weight-loss") }
+                gradient.tap()
+                let weightLossPreset = app.buttons["settings.gradient.weightLoss"]
+                XCTAssertTrue(weightLossPreset.waitForExistence(timeout: 10))
+                XCTAssertTrue(weightLossPreset.isSelected)
+                app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
+                weightLoss.tap()
+                XCTAssertEqual(weightLoss.value as? String, "0")
+                generateImages.tap()
+                XCTAssertEqual(generateImages.value as? String, "0")
+                generateImages.tap()
+                XCTAssertEqual(generateImages.value as? String, "1")
                 let finish = app.buttons["onboarding.finish"]
                 XCTAssertTrue(finish.waitForExistence(timeout: 10))
                 finish.tap()

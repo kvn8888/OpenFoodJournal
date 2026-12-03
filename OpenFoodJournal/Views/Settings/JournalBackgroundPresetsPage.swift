@@ -95,8 +95,8 @@ struct JournalBackgroundPresetsPage: View {
 }
 
 /// Preview the real background renderer with abstract swatches and no food
-/// values, target numbers, or claims about health. The Default variant shows
-/// each existing state; uniform presets remain the same across all four.
+/// values, target numbers, or claims about health. Default and Weight Loss show
+/// the goal-relative states; uniform presets remain the same across all four.
 private struct JournalGradientSwatch: View {
     let palette: JournalPalette
 

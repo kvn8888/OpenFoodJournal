@@ -32,12 +32,12 @@ enum ScanError: LocalizedError {
         case .emptySearchQuery: "Enter a food or product to search for."
         case .networkError(let e): "Network error: \(e.localizedDescription)"
         case .invalidResponse: "Received an invalid response from the server."
-        case .invalidEmojiResponse(let text): "Gemini did not return a usable food emoji: \(text)"
-        case .invalidGeneratedImageResponse(let text): "Gemini did not return a usable food icon image: \(text)"
+        case .invalidEmojiResponse(let text): "The AI provider did not return a usable food emoji: \(text)"
+        case .invalidGeneratedImageResponse(let text): "The AI provider did not return a usable food icon image: \(text)"
         case .serverError(let code, let msg): "Server error \(code): \(msg)"
         case .decodingError(let e): "Failed to parse nutrition data: \(e.localizedDescription)"
-        case .noAPIKey: "No Gemini API key configured. Add your key in Settings."
-        case .noProviderAPIKey(let provider): "No \(provider) API key configured. Add your key in Settings."
+        case .noAPIKey: "Add your AI provider’s API key in Settings."
+        case .noProviderAPIKey: "Add your AI provider’s API key in Settings."
         }
     }
 }
@@ -1155,9 +1155,8 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// to compose progress/status messages.
     private var foodIconImageKeyHint: String {
         switch selectedFoodIconImageProvider {
-        case .openAI: "Add an OpenAI API key"
-        case .gemini: "Add a Gemini API key"
-        case .openAICompatible: "Add an OpenAI-compatible API key and base URL"
+        case .openAI, .gemini: "Add your AI provider’s API key in Settings"
+        case .openAICompatible: "Add your AI provider’s API key and base URL in Settings"
         }
     }
 
@@ -1702,12 +1701,12 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
     /// Enqueues a newly persisted Food Bank item for generated-image work.
     /// Rapid additions are deduplicated and processed sequentially so no save
-    /// is dropped while a previous Gemini image request is still running.
+    /// is dropped while a previous image request is still running.
     func enqueueFoodIconImageGeneration(for foodID: UUID) {
         guard let food = savedFood(withID: foodID) else { return }
         guard FoodIconGenerationPolicy.shouldAutomaticallyGenerate(
-            isGenerationEnabled: UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey),
-            usesGeneratedImages: UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey),
+            isGenerationEnabled: FoodBankEmojiSettings.generationEnabled(),
+            usesGeneratedImages: FoodBankEmojiSettings.usesGeneratedImages(),
             needsGeneratedImage: food.needsFoodBankGeneratedIconImage
         ) else { return }
         guard foodIconGenerationQueue.enqueue(foodID) else { return }
@@ -1721,7 +1720,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     }
 
     /// Rechecks a queue that was waiting for credentials or another Food Bank
-    /// generation operation. Settings calls this after the Gemini key or image
+    /// generation operation. Settings calls this after the provider key or image
     /// generation preferences become usable.
     func resumeQueuedFoodIconImageGeneration() {
         startQueuedFoodIconGenerationIfPossible()
@@ -1731,8 +1730,8 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         guard foodIconGenerationWorker == nil,
               !isAssigningFoodEmojis,
               !foodIconGenerationQueue.isEmpty else { return }
-        guard UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey),
-              UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey) else {
+        guard FoodBankEmojiSettings.generationEnabled(),
+              FoodBankEmojiSettings.usesGeneratedImages() else {
             return
         }
         guard foodIconImageBackend() != nil else {
@@ -1748,8 +1747,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     }
 
     private func processQueuedFoodIconImages() async {
-        guard let modelContext,
-              let backend = foodIconImageBackend() else {
+        guard let modelContext, foodIconImageBackend() != nil else {
             foodIconGenerationWorker = nil
             return
         }
@@ -1767,17 +1765,17 @@ final class ScanService: SavedFoodImageGenerationQueuing {
                 foodEmojiProgressMessage = failedCount == 0
                     ? "Queued food image generation complete."
                     : "Queued food image generation finished. \(failedCount.formatted()) failed."
-            } else if !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey)
-                        || !UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey) {
+            } else if !FoodBankEmojiSettings.generationEnabled()
+                        || !FoodBankEmojiSettings.usesGeneratedImages() {
                 foodEmojiProgressMessage = "\(foodIconGenerationQueue.outstandingCount.formatted()) food image\(foodIconGenerationQueue.outstandingCount == 1 ? "" : "s") queued. Re-enable generated images in Settings to continue."
             }
             startQueuedFoodIconGenerationIfPossible()
         }
 
         while !Task.isCancelled,
-              UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.autoGenerateKey),
-              UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey),
-              foodIconImageBackend() != nil,
+              FoodBankEmojiSettings.generationEnabled(),
+              FoodBankEmojiSettings.usesGeneratedImages(),
+              let backend = foodIconImageBackend(),
               let foodID = foodIconGenerationQueue.beginNext() {
             foodEmojiTotalCount = completedCount + foodIconGenerationQueue.outstandingCount
 
@@ -1795,7 +1793,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             }
 
             foodEmojiProgressMessage = "Generating \(completedCount + 1) of \(foodEmojiTotalCount): \(foodDisplayName(food))"
-            let cacheKey = foodIconImageFailureCacheKey(for: food)
+            let cacheKey = foodIconImageFailureCacheKey(for: food, backend: backend)
             if hasRecentGenerationFailure(
                 storageKey: Self.foodIconImageFailureCacheStorageKey,
                 cacheKey: cacheKey
@@ -1851,7 +1849,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
         let aiConfig = aiRequestConfig(for: .foodEmoji)
         guard let apiKey = apiKey(for: aiConfig) else {
-            foodEmojiProgressMessage = "Add a \(aiConfig.provider.displayName) API key to generate food emojis."
+            foodEmojiProgressMessage = "Add your AI provider’s API key in Settings to generate food emojis."
             foodEmojiCompletedCount = 0
             foodEmojiTotalCount = 0
             return
@@ -1975,7 +1973,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         let targets = missingFoods.filter { food in
             !hasRecentGenerationFailure(
                 storageKey: Self.foodIconImageFailureCacheStorageKey,
-                cacheKey: foodIconImageFailureCacheKey(for: food)
+                cacheKey: foodIconImageFailureCacheKey(for: food, backend: backend)
             )
         }
         let skippedRecentlyFailedCount = missingFoods.count - targets.count
@@ -2026,7 +2024,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
             let displayName = food.name.trimmingCharacters(in: .whitespacesAndNewlines)
             foodEmojiProgressMessage = "Generating \(index + 1) of \(targets.count): \(displayName.isEmpty ? "Saved food" : displayName)"
-            let cacheKey = foodIconImageFailureCacheKey(for: food)
+            let cacheKey = foodIconImageFailureCacheKey(for: food, backend: backend)
 
             do {
                 let icon = try await generateFoodIconImagePayload(for: food, backend: backend)
@@ -2061,7 +2059,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
 
         let aiConfig = aiRequestConfig(for: .foodEmoji)
         guard let apiKey = apiKey(for: aiConfig) else {
-            foodEmojiProgressMessage = "Add a \(aiConfig.provider.displayName) API key to regenerate food emojis."
+            foodEmojiProgressMessage = "Add your AI provider’s API key in Settings to regenerate food emojis."
             return
         }
 
@@ -2100,7 +2098,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             foodEmojiProgressMessage = "\(foodIconImageKeyHint) to generate food images."
             return
         }
-        let cacheKey = foodIconImageFailureCacheKey(for: food)
+        let cacheKey = foodIconImageFailureCacheKey(for: food, backend: backend)
         if !force,
            hasRecentGenerationFailure(storageKey: Self.foodIconImageFailureCacheStorageKey, cacheKey: cacheKey) {
             foodEmojiProgressMessage = Self.skippedRecentFailuresMessage(1, noun: "food image")
@@ -2159,19 +2157,11 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         )
     }
 
-    private func foodIconImageFailureCacheKey(for food: SavedFood) -> String {
+    private func foodIconImageFailureCacheKey(for food: SavedFood, backend: FoodIconImageBackend) -> String {
         let prompt = Self.foodIconImagePrompt(name: food.name, brand: food.brand)
-        // Keyed to the active provider+model so switching image providers
-        // retries foods that recently failed on the other backend.
-        let provider = selectedFoodIconImageProvider
-        let model = switch provider {
-        case .gemini: Self.foodIconImageModel
-        case .openAI: AIProviderSettings.openAIImageModel()
-        case .openAICompatible: AIProviderSettings.openAICompatibleImageModel()
-        }
         return generationFailureCacheKey(
             version: Self.foodIconImageGenerationCacheVersion,
-            model: "\(provider.rawValue):\(model)",
+            model: "\(backend.provider.rawValue):\(backend.model)",
             foodID: food.id,
             prompt: prompt
         )
@@ -3237,7 +3227,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         } catch {
             let visible = visibleError(from: error)
             if let code = retryableFallbackStatusCode(visible) {
-                scanProgressMessage = "Retrying with Gemini Flash..."
+                scanProgressMessage = "Retrying with the fallback model…"
                 print("⚠️ Primary model failed (\(code)), falling back to \(fallbackModel)...")
                 trace.usedFallback = true
                 do {
@@ -3265,7 +3255,7 @@ final class ScanService: SavedFoodImageGenerationQueuing {
         } catch {
             let visible = visibleError(from: error)
             if retryableFallbackStatusCode(visible) != nil {
-                scanProgressMessage = "Retrying with Gemini Flash..."
+                scanProgressMessage = "Retrying with the fallback model…"
                 trace.usedFallback = true
                 do {
                     return try await callGeminiTextModel(request: request, apiKey: apiKey, model: fallbackModel, trace: trace)
@@ -4276,9 +4266,9 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     }
 
     private func thinkingProgressMessage(updateCount: Int) -> String {
-        guard updateCount > 0 else { return "Gemini is thinking..." }
+        guard updateCount > 0 else { return "AI is thinking…" }
         let suffix = updateCount == 1 ? "summary" : "summaries"
-        return "Gemini is thinking... \(updateCount) thought \(suffix)"
+        return "AI is thinking… \(updateCount) thought \(suffix)"
     }
 
     private func collectData(from bytes: URLSession.AsyncBytes) async throws -> Data {
