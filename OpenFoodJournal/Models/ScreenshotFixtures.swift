@@ -105,7 +105,7 @@ enum ScreenshotFixtures {
             (520, 42, 20, 30, 350), (84, 1, 21, 0.5, 148),
         ]
         let artwork = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ART_RESOLUTION"]
-        let photo = ["high", "emoji"].contains(artwork ?? "")
+        let photo = (artwork == "high" || artwork == "emoji")
             ? AssistantComposerDemo.sampleImage(index: 0).pngData().flatMap { AssistantPhotoCache.jpeg($0, pixels: 512, quality: 0.9) } : nil
         var foods: [SavedFood] = []
         for index in foodNames.indices {

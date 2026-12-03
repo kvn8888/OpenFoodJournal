@@ -386,6 +386,7 @@ struct LogFoodSheet: View {
             }
         }
         .onChange(of: quantityIsFocused) { _, focused in
+            if focused { artworkLayout.isLocked = true }
             if !focused && (OFJNumericInput.parse(quantityText).map { $0 >= 0 } != true) {
                 quantityText = formattedQuantity(quantity)
             }
