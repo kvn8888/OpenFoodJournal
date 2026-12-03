@@ -406,7 +406,7 @@ struct SettingsHubFieldRow: View {
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .settingsHubFieldStyle()
+                .settingsHubEditableField()
                 .settingsHubIdentifier(identifier)
         }
         .padding(.horizontal, SettingsHubMetrics.rowHorizontalPadding)
@@ -416,7 +416,7 @@ struct SettingsHubFieldRow: View {
 }
 
 extension View {
-    func settingsHubFieldStyle() -> some View {
+    func settingsHubEditableField() -> some View {
         padding(.horizontal, 14)
             .padding(.vertical, 11)
             .frame(minHeight: 44)

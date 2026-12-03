@@ -555,7 +555,7 @@ struct SettingsHubKeyPage: View {
                         .focused($fieldFocused)
                         .submitLabel(.done)
                         .onSubmit(save)
-                        .settingsHubFieldStyle()
+                        .settingsHubEditableField()
                         .accessibilityIdentifier("settings.hub.key-input")
                     HStack(spacing: 8) {
                         Button("Save", action: save)

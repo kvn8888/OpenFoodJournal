@@ -121,7 +121,10 @@ struct SettingsHubEnvironmentPage: View {
                 .font(.system(.subheadline, design: .monospaced))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .settingsHubFieldStyle()
+                .padding(.horizontal, OFJSpace.s14)
+                .padding(.vertical, 11)
+                .frame(minHeight: 44)
+                .background(SettingsHubColor.fill, in: .rect(cornerRadius: SettingsHubMetrics.fieldRadius))
         }
         .padding(.horizontal, SettingsHubMetrics.rowHorizontalPadding)
         .padding(.top, 12)
