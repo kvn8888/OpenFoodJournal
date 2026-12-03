@@ -78,3 +78,31 @@ distribution certificate and profile, call `resign-preview.sh` with the real
 identity and profile and the allocated build number, run
 `verify-signed-ipa.sh`, then the existing upload. That changes the signing and
 upload path, so it needs a separate, explicit decision.
+
+## Screenshots (`exp-turbo-screenshots.yml`)
+
+Measured on PR #254 (December 2, 2026), full 18-screen gallery, same tree:
+
+| Run | Build | Boot | Light | Dark | Total |
+|---|---|---|---|---|---|
+| Generate Screenshots (current) | 2.5 min | 4.4 min | 5.0 min | 4.5 min | 17.5 min |
+| Two simulators booted during the build on one runner | 23.5 min | n/a | timed out | timed out | over 35 min |
+
+Booting two fresh simulators on one hosted runner starves the compiler and
+the test runners. `~/Library/Developer/CoreSimulator/Caches` was empty on the
+image, so the first-boot cache idea had nothing to restore. What shipped
+instead: Generate Screenshots now captures light and dark on two runners at
+once and merges them into the usual `screenshots-<run id>` artifact
+(`merge-screenshot-galleries.py`), which should take the full gallery from
+about 17.5 to about 12.5 min.
+
+This workflow now holds only the deep-link lane: build just the Debug
+simulator app, boot one simulator, launch the app straight onto each tab with
+`OFJ_SCREENSHOT_ROUTE` (Debug and screenshot-fixture launches only), and
+capture with `simctl io screenshot`. Opt in with the `exp-turbo:screenshots`
+label.
+
+Hot reload (InjectionNext or InjectionIII) needs a simulator and a Mac that
+stays up. It fits a warm or dedicated runner, not hosted jobs that start cold.
+Rendering SwiftUI without a simulator isn't viable: the views are iOS-only, and
+`ImageRenderer` draws placeholders for lists, navigation and glass.

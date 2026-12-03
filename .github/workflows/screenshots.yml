@@ -35,8 +35,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Light and dark run on separate runners at the same time; the gallery job
+  # below merges them into the usual single gallery artifact. Two simulators
+  # on one hosted runner were measured to be far slower than one.
   capture:
-    name: Screenshot gallery
+    name: Screenshot gallery (${{ matrix.appearance }})
+    strategy:
+      fail-fast: false
+      matrix:
+        appearance: ${{ fromJSON((inputs.appearance || 'both') == 'both' && '["light","dark"]' || format('["{0}"]', inputs.appearance)) }}
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (contains(github.event.pull_request.labels.*.name, 'ci:screenshots') &&
@@ -46,7 +53,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SCREENSHOT_SCREENS: ${{ inputs.screens || 'all' }}
-      SCREENSHOT_APPEARANCE: ${{ inputs.appearance || 'both' }}
+      SCREENSHOT_APPEARANCE: ${{ matrix.appearance }}
       SCREENSHOT_DEVICE: ${{ inputs.device || 'iPhone 17 Pro' }}
       SCREENSHOT_RECORD_VIDEO: ${{ inputs.record || false }}
     steps:
@@ -125,7 +132,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: screenshots-${{ github.run_id }}
+          name: screenshots-part-${{ matrix.appearance }}-${{ github.run_id }}
           path: ${{ runner.temp }}/screenshot-gallery
           if-no-files-found: warn
           retention-days: 14
@@ -133,10 +140,40 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: screenshot-diagnostics-${{ github.run_id }}
+          name: screenshot-diagnostics-${{ matrix.appearance }}-${{ github.run_id }}
           path: ${{ runner.temp }}/screenshot-diagnostics
           if-no-files-found: ignore
           retention-days: 3
+
+  gallery:
+    name: Screenshot gallery
+    needs: capture
+    if: ${{ !cancelled() && needs.capture.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Download per-appearance galleries
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: screenshots-part-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/parts
+      - name: Merge into one gallery
+        run: |
+          python3 .github/scripts/merge-screenshot-galleries.py \
+            "${RUNNER_TEMP}/screenshot-gallery" "${RUNNER_TEMP}"/parts/*/
+      - name: Upload PNG gallery, optional native recordings, and source manifest
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshots-${{ github.run_id }}
+          path: ${{ runner.temp }}/screenshot-gallery
+          if-no-files-found: warn
+          retention-days: 14
       - name: Summarize the requested gallery
         if: always()
         env:
