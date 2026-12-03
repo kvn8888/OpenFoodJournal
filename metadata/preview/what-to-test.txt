@@ -11,7 +11,7 @@ Expected: The grams/energy values show the selected portion; each bar reflects t
 Log Food — pinned expanded header and stretch
 Where: Open Log Food on iPhone, then expand the food artwork.
 Test: Scroll up at different speeds, return to the top and pull down. Tap art or identity to collapse. Repeat with a long food name/brand, light/dark appearance, a non-default accent and larger text. Compare scrolling with the default collapsed header.
-Expected: Expanded art/glow and identity stay behind scrolling cards; the centered name/brand fade into the toolbar title/subtitle. Downward pull stretches art from its top and moves the quantity controls partway down; they spring back. No glass-on-glass overlap, flicker, text clipping or stuttering. The collapsed header and full quantity card scroll normally. Keeping the collapsed quantity card is an owner-review assumption.
+Expected: Expanded art/glow and identity stay behind scrolling cards; the centered name/brand fade into the toolbar title/subtitle. Downward pull stretches art from its top and moves the quantity controls partway down; they spring back. No glass-on-glass overlap, flicker, text clipping or stuttering. The collapsed header and full quantity card scroll normally.
 
 Log Food — quantity controls beside expanded art
 Where: Expanded Log Food.
@@ -25,5 +25,5 @@ Expected: One sheet transitions in place; scroll position is retained. Save reca
 
 Assistant hint — above the sheet
 Where: Enter inline Edit Food for a single test food.
-Test: Increase Text Size in iOS Settings, then enter Edit Food. Read the Assistant message and check that it wraps above Save Changes. Scroll or tap beneath the hint, dismiss it, then reopen edit. On a fresh Preview preference, try Ask Assistant with a dirty draft. Ask only if ready to send a real provider request using test food details.
-Expected: The toast floats above the sheet and remembers dismissal. Ask Assistant resolves pending edits, opens Assistant and immediately submits the food in a new chat. If Assistant is busy it keeps the prompt as a draft. Food updates still require approval. Entering edit sends nothing.
+Test: Try light and dark appearance and increase Text Size in iOS Settings, then enter Edit Food. Read the Assistant message and check that it wraps above Save Changes. Scroll or tap beneath the hint, dismiss it, then reopen edit. On a fresh Preview preference, try Ask Assistant with a dirty draft. Ask only if ready to send a real provider request using test food details.
+Expected: The hint uses a white system background in light mode, a dark surface in dark mode and system-sized text. Save Changes stays visible, and dismissal is remembered. Ask Assistant resolves pending edits, opens Assistant and immediately submits the food in a new chat. If Assistant is busy it keeps the prompt as a draft. Food updates still require approval. Entering edit sends nothing.
