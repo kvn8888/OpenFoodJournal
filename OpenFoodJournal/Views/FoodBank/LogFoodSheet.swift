@@ -74,10 +74,6 @@ struct LogFoodSheet: View {
     // Controls the nested Edit Food sheet
     @State private var showEditFood = false
     @State private var showAddMapping = false
-    // Editable micronutrient values — initialized from the food template, can be
-    // adjusted by the user before logging. Scaling is applied at log time.
-    @State private var editedMicros: [String: MicronutrientValue]
-
     private var converter: ServingConverter { ServingConverter(food: food) }
 
     init(
@@ -103,23 +99,18 @@ struct LogFoodSheet: View {
             ? String(format: "%.0f", qty) : String(format: "%.2f", qty))
         _selectedUnit = State(initialValue: unit)
         _didApplyLastUsedServing = State(initialValue: suggestedQuantity != nil && initialUnit?.isEmpty == false)
-        _editedMicros = State(initialValue: food.micronutrients)
     }
 
     // MARK: - Serving computed helpers (delegated to ServingConverter)
 
     private var availableUnits: [String] { LogFoodPresentation.orderedUnits(converter.availableUnits, baseUnit: converter.baseUnit) }
-    private var unitFactor: Double { converter.factorFor(selectedUnit) }
     private var scaledCalories: Double { converter.scaledCalories(quantity: quantity, unit: selectedUnit) }
     private var scaledProtein: Double { converter.scaledProtein(quantity: quantity, unit: selectedUnit) }
     private var scaledCarbs: Double { converter.scaledCarbs(quantity: quantity, unit: selectedUnit) }
     private var scaledFat: Double { converter.scaledFat(quantity: quantity, unit: selectedUnit) }
-    private var micronutrientScaleFactor: Double {
-        max((quantity / unitFactor) / converter.baseQuantity, 0.000_001)
-    }
     private var scaledMicronutrients: [String: MicronutrientValue] {
         converter.scaledMicronutrients(
-            editedMicros,
+            food.micronutrients,
             quantity: quantity,
             unit: selectedUnit
         )
@@ -541,10 +532,7 @@ struct LogFoodSheet: View {
             accentColor: accentTheme.accentColor,
             editDraft: isEditing ? draft : nil,
             scaledMicronutrients: scaledMicronutrients
-        ) { key, value in
-            guard let base = editedMicros[key] else { return }
-            editedMicros[key] = MicronutrientValue(value: value / micronutrientScaleFactor, unit: base.unit)
-        }
+        )
     }
 
     private var mealTypeForLog: MealType { selectedMealType ?? mealTimeSettings.mealType(for: entryDate) }
@@ -640,7 +628,6 @@ struct LogFoodSheet: View {
     private func refreshLoggingValues() {
         guard food.modelContext != nil, !food.isDeleted else { dismiss(); return }
         if !availableUnits.contains(selectedUnit) { selectUnit(converter.baseUnit) }
-        editedMicros = food.micronutrients
     }
 
     private func saveChanges() -> Bool {
