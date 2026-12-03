@@ -6,7 +6,8 @@ import XCTest
 /// request to Assistant or modifies the user's saved foods.
 extension ScreenshotTests {
     static let logFoodInteractionScreens: Set<String> = [
-        "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast"
+        "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast",
+        "log-food-discard-menu", "log-food-delete-menu"
     ]
 
     @MainActor
@@ -58,9 +59,9 @@ extension ScreenshotTests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.7))
         }
 
-        app.tabBars.buttons["Saved Foods"].tap()
+        app.tapGalleryTab("Saved Foods")
         waitForTap(food)
-        food.tap()
+        app.openGalleryLogFood(food)
         XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
         waitForTap(header)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))
@@ -212,6 +213,76 @@ extension ScreenshotTests {
             close.tap()
             XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
             XCTAssertFalse(discard.exists)
+        }
+
+
+        if screens.contains("log-food-discard-menu") || screens.contains("log-food-delete-menu") {
+            waitForTap(pencil)
+            pencil.tap()
+            waitForTap(name)
+            let savedName = name.value as? String
+            XCTAssertNotNil(savedName)
+            name.tap()
+            name.typeText(" draft")
+            let editedName = name.value as? String
+            XCTAssertNotEqual(savedName, editedName)
+            let done = app.buttons["Done"].firstMatch
+            if done.exists && done.isHittable { done.tap() }
+
+            func cancelPopover(_ cancelTitle: String, outsideAt point: CGVector) {
+                let cancel = app.buttons[cancelTitle].firstMatch
+                if cancel.exists && cancel.isHittable {
+                    cancel.tap()
+                } else {
+                    // On regular-width layouts, native popovers omit the cancel button.
+                    scroll.coordinate(withNormalizedOffset: point).tap()
+                }
+            }
+
+            if screens.contains("log-food-discard-menu") {
+                waitForTap(close)
+                let source = close.frame
+                close.tap()
+                let discard = app.buttons["Discard Changes"].firstMatch
+                waitForTap(discard)
+                XCTAssertLessThan(abs(discard.frame.midY - source.midY), 170)
+                settle()
+                capture("log-food-discard-menu")
+                cancelPopover("Keep Editing", outsideAt: CGVector(dx: 0.8, dy: 0.75))
+                XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+                XCTAssertEqual(name.value as? String, editedName)
+                close.tap()
+                waitForTap(discard)
+                discard.tap()
+                waitForTap(pencil)
+                pencil.tap()
+                waitForTap(name)
+                XCTAssertEqual(name.value as? String, savedName)
+            }
+
+            if screens.contains("log-food-delete-menu") {
+                let row = app.buttons["Delete Food"].firstMatch
+                for _ in 0..<7 {
+                    if row.exists && row.isHittable && row.frame.midY < submit.frame.minY { break }
+                    scroll.swipeUp()
+                }
+                waitForTap(row)
+                let source = row.frame
+                row.tap()
+                let delete = app.buttons["Delete"].firstMatch
+                waitForTap(delete)
+                XCTAssertLessThan(abs(delete.frame.midY - source.midY), 250)
+                settle()
+                capture("log-food-delete-menu")
+                cancelPopover("Cancel", outsideAt: CGVector(dx: 0.15, dy: 0.1))
+                XCTAssertTrue(delete.waitForNonExistence(timeout: 5))
+                waitForTap(row)
+                row.tap()
+                waitForTap(delete)
+                delete.tap()
+                XCTAssertTrue(close.waitForNonExistence(timeout: 8))
+                XCTAssertFalse(food.exists, "Only confirming Delete should remove the saved fixture.")
+            }
         }
 
         // Separate synthetic process for these routes; other captures get a

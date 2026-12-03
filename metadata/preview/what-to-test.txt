@@ -2,3 +2,8 @@ Edit Food — Liquid Glass Assistant hint
 Where: In OFJ Preview, open Saved Foods (or Pantry), choose a single food and open Log Food. Tap the pencil to enter Edit Food. The hint appears above Save Changes if you haven’t dismissed it or used Ask Assistant on this installation.
 Test: With the hint visible, switch between light and dark appearance and compare it with the nutrition card behind it. Scroll the fields outside the hint and check that Save Changes stays reachable. If you use larger text or Reduce Transparency, check the hint with your usual settings. When finished, tap its close button and reopen Edit Food.
 Expected: The hint has the same rounded Liquid Glass treatment as the nutrition card. Its message wraps at your system text size, and Ask Assistant and the close button remain legible. Once dismissed, the hint stays dismissed.
+
+Edit Food — confirm an action where you tapped
+Where: In OFJ Preview, open Saved Foods (or Pantry), pick a single food and open Log Food. On iPad, tap Log in the detail. Tap the pencil to edit. Use a disposable test food to verify deletion.
+Test: Change the name and tap the X. Tap outside the confirmation and check your change is still there. Tap the X again, tap Discard Changes, and reopen the editor. Scroll down, tap Delete Food, dismiss it, then confirm deletion of your test food.
+Expected: Discard opens from the X and returns to the saved values only after you confirm. Delete opens at its own row, names the food, and explains what happens to existing Journal entries. Dismissing either keeps you in the editor. Confirming Delete removes the test food from your collection.
