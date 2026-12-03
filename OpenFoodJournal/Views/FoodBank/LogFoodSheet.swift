@@ -8,6 +8,11 @@ import SwiftUI
 import SwiftData
 import UIKit
 
+extension EnvironmentValues {
+    // Archive and the Journal food picker can each present Log Food inside another sheet.
+    @Entry var closeFoodBrowsersForAssistant: () -> Void = {}
+}
+
 struct LogFoodSheet: View {
     // ── Environment ───────────────────────────────────────────────
     @Environment(\.dismiss) private var dismiss
@@ -26,7 +31,35 @@ struct LogFoodSheet: View {
     @State private var didApplyLastUsedServing = false
     @State private var expanded = false
     @State private var fullIcon: UIImage?
-    @State private var showDatePicker = false
+    @State private var headerScroll = LogFoodHeaderScrollState()
+    @State private var expandedTitleHeight: CGFloat = 52
+    @State private var pinnedControlsHeight: CGFloat = 88
+    @State private var expandedStepperWidth: CGFloat = 132
+    @ScaledMetric(relativeTo: .title3) private var expandedStepperHeight: CGFloat = 44
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    static let assistantHintSeenKey = "logFood.assistantMicronutrientHintSeen"
+    @AppStorage(LogFoodSheet.assistantHintSeenKey) private var assistantHintSeen = false
+    @Environment(OFJToastCenter.self) private var toastCenter
+    @Environment(AppNavigationRouter.self) private var navigation
+    @Environment(\.closeFoodBrowsersForAssistant) private var closeFoodBrowsersForAssistant
+    @Environment(\.foodCollectionName) private var foodCollectionName
+    @State private var toastAnchor = UUID()
+    @State private var isEditing: Bool
+    @State private var draft: LogFoodEditDraft
+    @State private var editConfirmation: EditConfirmation?
+    @State private var showSaveError = false
+
+    private enum EditConfirmation: Equatable {
+        case discard, assistant, delete
+
+        var title: String {
+            switch self {
+            case .discard: "Discard changes?"
+            case .assistant: "Save changes before asking the Assistant?"
+            case .delete: "Delete Food"
+            }
+        }
+    }
     @Namespace private var headerGeometry
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // Quantity of this food the user wants to log (in the selected unit)
@@ -49,9 +82,12 @@ struct LogFoodSheet: View {
         food: SavedFood,
         logDate: Date = AppPresentationDate.now,
         initialQuantity: Double? = nil,
-        initialUnit: String? = nil
+        initialUnit: String? = nil,
+        startsEditing: Bool = false
     ) {
         self.food = food
+        _isEditing = State(initialValue: startsEditing && food.kind == .single)
+        _draft = State(initialValue: LogFoodEditDraft(food: food))
         let clock = Calendar.current.dateComponents([.hour, .minute, .second], from: AppPresentationDate.now)
         _entryDate = State(initialValue: Calendar.current.date(bySettingHour: clock.hour ?? 0,
             minute: clock.minute ?? 0, second: clock.second ?? 0, of: logDate) ?? logDate)
@@ -89,41 +125,19 @@ struct LogFoodSheet: View {
     private var canvasColor: Color {
         OFJColor.logFoodCanvas(for: accentTheme, colorScheme: colorScheme)
     }
-    private var currentDayCalories: Double {
+    private var dayTotals: JournalDayTotals {
         _ = nutritionStore.changeCount
-        return nutritionStore.fetchLog(for: entryDate)?.totalCalories ?? 0
+        return JournalDayTotals(entries: nutritionStore.fetchLog(for: entryDate)?.safeEntries ?? [])
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: OFJSpace.s16) {
-                    headerSection
-                    GlassEffectContainer(spacing: 0) {
-                        VStack(spacing: OFJSpace.s16) {
-                            nutritionSection
-                            servingSection
-                            mealPicker
-                        }
-                    }
-                }
-                .background(alignment: .topLeading) {
-                    let art = foodArt(size: expanded ? Self.expandedArtSize : 62)
-                    art.background {
-                        art.scaleEffect(1.16).blur(radius: 35).opacity(expanded ? 0.55 : 0)
-                    }
-                    .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
-                                           anchor: .topLeading, isSource: false)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-                .padding(.horizontal, OFJSpace.s16)
-                .padding(.top, OFJSpace.s12)
-                .padding(.bottom, OFJSpace.s24)
-            }
+            scrollBody
             .background(canvasColor.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Log food")
+            .navigationTitle(isEditing ? "Edit Food" : expanded ? food.name : "Log food")
+            .navigationSubtitle(expanded && !isEditing ? (foodBrand ?? "") : "")
+            .toolbar(removing: expanded && !isEditing && !headerScroll.showsToolbarIdentity ? .title : nil)
             .navigationBarTitleDisplayMode(.inline)
             .scrollEdgeEffectStyle(.soft, for: .all)
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -131,17 +145,30 @@ struct LogFoodSheet: View {
                     .padding(.horizontal, OFJSpace.s16)
                     .padding(.top, OFJSpace.s12)
                     .padding(.bottom, OFJSpace.s8)
+                    .ofjToastAnchor(toastAnchor)
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    if expanded && !isEditing {
+                        LogFoodToolbarIdentity(name: food.name, brand: foodBrand, scroll: headerScroll)
+                    } else {
+                        Text(isEditing ? "Edit Food" : "Log food")
+                            .font(.headline)
+                            .contentTransition(.opacity)
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Label("Cancel", systemImage: "xmark") }
+                    Button(action: close) { Label("Cancel", systemImage: "xmark") }
+                        .accessibilityIdentifier("log-food.close")
                         .labelStyle(.iconOnly)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showEditFood = true
-                    } label: {
-                        Label("Edit", systemImage: "pencil").labelStyle(.iconOnly)
+                    if !isEditing {
+                        Button(action: beginEditing) {
+                            Label("Edit", systemImage: "pencil").labelStyle(.iconOnly)
+                        }
+                        .accessibilityIdentifier("log-food.edit")
+                        .transition(.opacity)
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -154,18 +181,11 @@ struct LogFoodSheet: View {
                     }
                 }
             }
-            // Nested sheet for editing the food's name, brand, and macros
-            .sheet(isPresented: $showEditFood, onDismiss: {
-                guard food.modelContext != nil, !food.isDeleted else { dismiss(); return }
-                if !availableUnits.contains(selectedUnit) { selectUnit(converter.baseUnit) }
-                editedMicros = food.micronutrients
-            }) {
+            .sheet(isPresented: $showEditFood, onDismiss: refreshLoggingValues) {
                 if food.kind == .calculator {
                     NutritionCalculatorEditorView(calculator: food)
                 } else if food.kind == .composite {
                     CompositeFoodBuilderView(food: food)
-                } else {
-                    EditFoodSheet(food: food)
                 }
             }
             .task(id: expandedIconKey) {
@@ -179,12 +199,63 @@ struct LogFoodSheet: View {
                 applyLastUsedServingIfNeeded()
             }
         }
+        .interactiveDismissDisabled(isEditing && draft.hasChanges)
+        .onChange(of: isEditing, initial: true) { _, editing in
+            if editing { showAssistantHint() } else { toastCenter.cancel(placement: .above(toastAnchor)) }
+        }
+        .onDisappear { toastCenter.cancel(placement: .above(toastAnchor)) }
+        .onChange(of: editConfirmation) { _, confirmation in
+            if confirmation != nil { toastCenter.cancel(placement: .above(toastAnchor)) }
+        }
+        .onChange(of: showAddMapping) { _, showing in
+            if showing { toastCenter.cancel(placement: .above(toastAnchor)) }
+        }
+        .confirmationDialog(
+            editConfirmation == .delete ? "Delete \(food.name)?" : editConfirmation?.title ?? "",
+            isPresented: Binding(get: { editConfirmation != nil }, set: { if !$0 { editConfirmation = nil } }),
+            titleVisibility: .visible,
+            presenting: editConfirmation
+        ) { confirmation in
+            switch confirmation {
+            case .delete:
+                Button("Delete", role: .destructive) {
+                    nutritionStore.delete(food)
+                    dismiss()
+                }
+            case .discard:
+                Button("Discard Changes", role: .destructive, action: endEditing)
+            case .assistant:
+                Button("Save and Ask") {
+                    if saveChanges() { openAssistant() }
+                }
+                .disabled(!draft.canSave)
+                Button("Discard and Ask", role: .destructive, action: openAssistant)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { confirmation in
+            if confirmation == .delete {
+                Text("This food will be removed from \(foodCollectionName.title). Journal entries that used it won't be affected.")
+            }
+        }
+        .alert("Couldn’t save changes", isPresented: $showSaveError) {
+            Button("OK") {}
+        } message: {
+            Text("Your edits are still here. Try saving again.")
+        }
         .disabled(showAddMapping)
         .accessibilityHidden(showAddMapping)
         .overlay {
             if showAddMapping {
-                LogFoodMappingAlert(foodName: food.name, source: mappingSource, weightOnly: needsWeight,
-                                    existingUnits: availableUnits, cancel: { showAddMapping = false }) { mapping in
+                LogFoodMappingAlert(foodName: isEditing ? draft.name : food.name,
+                                    source: isEditing ? draft.mappingSource : mappingSource,
+                                    weightOnly: !isEditing && needsWeight,
+                                    existingUnits: isEditing ? draft.mappingUnits : availableUnits,
+                                    cancel: { showAddMapping = false }) { mapping in
+                    if isEditing {
+                        draft.addMapping(mapping)
+                        showAddMapping = false
+                        return
+                    }
                     let selection = LogFoodPresentation.addUnit(mapping, to: food, store: nutritionStore,
                                                                 quantity: quantity, unit: selectedUnit)
                     selectedUnit = selection.unit
@@ -197,66 +268,225 @@ struct LogFoodSheet: View {
         .tint(accentTheme.accentColor)
     }
 
-    // The art extends below the header into the glass nutrition card.
+    // The art extends beneath the glass card; controls and text reserve their
+    // actual height. There is only one visible art layer in each header state.
     private static let expandedArtSize: CGFloat = 156
 
-    // MARK: - Header
+    // MARK: - Header and Scroll
 
-    private var headerSection: some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.15)) { expanded.toggle() }
-        } label: {
-            // Only the invisible layout guides switch. Keep one title and one icon on
-            // screen throughout the spring, including when a tap reverses it.
-            ZStack(alignment: .topLeading) {
-                if expanded {
-                    VStack(spacing: 6) {
-                        headerText(layoutGuide: true)
-                        Color.clear.frame(width: Self.expandedArtSize, height: 64)
-                            .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
-                                                   anchor: .topLeading)
+    private var foodBrand: String? {
+        let brand = food.brand?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return brand?.isEmpty == false ? brand : nil
+    }
+
+    private var expandedArtRowHeight: CGFloat {
+        max(100, pinnedControlsHeight + OFJSpace.s12)
+    }
+
+    private var expandedHeaderHeight: CGFloat {
+        expandedTitleHeight + OFJSpace.s8 + expandedArtRowHeight
+    }
+
+    private var cardTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
+    }
+
+    private var scrollBody: some View {
+        GeometryReader { viewport in
+            ZStack(alignment: .top) {
+                if expanded && !isEditing {
+                    expandedPinnedHeader
+                        .transition(.identity)
+                }
+
+                ScrollView {
+                    VStack(spacing: OFJSpace.s16) {
+                        if expanded && !isEditing {
+                            // An empty visual spacer, with a real Button hit
+                            // target for tapping the exposed pinned art/title.
+                            // Pan gestures still belong to this ScrollView.
+                            headerTapButton
+                                .frame(height: expandedHeaderHeight)
+                                .transition(.identity)
+                        } else {
+                            headerSection
+                                .transition(.identity)
+                        }
+                        GlassEffectContainer(spacing: 0) {
+                            VStack(spacing: OFJSpace.s16) {
+                                nutritionSection
+                                if !expanded || isEditing {
+                                    servingSection
+                                        .transition(cardTransition)
+                                }
+                                if isEditing {
+                                    deleteFoodButton
+                                        .transition(cardTransition)
+                                } else {
+                                    mealPicker
+                                        .transition(cardTransition)
+                                }
+                            }
+                        }
                     }
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity)
-                    .transition(.identity)
-                } else {
-                    HStack(spacing: 12) {
-                        Color.clear.frame(width: 62, height: 62)
-                            .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .position,
-                                                   anchor: .topLeading)
-                        VStack(alignment: .leading, spacing: 3) { headerText(layoutGuide: true) }
+                    .padding(.horizontal, OFJSpace.s16)
+                    .padding(.top, OFJSpace.s12)
+                    .padding(.bottom, OFJSpace.s24)
+                    // On short content, still allow travel far enough for
+                    // the macro card to pass over the pinned header.
+                    .frame(minHeight: expanded && !isEditing
+                           ? viewport.size.height + expandedHeaderHeight
+                           : nil, alignment: .top)
+                }
+                .accessibilityIdentifier("log-food.scroll")
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top
+                } action: { _, offset in
+                    headerScroll.update(offset: offset)
+                    if expanded && offset >= OFJSpace.s40 && quantityIsFocused {
+                        quantityIsFocused = false
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.identity)
+                }
+                .scrollBounceBehavior(expanded ? .always : .automatic, axes: .vertical)
+            }
+            .overlay(alignment: .topTrailing) {
+                // Controls are interactive above the transparent spacer. Their
+                // visibility and hit testing end before the macro glass
+                // reaches them; the art itself remains behind the cards.
+                if expanded && !isEditing {
+                    GlassEffectContainer(spacing: 0) {
+                        expandedQuantityControls
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if height > 0 { pinnedControlsHeight = height }
+                    }
+                    .modifier(LogFoodPinnedControlsMotion(scroll: headerScroll))
+                    .padding(.top, OFJSpace.s12 + expandedTitleHeight + OFJSpace.s8 + OFJSpace.s12)
+                    .padding(.trailing, OFJSpace.s16)
+                    .transition(cardTransition)
                 }
             }
-            .overlay(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 0) { headerText(layoutGuide: false) }
-                    .padding(.trailing, expanded ? 0 : 74)
-                    .allowsHitTesting(false)
+        }
+        .onChange(of: quantityText) { _, value in
+            if let amount = OFJNumericInput.parse(value), amount >= 0 {
+                quantity = amount
             }
-            .contentShape(Rectangle())
+        }
+        .onChange(of: quantityIsFocused) { _, focused in
+            if !focused && (OFJNumericInput.parse(quantityText).map { $0 >= 0 } != true) {
+                quantityText = formattedQuantity(quantity)
+            }
+        }
+        .onChange(of: isEditing) { _, editing in
+            if editing { quantityIsFocused = false }
+        }
+    }
+
+    private var expandedPinnedHeader: some View {
+        VStack(spacing: OFJSpace.s8) {
+            VStack(spacing: OFJSpace.s3) {
+                Text(food.name)
+                    .font(.title.weight(.bold))
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
+                if let brand = foodBrand {
+                    Text(brand)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                if height > 0 { expandedTitleHeight = height }
+            }
+            .modifier(LogFoodPinnedNameMotion(scroll: headerScroll))
+
+            Color.clear.frame(height: expandedArtRowHeight)
+                .overlay(alignment: .top) {
+                    let art = foodArt(size: Self.expandedArtSize)
+                    art.background {
+                        // Keep the existing image glow; it is art, not a
+                        // simulation of Liquid Glass.
+                        art.scaleEffect(1.16).blur(radius: 35).opacity(0.55)
+                    }
+                    .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .frame)
+                    .modifier(LogFoodPinnedArtMotion(scroll: headerScroll, artHeight: Self.expandedArtSize))
+                }
+        }
+        .padding(.horizontal, OFJSpace.s16)
+        .padding(.top, OFJSpace.s12)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var headerSection: some View {
+        HStack(spacing: OFJSpace.s12) {
+            foodArt(size: 62)
+                .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .frame)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: OFJSpace.s3) {
+                if isEditing {
+                    TextField("Food name", text: $draft.name)
+                        .font(.headline)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, OFJSpace.s8)
+                        .padding(.vertical, OFJSpace.s4)
+                        .background(.quaternary, in: .rect(cornerRadius: OFJRadius.badge))
+                        .accessibilityIdentifier("log-food.edit.name")
+                        .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
+                    TextField("Brand (optional)", text: $draft.brand)
+                        .font(.caption)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, OFJSpace.s8)
+                        .padding(.vertical, OFJSpace.s4)
+                        .background(.quaternary, in: .rect(cornerRadius: OFJRadius.badge))
+                        .accessibilityIdentifier("log-food.edit.brand")
+                        .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
+                } else {
+                    Text(food.name)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
+                        .accessibilityHidden(true)
+                    if let brand = foodBrand {
+                        Text(brand)
+                            .font(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(.secondary)
+                            .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay {
+            if !isEditing { headerTapButton }
+        }
+    }
+
+    private var headerTapButton: some View {
+        Button {
+            quantityIsFocused = false
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.6, bounce: 0.15)) {
+                expanded.toggle()
+            }
+        } label: {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(expanded ? "Show smaller food image" : "Show larger food image")
-        .accessibilityValue([food.name, food.brand].compactMap { $0 }.joined(separator: ", "))
-    }
-
-    @ViewBuilder private func headerText(layoutGuide: Bool) -> some View {
-        Text(food.name)
-            .font(expanded ? .system(size: 28, weight: .bold) : .headline)
-            .fixedSize(horizontal: false, vertical: true)
-            .multilineTextAlignment(expanded ? .center : .leading)
-            .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position, isSource: layoutGuide)
-            .opacity(layoutGuide ? 0 : 1)
-        if let brand = food.brand?.trimmingCharacters(in: .whitespacesAndNewlines), !brand.isEmpty {
-            Text(brand)
-                .font(expanded ? .system(size: 16, weight: .medium) : .caption)
-                .fixedSize(horizontal: false, vertical: true)
-                .foregroundStyle(.secondary)
-                .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position, isSource: layoutGuide)
-                .opacity(layoutGuide ? 0 : 1)
-        }
+        .accessibilityValue([food.name, foodBrand].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("log-food.header")
     }
 
     // No remote request or generation for legacy thumbnail-only foods.
@@ -278,51 +508,14 @@ struct LogFoodSheet: View {
             fat: scaledFat,
             carbs: scaledCarbs,
             protein: scaledProtein,
-            currentDayCalories: currentDayCalories,
-            dailyGoal: goals.dailyCalories,
-            accentColor: accentTheme.accentColor
-        ) { micronutrientSection }
-    }
-
-    // MARK: - Micronutrients
-
-    private var micronutrientSection: some View {
-        let recorded = LogFoodPresentation.orderedMicronutrientKeys(Array(editedMicros.keys))
-        let ids = Set(recorded.map { KnownMicronutrients.find($0)?.id ?? $0 })
-        let missing = KnownMicronutrients.all.filter { !ids.contains($0.id) }
-        return DisclosureGroup {
-            ForEach(recorded, id: \.self) { key in
-                if let base = editedMicros[key], let scaled = scaledMicronutrients[key] {
-                    let nutrient = KnownMicronutrients.find(key)
-                    EditableMicroRow(name: nutrient?.name ?? key, value: scaled.value, unit: base.unit,
-                        dailyValue: nutrient.flatMap {
-                            NutritionAnalytics.convert(goals.target(for: $0), from: NutritionAnalytics.normalizedUnit($0.unit),
-                                                       to: NutritionAnalytics.normalizedUnit(base.unit))
-                        }, accentColor: accentTheme.accentColor) { value in
-                            editedMicros[key] = MicronutrientValue(value: value / micronutrientScaleFactor, unit: base.unit)
-                        }
-                }
-            }
-            if !missing.isEmpty {
-                DisclosureGroup("\(missing.count) not recorded") {
-                    ForEach(missing) { nutrient in
-                        HStack { Text(nutrient.name); Spacer(); Text("—") }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(nutrient.name), not recorded")
-                    }
-                }
-                .foregroundStyle(.secondary)
-            }
-        } label: {
-            HStack {
-                Text("Micronutrients")
-                Spacer()
-                Text("\(recorded.count) recorded").foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.primary)
+            currentDayTotals: dayTotals,
+            accentColor: accentTheme.accentColor,
+            editDraft: isEditing ? draft : nil,
+            scaledMicronutrients: scaledMicronutrients
+        ) { key, value in
+            guard let base = editedMicros[key] else { return }
+            editedMicros[key] = MicronutrientValue(value: value / micronutrientScaleFactor, unit: base.unit)
         }
-        .font(.subheadline)
-        .tint(.secondary)
     }
 
     private var mealTypeForLog: MealType { selectedMealType ?? mealTimeSettings.mealType(for: entryDate) }
@@ -337,26 +530,15 @@ struct LogFoodSheet: View {
                 detailRow("Meal", value: mealTypeForLog.rawValue.capitalized)
             }
             Divider()
-            Button { showDatePicker.toggle() } label: {
-                detailRow("Date", value: dateLabel)
-            }
-            .accessibilityValue(entryDate.formatted(date: .complete, time: .shortened))
-            .popover(isPresented: $showDatePicker) {
-                DatePicker("Log date and time", selection: $entryDate)
-                    .datePickerStyle(.graphical)
-                    .padding()
-                    .presentationCompactAdaptation(.popover)
-            }
+            DatePicker("Date", selection: $entryDate)
+                .datePickerStyle(.compact)
+                .accessibilityIdentifier("log-food.date")
+                .font(.subheadline)
+                .frame(minHeight: 52)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .modifier(NutritionSurface())
-    }
-
-    private var dateLabel: String {
-        let date = Calendar.current.isDate(entryDate, inSameDayAs: AppPresentationDate.now)
-            ? "Today" : entryDate.formatted(date: .abbreviated, time: .omitted)
-        return "\(date) at \(entryDate.formatted(date: .omitted, time: .shortened))"
     }
 
     private func detailRow(_ title: String, value: String) -> some View {
@@ -375,11 +557,11 @@ struct LogFoodSheet: View {
     // MARK: - Log Button
 
     private var logButton: some View {
-        Button(action: logFood) {
-            Text(
-                "Add to \(mealTypeForLog.rawValue.capitalized) · "
-                    + "\(Int(scaledCalories.rounded())) kcal"
-            )
+        Button {
+            if isEditing { _ = saveChanges() } else { logFood() }
+        } label: {
+            Text(isEditing ? "Save Changes" : "Add to \(mealTypeForLog.rawValue.capitalized) · \(Int(scaledCalories.rounded())) kcal")
+                .contentTransition(.opacity)
                 .font(.headline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, OFJSpace.s6)
@@ -388,8 +570,95 @@ struct LogFoodSheet: View {
         .buttonBorderShape(.roundedRectangle(radius: 28))
         .controlSize(.extraLarge)
         .tint(accentTheme.accentColor.opacity(0.82))
-        .disabled(quantity <= 0)
-        .accessibilityHint("Logs this amount to the selected meal")
+        .disabled(isEditing ? !draft.canSave : quantity <= 0)
+        .accessibilityIdentifier("log-food.submit")
+        .accessibilityHint(isEditing ? "Updates the saved food" : "Logs this amount to the selected meal")
+    }
+
+    private var deleteFoodButton: some View {
+        Button("Delete Food", systemImage: "trash", role: .destructive) {
+            editConfirmation = .delete
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .modifier(NutritionSurface())
+    }
+
+    private var editAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)
+    }
+
+    private func beginEditing() {
+        guard food.kind == .single else { showEditFood = true; return }
+        draft = LogFoodEditDraft(food: food)
+        withAnimation(editAnimation) {
+            expanded = false
+            isEditing = true
+        }
+    }
+
+    private func close() {
+        guard isEditing else { dismiss(); return }
+        if draft.hasChanges { editConfirmation = .discard } else { endEditing() }
+    }
+
+    private func endEditing() {
+        withAnimation(editAnimation) { isEditing = false }
+    }
+
+    private func refreshLoggingValues() {
+        guard food.modelContext != nil, !food.isDeleted else { dismiss(); return }
+        if !availableUnits.contains(selectedUnit) { selectUnit(converter.baseUnit) }
+        editedMicros = food.micronutrients
+    }
+
+    private func saveChanges() -> Bool {
+        let baseAmount = LogFoodPresentation.convertedQuantity(
+            quantity, from: selectedUnit, to: converter.baseUnit, using: converter
+        )
+        guard draft.save(to: food, store: nutritionStore) else {
+            showSaveError = true
+            return false
+        }
+        if !availableUnits.contains(selectedUnit) {
+            selectedUnit = converter.baseUnit
+            quantity = baseAmount
+            quantityText = formattedQuantity(baseAmount)
+        }
+        refreshLoggingValues()
+        endEditing()
+        return true
+    }
+
+    private func showAssistantHint() {
+        guard !assistantHintSeen else { return }
+        toastCenter.present(OFJToast(
+            icon: .asset("AssistantTab"),
+            title: "Let the Assistant fill these in",
+            message: "It searches the web for this food’s nutrition facts and updates the micronutrient values for you.",
+            action: .init(label: "Ask Assistant") {
+                if draft.hasChanges { editConfirmation = .assistant } else { openAssistant() }
+            },
+            dismissible: true
+        ), placement: .above(toastAnchor)) { reason in
+            if reason == .dismissed { assistantHintSeen = true }
+        }
+    }
+
+    private func openAssistant() {
+        let id = food.id.uuidString
+        let serving = food.servingSize ?? "\(converter.baseQuantity.formatted()) \(converter.baseUnit)"
+        // The draft stays local until Save. A discarded name or serving must never enter a prompt.
+        let prompt = """
+        Look up the micronutrients per serving for this saved food using reliable web sources.
+        Use update_food for food_id \(id) with the supported amounts and units. Preserve the other nutrition values.
+        Food: \(food.name)
+        Brand: \(food.brand ?? "Unspecified")
+        Serving: \(serving)
+        """
+        assistantHintSeen = true
+        dismiss()
+        closeFoodBrowsersForAssistant()
+        navigation.openAssistant(with: prompt)
     }
 
     private func logFood() {
@@ -408,6 +677,19 @@ struct LogFoodSheet: View {
     }
 
     private var servingSection: some View {
+        VStack(spacing: 0) {
+            if isEditing {
+                LogFoodServingEditorCard(draft: draft) { showAddMapping = true }
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+            } else {
+                loggingServingControls
+            }
+        }
+        .padding(OFJSpace.s16)
+        .modifier(NutritionSurface())
+    }
+
+    private var loggingServingControls: some View {
         HStack(spacing: OFJSpace.s16) {
             HStack(spacing: 0) {
                 quantityAdjustmentButton(
@@ -435,11 +717,6 @@ struct LogFoodSheet: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                    .onChange(of: quantityText) { _, newValue in
-                        if let value = OFJNumericInput.parse(newValue), value > 0 {
-                            quantity = value
-                        }
-                    }
 
                 quantityAdjustmentButton(
                     systemImage: "plus",
@@ -455,35 +732,118 @@ struct LogFoodSheet: View {
 
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 3) {
-                Menu {
-                    ForEach(standardUnits, id: \.self) { unit in unitChoice(unit, mapped: false) }
-                    let mapped = availableUnits.filter { !standardUnits.contains($0) }
-                    if !mapped.isEmpty {
-                        Section {
-                            ForEach(mapped, id: \.self) { unit in unitChoice(unit, mapped: true) }
-                        }
-                    }
-                    Divider()
-                    Button { showAddMapping = true } label: {
-                        Label(needsWeight ? "Add a weight unit…" : "Add Unit", systemImage: "plus")
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(LogFoodPresentation.unitLabel(selectedUnit, quantity: quantity))
-                        Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
-                    }
-                    .frame(minHeight: 44)
-                }
-                .accessibilityIdentifier("log-food.unit-menu")
-                .accessibilityValue(selectedUnit)
+                unitMenu()
                 if let quantityTotalText {
                     Text(quantityTotalText).font(.caption).foregroundStyle(.secondary)
                         .ofjNumericTextTransition(value: quantity)
                 }
             }
         }
-        .padding(16)
-        .modifier(NutritionSurface())
+    }
+
+    private var expandedQuantityControls: some View {
+        VStack(spacing: OFJSpace.s2) {
+            HStack(spacing: 0) {
+                quantityAdjustmentButton(systemImage: "minus", accessibilityLabel: "Decrease quantity",
+                                         width: 44, expanded: true, action: decrementQuantity)
+                expandedQuantityValue
+                quantityAdjustmentButton(systemImage: "plus", accessibilityLabel: "Increase quantity",
+                                         width: 44, expanded: true, action: incrementQuantity)
+            }
+            .frame(height: max(44, expandedStepperHeight))
+            .fixedSize(horizontal: true, vertical: false)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                if width > 0 { expandedStepperWidth = width }
+            }
+
+            unitMenu(useShortLabel: true)
+                .font(.subheadline.weight(.semibold))
+                .frame(width: expandedStepperWidth)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    // The invisible width guide fits up to six characters, so the pill can
+    // grow towards the art without letting a very long value crowd the sheet.
+    private var expandedQuantityValue: some View {
+        let font = Font.title3.weight(.semibold).monospacedDigit()
+        return Text(String(quantityText.prefix(6)))
+            .font(font)
+            .lineLimit(1)
+            .padding(.horizontal, OFJSpace.s4)
+            .frame(minWidth: 44, minHeight: 44)
+            .fixedSize(horizontal: true, vertical: false)
+            .hidden()
+            .accessibilityHidden(true)
+            .overlay {
+                if quantityIsFocused {
+                    OFJNumericTextField(
+                        placeholder: "Amount",
+                        text: $quantityText,
+                        isFocused: $quantityIsFocused,
+                        font: .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold),
+                        textAlignment: .center,
+                        minWidth: 44
+                    )
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("log-food.quantity.value")
+                } else {
+                    Button { quantityIsFocused = true } label: {
+                        Text(quantityText)
+                            .font(font)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .monospacedDigit()
+                            .ofjNumericTextTransition(value: quantity)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Quantity")
+                    .accessibilityValue("\(quantityText) \(LogFoodPresentation.unitLabel(selectedUnit, quantity: quantity))")
+                    .accessibilityHint("Double tap to enter an amount")
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: incrementQuantity()
+                        case .decrement: decrementQuantity()
+                        @unknown default: break
+                        }
+                    }
+                    .accessibilityIdentifier("log-food.quantity.value")
+                }
+            }
+    }
+
+    private func unitMenu(useShortLabel: Bool = false) -> some View {
+        Menu {
+            ForEach(standardUnits, id: \.self) { unit in unitChoice(unit, mapped: false) }
+            let mapped = availableUnits.filter { !standardUnits.contains($0) }
+            if !mapped.isEmpty {
+                Section {
+                    ForEach(mapped, id: \.self) { unit in unitChoice(unit, mapped: true) }
+                }
+            }
+            Divider()
+            Button { showAddMapping = true } label: {
+                Label(needsWeight ? "Add a weight unit…" : "Add Unit", systemImage: "plus")
+            }
+        } label: {
+            HStack(spacing: OFJSpace.s5) {
+                Text(useShortLabel
+                     ? LogFoodPresentation.shortUnitLabel(selectedUnit, quantity: quantity)
+                     : LogFoodPresentation.unitLabel(selectedUnit, quantity: quantity))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.bold())
+                    .fixedSize()
+            }
+            .frame(minHeight: 44)
+        }
+        .foregroundStyle(accentTheme.accentColor)
+        .accessibilityIdentifier("log-food.unit-menu")
+        .accessibilityValue(selectedUnit)
     }
 
     private var standardUnits: [String] {
@@ -500,7 +860,9 @@ struct LogFoodSheet: View {
         Button { selectUnit(unit) } label: {
             let title = unit == "cup" || unit == "serving" ? LogFoodPresentation.unitPickerLabel(unit) : unit
             if selectedUnit == unit { Label(title, systemImage: "checkmark") } else { Text(title) }
-            if mapped {
+            if let description = LogFoodPresentation.unitDescription(unit, mappings: food.servingMappings) {
+                Text(description)
+            } else if mapped {
                 let factor = converter.factorFor(unit) / converter.factorFor(mappingSource)
                 Text("1 \(mappingSource) = \(factor.formatted(.number.precision(.fractionLength(0...1)))) \(unit)")
             }
@@ -510,6 +872,8 @@ struct LogFoodSheet: View {
     private func quantityAdjustmentButton(
         systemImage: String,
         accessibilityLabel: String,
+        width: CGFloat = 52,
+        expanded: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -518,14 +882,17 @@ struct LogFoodSheet: View {
                 // The symbol remains visually compact while the button owns a
                 // consistent full-height column. This makes the entire area
                 // beside the amount field tappable, not just the glyph.
-                .frame(width: 52)
+                .frame(width: width)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
         .frame(maxHeight: .infinity)
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .buttonRepeatBehavior(.enabled)
+        .foregroundStyle(expanded ? .primary : .secondary)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityHidden(expanded && voiceOverEnabled)
+        .accessibilityIdentifier(systemImage == "plus" ? "log-food.quantity.increment" : "log-food.quantity.decrement")
     }
 
     private func selectUnit(_ newUnit: String) {
@@ -672,10 +1039,42 @@ enum LogFoodPresentation {
         return unitPickerLabel(unit)
     }
 
+    /// Keep the pinned label concise even when a quantity is plural. The
+    /// actual selectable unit identifiers are unchanged.
+    static func shortUnitLabel(_ unit: String, quantity: Double) -> String {
+        switch unit.lowercased() {
+        case "g": "g"
+        case "ml": "mL"
+        case "oz": "oz"
+        case "fl oz": "fl oz"
+        case "kg": "kg"
+        case "lb": "lb"
+        case "l": "L"
+        case "tbsp", "tsp": unit
+        default: unitLabel(unit, quantity: quantity)
+        }
+    }
+
+    /// A mapping endpoint's optional description explains the unit without
+    /// changing its actual label or conversion identity.
+    static func unitDescription(_ unit: String, mappings: [ServingMapping]) -> String? {
+        for mapping in mappings {
+            for endpoint in [mapping.from, mapping.to] where endpoint.unit == unit {
+                if let description = endpoint.unitDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !description.isEmpty {
+                    return description
+                }
+            }
+        }
+        return nil
+    }
+
     static func quantityStep(for unit: String) -> Double {
         switch unit.lowercased() {
+        case "g": 5
+        case "ml": 10
+        case "oz", "fl oz", "tbsp", "tsp": 0.5
         case "cup": 0.25
-        case "tbsp", "tsp", "serving", "slice", "piece", "item": 1
         case "kg", "lb": 0.1
         default: 1
         }
@@ -749,136 +1148,6 @@ enum LogFoodPresentation {
             let rightName = KnownMicronutrients.find(rhs)?.name ?? rhs
             return leftName.localizedCaseInsensitiveCompare(rightName) == .orderedAscending
         }
-    }
-}
-
-private struct LogFoodNutritionCard<Micros: View>: View {
-    let calories: Double
-    let fat: Double
-    let carbs: Double
-    let protein: Double
-    let currentDayCalories: Double
-    let dailyGoal: Double
-    let accentColor: Color
-
-    @ViewBuilder var micronutrients: () -> Micros
-    @State private var showAdded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: OFJSpace.s16) {
-            HStack(alignment: .firstTextBaseline, spacing: OFJSpace.s6) {
-                Text(calories.formatted(.number.precision(.fractionLength(0))))
-                    .font(.system(size: 42, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .ofjNumericTextTransition(value: calories)
-                Text("kcal")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                Text(daySummary)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .ofjNumericTextTransition(value: currentDayCalories + calories)
-            }
-            dayProgress
-            macroRow(name: "Protein", value: protein, caloriesPerGram: 4)
-            macroRow(name: "Carbs", value: carbs, caloriesPerGram: 4)
-            macroRow(name: "Fat", value: fat, caloriesPerGram: 9)
-            Divider()
-            micronutrients()
-        }
-        .padding(OFJSpace.s16)
-        .modifier(NutritionSurface())
-        .accessibilityElement(children: .contain)
-    }
-
-    private func macroRow(
-        name: String,
-        value: Double,
-        caloriesPerGram: Double
-    ) -> some View {
-        let share = LogFoodPresentation.calorieShare(
-            grams: value,
-            caloriesPerGram: caloriesPerGram,
-            totalCalories: calories
-        )
-        return VStack(spacing: OFJSpace.s6) {
-            HStack(spacing: OFJSpace.s8) {
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(accentColor)
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                Text(name)
-                    .font(.subheadline.weight(.medium))
-                Spacer()
-                Text("\(formattedMacro(value)) g")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .ofjNumericTextTransition(value: value)
-            }
-            ProgressView(value: share)
-                .tint(accentColor)
-                .accessibilityLabel(name)
-                .accessibilityValue(
-                    "\(formattedMacro(value)) grams, \(Int((share * 100).rounded())) percent of calories"
-                )
-        }
-    }
-
-    private var daySummary: String {
-        guard dailyGoal > 0 else {
-            return "\(Int((currentDayCalories + calories).rounded())) kcal"
-        }
-        let after = currentDayCalories + calories
-        return "\(Int(after.rounded())) / \(Int(dailyGoal.rounded())) kcal"
-    }
-
-    private var dayProgress: some View {
-        let segments = LogFoodCalorieSegments(logged: currentDayCalories, added: calories, goal: dailyGoal)
-        return GeometryReader { proxy in
-            HStack(spacing: 0) {
-                accentColor.frame(width: proxy.size.width * segments.logged)
-                accentColor.opacity(0.38).frame(width: proxy.size.width * (showAdded ? segments.added : 0))
-                Color(red: 216/255, green: 102/255, blue: 105/255).opacity(0.45)
-                    .frame(width: proxy.size.width * (showAdded ? segments.over : segments.loggedOver))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.14))
-            .clipShape(Capsule())
-        }
-        .frame(height: 4)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.55), value: segments)
-        .onAppear {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55).delay(0.2)) { showAdded = true }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Daily calorie total after logging")
-        .accessibilityValue(daySummary)
-    }
-
-    private func formattedMacro(_ value: Double) -> String {
-        value.formatted(
-            .number.precision(
-                .fractionLength(value.rounded() == value ? 0 : 1)
-            )
-        )
-    }
-}
-
-struct LogFoodCalorieSegments: Equatable {
-    let logged: Double
-    let added: Double
-    let over: Double
-    let loggedOver: Double
-
-    init(logged earlier: Double, added food: Double, goal target: Double) {
-        let earlier = max(0, earlier), after = earlier + max(0, food), goal = max(0, target)
-        let scale = max(goal, after)
-        let covered = goal > 0 ? min(earlier, goal) : earlier
-        logged = scale > 0 ? covered / scale : 0
-        added = scale > 0 ? ((goal > 0 ? min(after, goal) : after) - covered) / scale : 0
-        over = goal > 0 ? max(0, after - goal) / scale : 0
-        loggedOver = goal > 0 ? max(0, earlier - goal) / scale : 0
     }
 }
 
@@ -1018,10 +1287,15 @@ struct AddServingMappingSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let mapping = ServingMapping(
-                            from: ServingAmount(value: OFJNumericInput.parse(fromValue) ?? 1, unit: fromUnit.trimmingCharacters(in: .whitespaces)),
-                            to: ServingAmount(value: OFJNumericInput.parse(toValue) ?? 0, unit: toUnit.trimmingCharacters(in: .whitespaces))
-                        )
+                        let fromLabel = fromUnit.trimmingCharacters(in: .whitespaces)
+                        let toLabel = toUnit.trimmingCharacters(in: .whitespaces)
+                        let from = ServingAmount(value: OFJNumericInput.parse(fromValue) ?? 1,
+                                                 unit: fromLabel,
+                                                 unitDescription: existing?.from.unit == fromLabel ? existing?.from.unitDescription : nil)
+                        let to = ServingAmount(value: OFJNumericInput.parse(toValue) ?? 0,
+                                               unit: toLabel,
+                                               unitDescription: existing?.to.unit == toLabel ? existing?.to.unitDescription : nil)
+                        let mapping = ServingMapping(from: from, to: to)
                         onSave(mapping)
                         dismiss()
                     }
@@ -1030,88 +1304,5 @@ struct AddServingMappingSheet: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Editable Micro Row
-
-private struct EditableMicroRow: View {
-    let name: String
-    let value: Double
-    let unit: String
-    let dailyValue: Double?
-    let accentColor: Color
-    let onValueChanged: (Double) -> Void
-
-    @State private var text: String = ""
-    @State private var isFocused = false
-
-    private var progress: Double {
-        guard let dv = dailyValue, dv > 0 else { return 0 }
-        return min(value / dv, 1.0)
-    }
-
-    private var percentText: String {
-        guard let dv = dailyValue, dv > 0 else { return "—" }
-        return "\((value / dv * 100).formatted(.number.precision(.fractionLength(0))))%"
-    }
-
-    var body: some View {
-        VStack(spacing: OFJSpace.s8) {
-            HStack(spacing: OFJSpace.s8) {
-                Text(name)
-                    .font(.subheadline)
-                Spacer()
-
-                HStack(spacing: 2) {
-                    OFJNumericTextField(
-                        placeholder: "0",
-                        text: $text,
-                        isFocused: $isFocused,
-                        font: .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .medium),
-                        textAlignment: .right
-                    )
-                        .frame(minWidth: 48, idealWidth: 58, maxWidth: 68)
-                        .onChange(of: text) { _, newVal in
-                            if let d = OFJNumericInput.parse(newVal), d >= 0 {
-                                onValueChanged(d)
-                            }
-                        }
-                        .onChange(of: isFocused) { _, focused in
-                            if !focused {
-                                text = formattedValue
-                            }
-                        }
-                        .accessibilityLabel(name)
-                        .accessibilityValue("\(formattedValue) \(unit)")
-                        .accessibilityHint("Double tap to edit this amount")
-                    Text(unit)
-                        .font(.subheadline)
-                }
-
-            }
-            if dailyValue != nil {
-                ProgressView(value: max(0, progress))
-                    .tint(accentColor)
-                    .accessibilityLabel(name)
-                    .accessibilityValue("\(percentText) of daily goal")
-            }
-        }
-        .padding(.vertical, OFJSpace.s12)
-        .onAppear {
-            text = formattedValue
-        }
-        .onChange(of: value) {
-            guard !isFocused else { return }
-            text = formattedValue
-        }
-    }
-
-    private var formattedValue: String {
-        value.formatted(
-            .number.precision(
-                .fractionLength(value.rounded() == value ? 0 : 1)
-            )
-        )
     }
 }

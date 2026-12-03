@@ -69,6 +69,11 @@ enum ScreenshotConfiguration {
         defaults.set(150.0, forKey: "goals.protein")
         defaults.set(250.0, forKey: "goals.carbs")
         defaults.set(70.0, forKey: "goals.fat")
+        // The edit hint is shown once per device; each opt-in visual fixture
+        // should start with an unseen hint without changing normal launches.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_LOG_FOOD_PASS2"] == "1" {
+            defaults.removeObject(forKey: LogFoodSheet.assistantHintSeenKey)
+        }
     }
 }
 
@@ -113,6 +118,19 @@ enum ScreenshotFixtures {
             )
             context.insert(food)
             foods.append(food)
+        }
+
+        // Opt-in pinned-header/editor routes need real title/subtitle content
+        // and a few editable micronutrients. Keep the ordinary gallery fixture
+        // unchanged.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_LOG_FOOD_PASS2"] == "1" {
+            let food = foods[0]
+            food.brand = "Meadow Dairy"
+            food.micronutrients.merge([
+                "calcium": .init(value: 240, unit: "mg"),
+                "iron": .init(value: 1.6, unit: "mg"),
+                "vitamin_c": .init(value: 16, unit: "mg"),
+            ]) { current, _ in current }
         }
 
         // Independent container recency, intentionally unlike global use.

@@ -181,6 +181,7 @@ struct ContentView: View {
     let goals = UserGoals()
     let health = HealthKitService()
     ContentView()
+        .ofjToastHost(accentTheme: .defaultTheme)
         .environment(AppNavigationRouter())
         .modelContainer(container)
         .environment(store)

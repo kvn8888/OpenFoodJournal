@@ -138,6 +138,7 @@ struct DailyLogView: View {
                 EditEntryView(entry: entry)
             case .foodBank:
                 FoodBankView(logDate: selectedDate)
+                    .environment(\.closeFoodBrowsersForAssistant, { presentedSheet = nil })
             case .containers:
                 ContainerListView(logDate: selectedDate)
             case .logSuggestion(let food, let recommendation):

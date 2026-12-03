@@ -9,6 +9,7 @@ import SwiftData
 import UIKit
 
 struct FoodBankView: View {
+    @Environment(\.closeFoodBrowsersForAssistant) private var closeFoodBrowsersForAssistant
     @Environment(\.foodCollectionName) private var foodCollectionName
     // ── Environment ───────────────────────────────────────────────
     @Environment(\.modelContext) private var modelContext
@@ -159,7 +160,7 @@ struct FoodBankView: View {
                 } else if food.kind == .composite {
                     CompositeFoodBuilderView(food: food)
                 } else {
-                    EditFoodSheet(food: food)
+                    LogFoodSheet(food: food, logDate: logDate, startsEditing: true)
                 }
             }
             // Sheets launched from the "+" menu.
@@ -175,6 +176,10 @@ struct FoodBankView: View {
                     ManualEntryView(defaultDate: logDate)
                 case .archive:
                     FoodBankArchiveView(logDate: logDate)
+                        .environment(\.closeFoodBrowsersForAssistant, {
+                            addSheet = nil
+                            closeFoodBrowsersForAssistant()
+                        })
                 case .brandManager:
                     FoodBankBrandManagerView(foods: allFoods) { source, target in
                         if selectedBrandFilter == .brand(source) {
@@ -346,7 +351,7 @@ struct FoodBankView: View {
                 }
             }
         }
-        // Trailing swipe (left) — archive/unarchive plus edit; delete lives inside EditFoodSheet.
+        // Trailing swipe (left) — archive/unarchive plus edit; delete lives inside the inline Log Food editor.
         .swipeActions(edge: .trailing) {
             if food.isArchivedInFoodBank {
                 Button {
