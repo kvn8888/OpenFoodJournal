@@ -145,6 +145,7 @@ struct ChatView: View {
 
     @State private var threadColumnWidth: CGFloat = 0
     private var showsThreadColumn: Bool { usesColumnHistory && threadColumnWidth > 0 }
+    private var drawerIsOpen: Bool { usesColumnHistory && sidebarTarget == 1 }
 
     /// The thread on screen: explicitly selected, else the most recent.
     private var currentThread: ChatThread? {
@@ -257,11 +258,12 @@ struct ChatView: View {
                         EmptyView()
                     } else if usesHistorySidebar {
                         Button {
-                            openSidebar()
+                            if drawerIsOpen { closeSidebar() } else { openSidebar() }
                         } label: {
-                            Label("Show Chats", systemImage: "line.3.horizontal")
+                            Label(drawerIsOpen ? "Hide Chats" : "Show Chats",
+                                  systemImage: usesColumnHistory ? "sidebar.leading" : "line.3.horizontal")
                         }
-                        .accessibilityIdentifier("assistant.sidebar.open")
+                        .accessibilityIdentifier(drawerIsOpen ? "assistant.sidebar.close" : "assistant.sidebar.open")
                     } else {
                         Button {
                             showThreadList = true
