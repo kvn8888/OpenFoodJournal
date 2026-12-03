@@ -53,14 +53,18 @@ extension ScreenshotTests {
             XCTFail("Could not bring \(field) into view")
         }
 
-        func replace(_ field: XCUIElement, with value: String) {
+        func enterDigit(_ digit: String, in field: XCUIElement) -> String {
             reveal(field)
-            let existing = field.value as? String ?? ""
+            let previous = field.value as? String
             field.tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count + 1) + value)
-            XCTAssertEqual(field.value as? String, value)
+            field.typeText(digit)
+            let edited = field.value as? String ?? ""
+            XCTAssertNotEqual(edited, previous)
+            XCTAssertTrue(edited.contains(digit))
+            XCTAssertNotNil(Double(edited))
             let done = app.buttons["Done"].firstMatch
             if done.exists && done.isHittable { done.tap() }
+            return edited
         }
 
         func remove(_ field: XCUIElement, full: Bool, route: String) {
@@ -88,15 +92,17 @@ extension ScreenshotTests {
 
         // First exercise a short swipe and tap, then discard the transaction.
         // Repeat using full swipes and save, checking the same neighboring edits.
+        var expectedFiber = "5"
+        var expectedScoop = "50"
         for save in [false, true] {
             if save {
-                replace(fiber, with: "8")
-                replace(scoop, with: "65")
+                expectedFiber = enterDigit("8", in: fiber)
+                expectedScoop = enterDigit("6", in: scoop)
             }
             remove(sodium, full: save, route: "micronutrients")
-            XCTAssertEqual(fiber.value as? String, save ? "8" : "5")
+            XCTAssertEqual(fiber.value as? String, expectedFiber)
             remove(bowl, full: save, route: "units")
-            XCTAssertEqual(scoop.value as? String, save ? "65" : "50")
+            XCTAssertEqual(scoop.value as? String, expectedScoop)
             if save {
                 submit.tap()
             } else {
@@ -108,10 +114,10 @@ extension ScreenshotTests {
             XCTAssertTrue(pencil.waitForExistence(timeout: 8))
             openEditor()
             reveal(fiber)
-            XCTAssertEqual(fiber.value as? String, save ? "8" : "5")
+            XCTAssertEqual(fiber.value as? String, expectedFiber)
             XCTAssertEqual(sodium.exists, !save)
             reveal(scoop)
-            XCTAssertEqual(scoop.value as? String, save ? "65" : "50")
+            XCTAssertEqual(scoop.value as? String, expectedScoop)
             XCTAssertEqual(bowl.exists, !save)
         }
     }

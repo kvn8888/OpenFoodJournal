@@ -200,11 +200,7 @@ struct LogFoodNutritionCard: View {
                 LogFoodEditableRows(count: recorded.count) {
                     ForEach(recorded, id: \.self) { key in
                         micronutrientRow(key)
-                            .swipeActions {
-                                Button("Delete", systemImage: "trash", role: .destructive) {
-                                    editDraft.removeMicronutrient(key)
-                                }
-                            }
+                            .logFoodDeleteAction { editDraft.removeMicronutrient(key) }
                     }
                 }
                 Menu {

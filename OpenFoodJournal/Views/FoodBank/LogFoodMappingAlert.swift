@@ -116,11 +116,7 @@ struct LogFoodServingEditorCard: View {
                 ForEach($draft.mappings) { $mapping in
                     let id = mapping.id
                     LogFoodMappingEditRow(mapping: $mapping)
-                        .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                draft.removeMapping(id)
-                            }
-                        }
+                        .logFoodDeleteAction { draft.removeMapping(id) }
                 }
             }
             Button(action: onAddUnit) {

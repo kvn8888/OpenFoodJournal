@@ -30,3 +30,15 @@ struct LogFoodEditableRows<Rows: View>: View {
         }
     }
 }
+
+extension View {
+    func logFoodDeleteAction(_ delete: @escaping () -> Void) -> some View {
+        swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive, action: delete) {
+                Image(systemName: "trash")
+                    .accessibilityLabel("Delete")
+            }
+            .tint(.red)
+        }
+    }
+}
