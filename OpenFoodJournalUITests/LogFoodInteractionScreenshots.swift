@@ -62,7 +62,7 @@ extension ScreenshotTests {
         app.tapGalleryTab("Saved Foods")
         waitForTap(food)
         app.openGalleryLogFood(food)
-        XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
+        waitForTap(close)
         waitForTap(header)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))
         let originalName = "Berry yogurt bowl"
@@ -215,19 +215,23 @@ extension ScreenshotTests {
             XCTAssertFalse(discard.exists)
         }
 
-
         if screens.contains("log-food-discard-menu") || screens.contains("log-food-delete-menu") {
             waitForTap(pencil)
             pencil.tap()
             waitForTap(name)
             let savedName = name.value as? String
             XCTAssertNotNil(savedName)
-            name.tap()
-            name.typeText(" draft")
-            let editedName = name.value as? String
-            XCTAssertNotEqual(savedName, editedName)
-            let done = app.buttons["Done"].firstMatch
-            if done.exists && done.isHittable { done.tap() }
+            func editName() -> String? {
+                waitForTap(name)
+                name.tap()
+                name.typeText(" draft")
+                let edited = name.value as? String
+                XCTAssertNotNil(edited)
+                XCTAssertNotEqual(savedName, edited)
+                let done = app.buttons["Done"].firstMatch
+                if done.exists && done.isHittable { done.tap() }
+                return edited
+            }
 
             func cancelPopover(_ cancelTitle: String, outsideAt point: CGVector) {
                 let cancel = app.buttons[cancelTitle].firstMatch
@@ -240,6 +244,7 @@ extension ScreenshotTests {
             }
 
             if screens.contains("log-food-discard-menu") {
+                let editedName = editName()
                 waitForTap(close)
                 let source = close.frame
                 close.tap()
@@ -261,12 +266,16 @@ extension ScreenshotTests {
             }
 
             if screens.contains("log-food-delete-menu") {
+                let editedName = editName()
                 let row = app.buttons["Delete Food"].firstMatch
-                for _ in 0..<7 {
-                    if row.exists && row.isHittable && row.frame.midY < submit.frame.minY { break }
-                    scroll.swipeUp()
+                func scrollToDelete() {
+                    for _ in 0..<7 {
+                        if row.exists && row.isHittable && row.frame.midY < submit.frame.minY { break }
+                        scroll.swipeUp()
+                    }
+                    waitForTap(row)
                 }
-                waitForTap(row)
+                scrollToDelete()
                 let source = row.frame
                 row.tap()
                 let delete = app.buttons["Delete"].firstMatch
@@ -276,7 +285,13 @@ extension ScreenshotTests {
                 capture("log-food-delete-menu")
                 cancelPopover("Cancel", outsideAt: CGVector(dx: 0.15, dy: 0.1))
                 XCTAssertTrue(delete.waitForNonExistence(timeout: 5))
-                waitForTap(row)
+                for _ in 0..<7 {
+                    if name.exists && name.isHittable { break }
+                    scroll.swipeDown()
+                }
+                waitForTap(name)
+                XCTAssertEqual(name.value as? String, editedName, "Cancelling Delete must keep the unsaved draft")
+                scrollToDelete()
                 row.tap()
                 waitForTap(delete)
                 delete.tap()
