@@ -25,6 +25,7 @@ struct LogFoodArtworkSource: Equatable {
 
 struct LogFoodArtworkLayout {
     static let expandedSide: CGFloat = 156
+    private static let minimumPixels = expandedSide * 2
     static let manualResizeKey = "appearance.tapToResizeFoodArtwork"
 
     private(set) var automatic: Bool
@@ -32,13 +33,13 @@ struct LogFoodArtworkLayout {
     var isLocked: Bool
 
     init(inlinePixels: CGFloat, isEditing: Bool = false) {
-        automatic = inlinePixels >= Self.expandedSide * 2
+        automatic = inlinePixels >= Self.minimumPixels
         isLocked = isEditing
     }
 
     mutating func resolve(pixels: CGFloat) {
         guard !isLocked else { return }
-        automatic = pixels >= Self.expandedSide * 2
+        automatic = pixels >= Self.minimumPixels
     }
 
     func expanded(manualEnabled: Bool) -> Bool {
