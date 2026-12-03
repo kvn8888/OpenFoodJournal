@@ -330,7 +330,7 @@ struct SavedFoodRecord: Codable {
         } else {
             originalScanMode = .manual
         }
-        lastUsedAt = try container.decode(Date.self, forKey: .lastUsedAt)
+        lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt) ?? createdAt
         archivedAt = try container.decodeIfPresent(Date.self, forKey: .archivedAt)
         isOnShelf = try container.decodeIfPresent(Bool.self, forKey: .isOnShelf) ?? false
         shelfAddedAt = try container.decodeIfPresent(Date.self, forKey: .shelfAddedAt)

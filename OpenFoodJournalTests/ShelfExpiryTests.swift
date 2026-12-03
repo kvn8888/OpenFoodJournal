@@ -153,5 +153,29 @@ struct ShelfExpiryTests {
         legacyRecord.apply(to: existing)
         #expect(existing.shelfAddedAt == nil)
         #expect(!existing.isAvailableOnShelf(at: now))
+
+        // Old exports might not have either recency field.
+        json.removeValue(forKey: "lastUsedAt")
+        let olderRecord = try JSONDecoder().decode(
+            SavedFoodRecord.self, from: JSONSerialization.data(withJSONObject: json)
+        )
+        #expect(olderRecord.lastUsedAt == food.createdAt)
+        #expect(!olderRecord.makeModel().isAvailableOnShelf(at: now))
+    }
+
+    @Test func expiredShelfDoesNotChangeFourteenDayCosmeticArchiveRule() {
+        let reference = Date.now
+        let eightDayOld = food(lastUsed: reference.addingTimeInterval(-8 * day))
+        eightDayOld.isOnShelf = true
+        let fifteenDayOld = food(lastUsed: reference.addingTimeInterval(-15 * day))
+        fifteenDayOld.isOnShelf = true
+
+        #expect(!eightDayOld.isAvailableOnShelf(at: reference))
+        #expect(!eightDayOld.isArchivedInFoodBank)
+        #expect(!fifteenDayOld.isAvailableOnShelf(at: reference))
+        #expect(fifteenDayOld.isArchivedInFoodBank)
+        #expect(fifteenDayOld.archivedAt == nil)
+        #expect(FoodBankSearchQuery("oats").includes(isArchived: fifteenDayOld.isArchivedInFoodBank, in: .foodBank))
+        #expect(FoodBankSearchQuery("").includes(isArchived: fifteenDayOld.isArchivedInFoodBank, in: .archive))
     }
 }

@@ -170,4 +170,4 @@ gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH
 
 ### Shelf expiry
 
-`screens=shelf-expiry` exercises a real active-scene expiry pass in the isolated Debug screenshot store. One synthetic food has a pin and last-use date eight days ago; the other foods have fresh pins. The Saved Foods capture verifies that the old food remains visible without its “(on shelf)” suffix and that a fresh pin keeps its suffix. It does not change the default gallery or the real persistence clock.
+`screens=shelf-expiry,shelf-expiry-archive` exercises the real Shelf expiry behavior with the isolated Debug screenshot store. One synthetic food has a pin and last-use date eight days ago; another has a fifteen-day-old pin/last use; the others have fresh pins. The Saved Foods capture verifies that the eight-day-old food remains visible without its “(on shelf)” suffix and that a fresh pin keeps its suffix. The Archive capture demonstrates that the fifteen-day-old food remains saved, but is hidden from active browsing by the independent 14-day cosmetic archive rule. It does not change the default gallery or the real persistence clock.

@@ -109,12 +109,16 @@ enum ScreenshotFixtures {
         }
 
         // Explicit expiry evidence: one food's pin and last use are eight days
-        // old (still in the active library), with recent pins alongside it.
+        // old (still active), another's are fifteen days old (cosmetic archive),
+        // and recent pins remain alongside them.
         // Only this synthetic capture changes the normal fixture ordering.
         if ProcessInfo.processInfo.environment["OFJ_FIXTURE_SHELF_EXPIRY"] == "1" {
             let expired = Date.now.addingTimeInterval(-8 * 86_400)
             foods[0].shelfAddedAt = expired
             foods[0].lastUsedAt = expired
+            let old = Date.now.addingTimeInterval(-15 * 86_400)
+            foods[5].shelfAddedAt = old
+            foods[5].lastUsedAt = old
         }
 
         // Independent container recency, intentionally unlike global use.
