@@ -243,6 +243,7 @@ final class ScreenshotTests: XCTestCase {
         for probe in grayProbes where screens.contains(probe) {
             app.terminate()
             app.launchEnvironment["OFJ_PICKER_GRAY_PROBE"] = probe
+            app.launchEnvironment["OFJ_FIXTURE_ACCENT_THEME"] = "harvestOrange"
             app.launch()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
             tab("Saved Foods")
@@ -256,12 +257,13 @@ final class ScreenshotTests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.8))
             XCTAssertTrue(picker.isHittable)
-            print("Native picker bounds for " + probe + " " + appearance + ": " + NSStringFromCGRect(picker.frame))
+            print("Native picker bounds for " + probe + " " + appearance + ": " + String(describing: picker.frame))
             capture(probe)
         }
         if !screens.isDisjoint(with: Set(grayProbes)) {
             app.terminate()
             app.launchEnvironment.removeValue(forKey: "OFJ_PICKER_GRAY_PROBE")
+            app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ACCENT_THEME")
             app.launch()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
         }
