@@ -47,15 +47,15 @@ struct LogFoodSheet: View {
     @State private var toastAnchor = UUID()
     @State private var isEditing: Bool
     @State private var draft: LogFoodEditDraft
+    @State private var confirmsDiscard = false
     @State private var editConfirmation: EditConfirmation?
     @State private var showSaveError = false
 
     private enum EditConfirmation: Equatable {
-        case discard, assistant, delete
+        case assistant, delete
 
         var title: String {
             switch self {
-            case .discard: "Discard changes?"
             case .assistant: "Save changes before asking the Assistant?"
             case .delete: "Delete Food"
             }
@@ -162,6 +162,10 @@ struct LogFoodSheet: View {
                     Button(action: close) { Label("Cancel", systemImage: "xmark") }
                         .accessibilityIdentifier("log-food.close")
                         .labelStyle(.iconOnly)
+                        .confirmationDialog("Discard changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                            Button("Discard Changes", role: .destructive, action: endEditing)
+                            Button("Keep Editing", role: .cancel) {}
+                        }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     if !isEditing {
@@ -223,8 +227,6 @@ struct LogFoodSheet: View {
                     nutritionStore.delete(food)
                     dismiss()
                 }
-            case .discard:
-                Button("Discard Changes", role: .destructive, action: endEditing)
             case .assistant:
                 Button("Save and Ask") {
                     if saveChanges() { openAssistant() }
@@ -608,7 +610,9 @@ struct LogFoodSheet: View {
 
     private func close() {
         guard isEditing else { dismiss(); return }
-        if draft.hasChanges { editConfirmation = .discard } else { endEditing() }
+        guard draft.hasChanges else { endEditing(); return }
+        toastCenter.cancel(placement: .above(toastAnchor))
+        confirmsDiscard = true
     }
 
     private func endEditing() {

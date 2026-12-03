@@ -6,7 +6,7 @@ import XCTest
 /// request to Assistant or modifies the user's saved foods.
 extension ScreenshotTests {
     static let logFoodInteractionScreens: Set<String> = [
-        "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast"
+        "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast", "log-food-discard-menu"
     ]
 
     @MainActor
@@ -109,7 +109,7 @@ extension ScreenshotTests {
             waitForLabel(header, containing: "Show larger food image")
         }
 
-        if screens.contains("log-food-edit") || screens.contains("log-food-toast") {
+        if !screens.isDisjoint(with: ["log-food-edit", "log-food-toast", "log-food-discard-menu"]) {
             // Two servings demonstrate that saving per-serving values
             // recalculates the existing log draft rather than resetting it.
             waitForLabel(submit, containing: "380 kcal")
@@ -203,6 +203,23 @@ extension ScreenshotTests {
             waitForTap(close)
             close.tap()
             let discard = app.buttons["Discard Changes"].firstMatch
+            waitForTap(discard)
+            if screens.contains("log-food-discard-menu") {
+                settle()
+                capture("log-food-discard-menu")
+            }
+            XCTAssertLessThan(discard.frame.midY, app.frame.midY, "The confirmation should open at the toolbar X")
+            let keepEditing = app.buttons["Keep Editing"].firstMatch
+            if keepEditing.exists && keepEditing.isHittable {
+                keepEditing.tap()
+            } else {
+                // Native popovers on some devices use tap-outside to cancel.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55)).tap()
+            }
+            XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(name.value as? String, "Unsaved fixture name")
+            waitForTap(close)
+            close.tap()
             waitForTap(discard)
             discard.tap()
             XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10),
