@@ -105,16 +105,19 @@ enum ScreenshotFixtures {
             (520, 42, 20, 30, 350), (84, 1, 21, 0.5, 148),
         ]
         let artwork = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ART_RESOLUTION"]
-        let photo = (artwork == "high" || artwork == "emoji")
-            ? AssistantComposerDemo.sampleImage(index: 0).pngData().flatMap { AssistantPhotoCache.jpeg($0, pixels: 512, quality: 0.9) } : nil
+        let photo = artwork.flatMap { kind in
+            AssistantComposerDemo.sampleImage(index: 0).pngData().flatMap {
+                AssistantPhotoCache.jpeg($0, pixels: kind == "legacy" ? 160 : 512, quality: 0.9)
+            }
+        }
         var foods: [SavedFood] = []
         for index in foodNames.indices {
             let values = nutrition[index]
-            let highResolutionIcon = index == 0 ? photo : nil
+            let fixturePhoto = index == 0 ? photo : nil
             let food = SavedFood(
                 id: id(index + 1), name: foodNames[index], emoji: emojis[index],
-                generatedIconImageData: highResolutionIcon ?? icon(emojis[index]),
-                generatedIconImageMimeType: highResolutionIcon == nil ? "image/png" : "image/jpeg",
+                generatedIconImageData: fixturePhoto ?? icon(emojis[index]),
+                generatedIconImageMimeType: fixturePhoto == nil ? "image/png" : "image/jpeg",
                 generatedIconImageUpdatedAt: date, createdAt: date.addingTimeInterval(-Double(index) * 60),
                 calories: values.0, protein: values.1, carbs: values.2, fat: values.3,
                 micronutrients: ["fiber": .init(value: 5, unit: "g"),
