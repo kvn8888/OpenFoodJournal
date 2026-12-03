@@ -242,21 +242,42 @@ extension ScreenshotTests {
             waitForTap(pencil)
             pencil.tap()
             waitForTap(name)
-            let savedName = name.value as? String
-            XCTAssertNotNil(savedName)
-            func editName() -> String? {
-                waitForTap(name)
-                name.tap()
-                name.typeText(" draft")
-                let typed = XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "value CONTAINS[c] %@", " draft"), object: name
-                )
-                XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 8), .completed)
-                let done = app.buttons["Done"].firstMatch
-                if done.exists && done.isHittable { done.tap() }
-                let edited = name.value as? String
-                XCTAssertNotEqual(savedName, edited)
-                return edited
+            let addNutrient = app.buttons["log-food.edit.add-micronutrient"].firstMatch
+            let vitaminA = app.textFields["log-food.edit.micro.vitamin_a.value"].firstMatch
+            let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.27))
+            let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.74))
+
+            func reveal(_ target: XCUIElement, nearBottom: Bool) {
+                for _ in 0..<7 {
+                    if target.exists && target.isHittable && scroll.frame.contains(target.frame)
+                        && target.frame.maxY <= submit.frame.minY { break }
+                    let before = target.exists ? target.frame.midY : nil
+                    let start = nearBottom ? lower : upper
+                    let end = nearBottom ? upper : lower
+                    start.press(forDuration: 0.10, thenDragTo: end)
+                    if let before, target.exists {
+                        if nearBottom { XCTAssertLessThan(target.frame.midY, before) }
+                        else { XCTAssertGreaterThan(target.frame.midY, before) }
+                    }
+                }
+                waitForTap(target)
+                XCTAssertTrue(scroll.frame.contains(target.frame))
+                XCTAssertLessThanOrEqual(target.frame.maxY, submit.frame.minY)
+            }
+
+            func addVitaminA() {
+                let hint = app.buttons["ofj.toast.dismiss"].firstMatch
+                if hint.exists && hint.isHittable {
+                    hint.tap()
+                    XCTAssertTrue(toast.waitForNonExistence(timeout: 5))
+                }
+                XCTAssertFalse(vitaminA.exists)
+                reveal(addNutrient, nearBottom: true)
+                addNutrient.tap()
+                let option = app.buttons["Vitamin A"].firstMatch
+                waitForTap(option)
+                option.tap()
+                XCTAssertTrue(vitaminA.waitForExistence(timeout: 5))
             }
 
             func cancelPopover(_ cancelTitle: String, outsideAt point: CGVector) {
@@ -270,7 +291,8 @@ extension ScreenshotTests {
             }
 
             if screens.contains("log-food-discard-menu") {
-                let editedName = editName()
+                addVitaminA()
+                reveal(name, nearBottom: false)
                 waitForTap(close)
                 let source = close.frame
                 close.tap()
@@ -281,41 +303,20 @@ extension ScreenshotTests {
                 capture("log-food-discard-menu")
                 cancelPopover("Keep Editing", outsideAt: CGVector(dx: 0.8, dy: 0.75))
                 XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
-                XCTAssertEqual(name.value as? String, editedName)
+                XCTAssertTrue(vitaminA.exists, "Dismissing the confirmation must retain the unsaved nutrient")
                 close.tap()
                 waitForTap(discard)
                 discard.tap()
                 waitForTap(pencil)
                 pencil.tap()
                 waitForTap(name)
-                XCTAssertEqual(name.value as? String, savedName)
+                XCTAssertFalse(vitaminA.exists, "Explicit Discard must restore the saved nutrients")
             }
 
             if screens.contains("log-food-delete-menu") {
-                let editedName = editName()
-                let dismissHint = app.buttons["ofj.toast.dismiss"].firstMatch
-                if dismissHint.exists && dismissHint.isHittable {
-                    dismissHint.tap()
-                    XCTAssertTrue(toast.waitForNonExistence(timeout: 5))
-                }
-
+                addVitaminA()
                 let row = app.buttons["Delete Food"].firstMatch
-                let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.27))
-                let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.74))
-                func scrollToDelete() {
-                    for _ in 0..<7 {
-                        if row.exists && row.isHittable && row.frame.maxY <= submit.frame.minY { break }
-                        let priorY = row.exists ? row.frame.midY : nil
-                        lower.press(forDuration: 0.10, thenDragTo: upper)
-                        if let priorY, row.exists {
-                            XCTAssertLessThan(row.frame.midY, priorY, "Drag must scroll the Delete Food row into view")
-                        }
-                    }
-                    waitForTap(row)
-                    XCTAssertTrue(scroll.frame.contains(row.frame))
-                    XCTAssertLessThanOrEqual(row.frame.maxY, submit.frame.minY)
-                }
-                scrollToDelete()
+                reveal(row, nearBottom: true)
                 let source = row.frame
                 row.tap()
                 let delete = app.buttons["Delete"].firstMatch
@@ -326,13 +327,8 @@ extension ScreenshotTests {
                 capture("log-food-delete-menu")
                 cancelPopover("Cancel", outsideAt: CGVector(dx: 0.15, dy: 0.1))
                 XCTAssertTrue(delete.waitForNonExistence(timeout: 5))
-                for _ in 0..<7 {
-                    if name.exists && name.isHittable { break }
-                    upper.press(forDuration: 0.10, thenDragTo: lower)
-                }
-                waitForTap(name)
-                XCTAssertEqual(name.value as? String, editedName, "Cancelling Delete must keep the unsaved draft")
-                scrollToDelete()
+                XCTAssertTrue(vitaminA.exists, "Cancelling Delete must keep the unsaved nutrient")
+                reveal(row, nearBottom: true)
                 row.tap()
                 waitForTap(delete)
                 delete.tap()
