@@ -34,14 +34,16 @@ if [[ "$validate" == false ]]; then
 fi
 # Changes to the validation and release machinery itself still need a macOS
 # run on the PR, or a broken CI change would only surface on the next app PR.
-# Screenshot, recording and docs tooling has its own opt-in workflows.
+# Screenshot, recording, agent-task and docs tooling has its own opt-in workflows.
 if [[ "$validate" == false ]]; then
   validate=$(changed ci ci_scripts .github/scripts \
     .github/workflows/cloud-ci.yml .github/workflows/testflight.yml .github/workflows/app-store.yml \
     ':(exclude).github/scripts/generate-screenshots.py' \
     ':(exclude).github/scripts/test-screenshot-export.py' \
     ':(exclude).github/scripts/record-assistant-native-menus.py' \
-    ':(exclude).github/scripts/test-assistant-native-menu-recording.py')
+    ':(exclude).github/scripts/test-assistant-native-menu-recording.py' \
+    ':(exclude).github/scripts/agent-task-simulator.sh' \
+    ':(exclude)ci/tasks')
 fi
 printf 'app_changed=%s\nvalidate=%s\n' "$app_changed" "$validate" >> "$GITHUB_OUTPUT"
 echo "App or Xcode project changed: $app_changed. App, tests or validation machinery changed: $validate."

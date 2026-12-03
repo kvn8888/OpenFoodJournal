@@ -22,17 +22,32 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       validate: ${{ steps.scope.outputs.validate }}
+      reused: ${{ steps.reuse.outputs.reused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
-          sparse-checkout: .github/scripts
+          # Promotion PRs need tags and history to find the Preview UAT build.
+          fetch-depth: ${{ github.base_ref == 'app-store' && '0' || '2' }}
+          sparse-checkout: |
+            .github/scripts
+            ci
       - name: Check changed app and test paths
         id: scope
         env:
           BEFORE_SHA: ${{ github.event.before }}
         run: bash .github/scripts/app-change-scope.sh
+      # A promotion PR carries code that testflight already validated and
+      # shipped to Preview UAT. Reuse that result when app and tests match.
+      - name: Check for an identical validated Preview UAT build
+        id: reuse
+        if: >-
+          github.base_ref == 'app-store' && steps.scope.outputs.validate == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISABLE_REUSE: ${{ vars.DISABLE_APP_STORE_VALIDATION_REUSE }}
+        run: bash .github/scripts/app-store-validation-reuse.sh
 
   apple:
     name: Check parallel Xcode Cloud results
@@ -65,6 +80,7 @@ jobs:
     needs: [changes, apple]
     if: >-
       !cancelled() && (needs.changes.result == 'skipped' || needs.changes.outputs.validate == 'true') &&
+      needs.changes.outputs.reused != 'true' &&
       (needs.apple.result == 'skipped' ||
       (needs.apple.result == 'success' && needs.apple.outputs.provider == 'github'))
     runs-on: xcode-27
@@ -159,12 +175,15 @@ jobs:
         env:
           CHANGE_RESULT: ${{ needs.changes.result }}
           VALIDATE: ${{ needs.changes.outputs.validate }}
+          REUSED: ${{ needs.changes.outputs.reused }}
           APPLE_RESULT: ${{ needs.apple.result }}
           PROVIDER: ${{ needs.apple.outputs.provider }}
           GITHUB_RESULT: ${{ needs.validate.result }}
         run: |
           if [[ "$CHANGE_RESULT/$VALIDATE/$APPLE_RESULT/$GITHUB_RESULT" == success/false/skipped/skipped ]]; then
             echo 'No app, project or test changes in this PR.'
+          elif [[ "$CHANGE_RESULT/$REUSED/$GITHUB_RESULT" == success/true/skipped ]]; then
+            echo 'Reused the Preview UAT validation of identical app and test files.'
           elif [[ "$APPLE_RESULT/$PROVIDER/$GITHUB_RESULT" == success/apple/skipped ]]; then
             echo 'Parallel Xcode Cloud device and simulator checks passed.'
           else

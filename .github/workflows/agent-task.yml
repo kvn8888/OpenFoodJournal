@@ -1,0 +1,133 @@
+name: Agent task
+
+# One dispatchable macOS workflow for ad hoc simulator, xcodebuild and capture
+# work. Commit a script at ci/tasks/<task>.sh on your branch, then dispatch
+# this workflow on that branch. Do not add new one-off workflow files.
+# Inputs reach scripts only as environment variables and are never evaluated
+# by the workflow itself. The job has read-only access and no secret values.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Script name in ci/tasks on the selected branch, without .sh
+        required: true
+        type: string
+      build:
+        description: Unsigned Debug products to build for the simulator before the task
+        type: choice
+        options: [none, app-and-tests, screenshots]
+        default: none
+      device:
+        description: Hosted simulator device
+        type: choice
+        options: [iPhone 17 Pro, iPhone 17 Pro Max, iPhone 18 Pro, iPad Pro 13-inch (M5)]
+        default: iPhone 17 Pro
+      appearance:
+        description: Appearance the task should use
+        type: choice
+        options: [both, light, dark]
+        default: both
+      args:
+        description: Free text passed to the task as TASK_ARGS (data only)
+        type: string
+        default: ''
+      timeout:
+        description: Job timeout in minutes
+        type: choice
+        options: ['15', '30', '60']
+        default: '30'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-task-${{ github.ref }}-${{ inputs.task }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ inputs.task }}
+    runs-on: xcode-27
+    timeout-minutes: ${{ fromJSON(inputs.timeout) }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TASK: ${{ inputs.task }}
+      TASK_BUILD: ${{ inputs.build }}
+      TASK_DEVICE: ${{ inputs.device }}
+      TASK_APPEARANCE: ${{ inputs.appearance }}
+      TASK_ARGS: ${{ inputs.args }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate task
+        run: |
+          set -euo pipefail
+          if [[ ! "$TASK" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "Task names use lowercase letters, digits and hyphens." >&2
+            exit 1
+          fi
+          test -f "ci/tasks/$TASK.sh" || { echo "ci/tasks/$TASK.sh is not on this branch." >&2; exit 1; }
+          {
+            echo "TASK_OUTPUT=$RUNNER_TEMP/agent-task-output"
+            echo "TASK_DERIVED_DATA=$RUNNER_TEMP/DerivedData"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/agent-task-output"
+
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+
+      - name: Select and start booting the simulator
+        run: bash .github/scripts/agent-task-simulator.sh
+
+      - name: Restore Xcode compiler cache
+        if: inputs.build != 'none'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
+          key: ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
+          restore-keys: |
+            ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
+
+      - name: Build simulator products
+        if: inputs.build != 'none'
+        run: |
+          set -euo pipefail
+          case "$TASK_BUILD" in
+            app-and-tests) scheme=OpenFoodJournal ;;
+            screenshots) scheme=OpenFoodJournalScreenshots ;;
+          esac
+          bash .github/scripts/ci-xcodebuild.sh \
+            -scheme "$scheme" \
+            -destination "platform=iOS Simulator,id=${TASK_SIMULATOR_ID}" \
+            build-for-testing
+
+      - name: Wait for the simulator to finish booting
+        run: |
+          start=$SECONDS
+          xcrun simctl bootstatus "$TASK_SIMULATOR_ID" -b
+          echo "Simulator ready after $((SECONDS - start))s of waiting."
+
+      - name: Run ci/tasks/${{ inputs.task }}.sh
+        run: bash "ci/tasks/$TASK.sh"
+
+      - name: Upload task output
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: agent-task-${{ inputs.task }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/agent-task-output
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "## Agent task \`$TASK\`"
+            echo
+            echo "Commit \`$GITHUB_SHA\` on \`$GITHUB_REF_NAME\`, $TASK_DEVICE, build \`$TASK_BUILD\`."
+            if [[ -f "$TASK_OUTPUT/summary.md" ]]; then echo; cat "$TASK_OUTPUT/summary.md"; fi
+          } >> "$GITHUB_STEP_SUMMARY"

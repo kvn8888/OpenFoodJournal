@@ -33,6 +33,11 @@ touch .github/scripts/generate-screenshots.py .github/workflows/screenshots.yml
 git add .github
 git commit -qm 'screenshot tooling'
 check pull_request '' false false
+mkdir -p ci/tasks
+touch ci/tasks/capture.sh .github/scripts/agent-task-simulator.sh .github/workflows/agent-task.yml
+git add ci .github
+git commit -qm 'agent task'
+check pull_request '' false false
 touch .github/workflows/cloud-ci.yml
 git add .github
 git commit -qm 'validation workflow'
