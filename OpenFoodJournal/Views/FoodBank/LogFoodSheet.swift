@@ -1226,10 +1226,10 @@ private struct LogFoodHeaderIcon: View {
     let fullIcon: UIImage?
 
     var body: some View {
-        let thumbnail = food.generatedIconImageData.flatMap { UIImage(data: $0) }
-        let bitmap = fullIcon ?? thumbnail
+        let usesBitmap = useGenerated || food.normalizedEmoji == nil
+        let bitmap = usesBitmap ? (fullIcon ?? food.generatedIconImageData.flatMap { UIImage(data: $0) }) : nil
         ZStack {
-            if useGenerated || food.normalizedEmoji == nil, let bitmap {
+            if let bitmap {
                 Image(uiImage: bitmap).resizable().scaledToFit()
             } else if let emoji = food.normalizedEmoji {
                 Text(emoji).font(.system(size: size * 0.75))
