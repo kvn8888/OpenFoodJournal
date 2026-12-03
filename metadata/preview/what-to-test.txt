@@ -1,24 +1,4 @@
-Temporary Chat — take a draft or photo with you
-Where: Assistant → type a caption and attach a test photo → tap the eye icon in the toolbar to turn on Temporary Chat.
-Test: Before sending, turn Temporary Chat off and on. Check that the draft and photo stay in the composer each time. With Temporary Chat on, send the photo and ask a follow-up about it. This sends the conversation and photo to your configured AI provider; use a model that accepts images.
-Expected: The composer stays on the same screen. You can send a photo with or without a caption. The provider can refer to the photo in a follow-up. When you end Temporary Chat, the exchange disappears from OFJ. Open Chats and check your prior conversation and history.
-
-Assistant — find a chat on iPad and iPhone Duo
-Where: Open Assistant on iPad or iPhone Duo. On the Duo cover, tap the Chats sidebar button or swipe in from the leading edge.
-Test: Search for an existing conversation and select it. Start a draft, then rotate or resize the window. On the Duo cover, open and close Chats. Try the unfolded Duo with both panels visible.
-Expected: A wide window shows Chats beside the conversation. A narrower, tablet-shaped window opens the same searchable Chats list in a drawer so you have room to type. The active conversation and draft stay in place. A tall, narrow iPhone keeps its familiar history.
-
-Log Food — portion and daily totals
-Where: Saved Foods → select a single food → Log Food. On iPad, select the food and tap Log.
-Test: Change the quantity and serving unit. Pick a different day or meal, and expand Micronutrients. Expand the food image, hold plus or minus, then scroll down and back up.
-Expected: The portion and its contribution to the selected day update together. Switching compatible units keeps the same amount of food. The expanded artwork gives way to the food name in the navigation bar as you scroll.
-
-Edit Food — save a change or discard a draft
-Where: Tap the pencil in Log Food, or swipe a single food in Saved Foods and choose Edit.
-Test: Use a disposable food. Change the name or a nutrient and tap Save Changes. Open the pencil again, make an edit, tap X and discard it.
-Expected: Editing takes place in the same sheet. The first change appears in Saved Foods and updates the portion you are about to log. The discarded edit leaves the food as you saved it.
-
-Assistant hint — check appearance and text size
-Where: The first time you enter Edit Food for a single food with incomplete nutrition.
-Test: Read the hint above Save Changes, then dismiss it and reopen Edit Food. To check sizing, increase Text Size before opening the hint. Try Ask Assistant on a test food if you want to send a provider request.
-Expected: The message uses a white background in light mode, a dark surface in dark mode and the system text size. Save Changes stays visible. Dismissal is remembered. Opening Edit Food by itself does not send a request.
+Edit Food — Liquid Glass Assistant hint
+Where: In OFJ Preview, open Saved Foods (or Pantry), choose a single food and open Log Food. Tap the pencil to enter Edit Food. The hint appears above Save Changes if you haven’t dismissed it or used Ask Assistant on this installation.
+Test: With the hint visible, switch between light and dark appearance and compare it with the nutrition card behind it. Scroll the fields outside the hint and check that Save Changes stays reachable. If you use larger text or Reduce Transparency, check the hint with your usual settings. When finished, tap its close button and reopen Edit Food.
+Expected: The hint has the same rounded Liquid Glass treatment as the nutrition card. Its message wraps at your system text size, and Ask Assistant and the close button remain legible. Once dismissed, the hint stays dismissed.
