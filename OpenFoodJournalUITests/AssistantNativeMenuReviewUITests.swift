@@ -38,73 +38,73 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         let composer = app.descendants(matching: .any)["assistant.composer"].firstMatch
         let history = app.buttons["assistant.sidebar.open"]
         let normalTitle = app.navigationBars["Lunch at home"]
-        let normalDraft = "Keep my regular draft"
-        let privateQuestion = "Temporary sample question"
+        let question = "What do you see in this photo?"
+        let add = app.buttons["assistant.attach"]
+        let removeAttachment = app.buttons["assistant.attachment.remove"].firstMatch
+        let sentPhoto = app.descendants(matching: .any)["assistant.temporary.photo"].firstMatch
+        let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
+        let historyRows = app.buttons.matching(identifier: "assistant.sidebar.thread")
 
         XCTAssertTrue(normalTitle.waitForExistence(timeout: 10))
+        history.tap()
+        XCTAssertTrue(historyRows.firstMatch.waitForExistence(timeout: 10))
+        let originalHistoryCount = historyRows.count
+        app.buttons["assistant.sidebar.close"].tap()
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         input.tap()
-        input.typeText(normalDraft)
-        XCTAssertEqual(input.value as? String, normalDraft)
-        let add = app.buttons["assistant.attach"]
+        input.typeText(question)
+        toggle.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertTrue(composer.exists)
+        XCTAssertTrue(app.tabBars.buttons["Assistant"].exists)
+        XCTAssertEqual(input.value as? String, question)
+        XCTAssertTrue(add.isEnabled)
+        XCTAssertTrue(app.buttons["assistant.model-mode"].isEnabled)
+        XCTAssertEqual(app.buttons.matching(identifier: "About Temporary Chat").count, 1)
+        XCTAssertFalse(app.staticTexts["I have rice, carrots and peas left from dinner. What could I do with them?"].exists)
+
         add.tap()
         let library = app.buttons["assistant.attach.library"]
-        XCTAssertTrue(library.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == true"), object: library
-        )], timeout: 5), .completed, "The sample action must be hittable in the opened panel.")
-        library.tap() // generated sample photo; no real Photos access
-        let removeAttachment = app.buttons["assistant.attachment.remove"].firstMatch
-        XCTAssertTrue(removeAttachment.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(input.value as? String, normalDraft)
-        capture("temporary-inline-normal-before", app)
-
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let available = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: library)
+        XCTAssertEqual(XCTWaiter.wait(for: [available], timeout: 8), .completed)
+        library.tap() // The demo stages a generated photo using the real Library action.
+        XCTAssertTrue(removeAttachment.waitForExistence(timeout: 10))
         toggle.tap()
-        let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
-        XCTAssertTrue(notice.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(composer.exists)
-        XCTAssertTrue(input.exists)
-        XCTAssertTrue(history.exists)
-        XCTAssertTrue(app.tabBars.buttons["Assistant"].waitForExistence(timeout: 5),
-                      "Temporary mode remains on the existing Assistant tab with its navigation and composer.")
-        XCTAssertTrue(toggle.label.contains("End Temporary Chat"))
-        XCTAssertEqual(app.buttons.matching(identifier: "About Temporary Chat").count, 1)
-        XCTAssertFalse(add.isEnabled, "Attachments are unavailable in text-only Temporary Chat.")
-        XCTAssertFalse(removeAttachment.isHittable)
-        XCTAssertNotEqual(input.value as? String, normalDraft)
-        XCTAssertFalse(app.staticTexts["I have rice, carrots and peas left from dinner. What could I do with them?"].exists)
-        capture("temporary-inline-empty", app)
+        XCTAssertTrue(normalTitle.waitForExistence(timeout: 10))
+        XCTAssertEqual(input.value as? String, question)
+        XCTAssertTrue(removeAttachment.exists)
+        toggle.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertEqual(input.value as? String, question)
+        XCTAssertTrue(removeAttachment.exists)
+        captureTemporaryGallery("assistant-temporary-inline", app)
 
-        input.tap()
-        input.typeText(privateQuestion)
-        XCTAssertEqual(input.value as? String, privateQuestion)
-        XCTAssertFalse(app.buttons["assistant.model-mode"].isEnabled)
         app.buttons["assistant.send"].tap()
-        XCTAssertTrue(app.staticTexts["This is a temporary sample response."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts[privateQuestion].exists)
-        XCTAssertEqual(app.buttons.matching(identifier: "About Temporary Chat").count, 1)
-        capture("temporary-inline-reply", app)
+        let reply = app.staticTexts["I received your photo in Temporary Chat."]
+        XCTAssertTrue(reply.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[question].exists)
+        XCTAssertTrue(sentPhoto.exists)
+        XCTAssertFalse(removeAttachment.exists)
+        captureTemporaryGallery("assistant-temporary-inline-reply", app)
 
         toggle.tap()
-        XCTAssertTrue(normalTitle.waitForExistence(timeout: 5))
-        XCTAssertEqual(input.value as? String, normalDraft)
-        XCTAssertTrue(removeAttachment.waitForExistence(timeout: 5))
-        XCTAssertTrue(add.isEnabled)
-        XCTAssertFalse(app.staticTexts[privateQuestion].exists)
-        capture("temporary-inline-restored", app)
-
+        XCTAssertTrue(normalTitle.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(input.value as? String, question)
+        XCTAssertFalse(removeAttachment.exists)
+        XCTAssertFalse(reply.exists)
+        XCTAssertFalse(sentPhoto.exists)
         toggle.tap()
-        XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts[privateQuestion].exists)
-        capture("temporary-inline-reopened", app)
-        // Leaving the tab also ends this fresh temporary session.
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts[question].exists)
+        XCTAssertFalse(sentPhoto.exists)
         app.tabBars.buttons["Journal"].tap()
         app.tabBars.buttons["Assistant"].tap()
-        XCTAssertTrue(normalTitle.waitForExistence(timeout: 5))
-        XCTAssertEqual(input.value as? String, normalDraft)
-        XCTAssertTrue(removeAttachment.exists)
-        XCTAssertFalse(app.staticTexts[privateQuestion].exists)
+        XCTAssertTrue(normalTitle.waitForExistence(timeout: 10))
+        history.tap()
+        XCTAssertTrue(historyRows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(historyRows.count, originalHistoryCount)
+        XCTAssertTrue(historyRows.matching(NSPredicate(format: "label BEGINSWITH %@", "Lunch at home")).firstMatch.exists)
+
     }
 
     @MainActor
@@ -114,7 +114,7 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         let title = app.navigationBars["Lunch at home"]
         let toggle = app.buttons["assistant.temporary.toggle"]
         let input = app.textViews["assistant.input"]
-        let normalDraft = "Regular draft before background"
+        let privateDraft = "Unsent temporary draft"
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         let history = app.buttons["assistant.sidebar.open"]
         let historyRows = app.buttons.matching(identifier: "assistant.sidebar.thread")
@@ -123,23 +123,21 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         let normalHistoryCount = historyRows.count
         app.buttons["assistant.sidebar.close"].tap()
         XCTAssertTrue(input.waitForExistence(timeout: 10))
-        input.tap()
-        input.typeText(normalDraft)
         toggle.tap()
         let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         input.tap()
-        input.typeText("Unsent temporary draft")
-        XCTAssertEqual(input.value as? String, "Unsent temporary draft")
+        input.typeText(privateDraft)
+        XCTAssertEqual(input.value as? String, privateDraft)
         XCTAssertFalse(app.buttons["assistant.input.save-prompt"].exists)
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 1)
         app.activate()
         XCTAssertTrue(title.waitForExistence(timeout: 15))
-        XCTAssertEqual(input.value as? String, normalDraft)
+        XCTAssertNotEqual(input.value as? String, privateDraft)
         toggle.tap()
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
-        XCTAssertNotEqual(input.value as? String, "Unsent temporary draft")
+        XCTAssertNotEqual(input.value as? String, privateDraft)
         history.tap()
         XCTAssertTrue(historyRows.firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(historyRows.count, normalHistoryCount)
@@ -147,7 +145,24 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         XCTAssertTrue(original.exists)
         original.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertEqual(input.value as? String, normalDraft)
+        XCTAssertNotEqual(input.value as? String, privateDraft)
+    }
+
+    /// Export the two requested visual states directly from their interactive test.
+    @MainActor
+    private func captureTemporaryGallery(_ route: String, _ app: XCUIApplication) {
+        let environment = ProcessInfo.processInfo.environment
+        if environment["OFJ_CAPTURE_SCREENSHOTS"] == "1",
+           let routes = environment["OFJ_SCREENSHOT_SCREENS"]?.split(separator: ","),
+           routes.contains(Substring(route)),
+           let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] {
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            attachment.name = "ofj--\(route)--\(appearance)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        } else {
+            capture(route, app)
+        }
     }
 
     @MainActor

@@ -20,24 +20,19 @@ enum AssistantComposerOverlay: Equatable, Hashable, Sendable {
     case modelMode
 }
 
-/// Text-only sessions use the same composer with a restricted capability
-/// value. Presentation and action boundaries consult the same policy.
+/// Unsent inputs are values, so toggling can transfer ownership without
+/// copying files, inserting messages or writing a recoverable draft.
+struct AssistantComposerDraft {
+    var text = ""
+    var attachments: [ChatDraftAttachment] = []
+}
+
 struct AssistantComposerCapabilities: Equatable, Sendable {
-    let attachments: Bool
-    let modelSelection: Bool
     let savedPrompts: Bool
     let persistentContext: Bool
 
-    static let regular = Self(attachments: true, modelSelection: true, savedPrompts: true, persistentContext: true)
-    static let textOnly = Self(attachments: false, modelSelection: false, savedPrompts: false, persistentContext: false)
-
-    func allows(_ overlay: AssistantComposerOverlay) -> Bool {
-        switch overlay {
-        case .none: true
-        case .attachments: attachments
-        case .modelMode: modelSelection
-        }
-    }
+    static let regular = Self(savedPrompts: true, persistentContext: true)
+    static let temporary = Self(savedPrompts: false, persistentContext: false)
 }
 
 /// Logical geometry mode of the composer's central prompt surface.
@@ -115,12 +110,12 @@ struct AssistantComposerState: Equatable, Sendable {
 
     // MARK: Transitions & Interruption Handling
 
-    mutating func toggleOverlay(_ target: AssistantComposerOverlay, capabilities: AssistantComposerCapabilities = .regular) {
+    mutating func toggleOverlay(_ target: AssistantComposerOverlay) {
         guard target != .none else {
             overlay = .none
             return
         }
-        guard !isStreaming, capabilities.allows(target) else {
+        guard !isStreaming else {
             overlay = .none
             return
         }
