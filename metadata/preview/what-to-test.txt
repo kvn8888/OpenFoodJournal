@@ -2,6 +2,10 @@ Log Food — compare editing with large and small food artwork
 Where: In OFJ Preview, open Saved Foods (or Pantry) and tap a single food. On iPad, tap Log in the food detail. Look for the large centered image, including on foods with an older thumbnail.
 Test: Note the position of the nutrition card, then tap the pencil. Edit the name or brand, scroll down to the serving-size and unit-mapping fields, and tap Save Changes. Repeat from partway down the sheet and discard a change with the X. Tap the food header to compare the compact version and try editing it too.
 Expected: Editing keeps the artwork at the size you chose. In the enlarged layout the name and brand remain above the image and the nutrition fields below it. Only the logging portion controls disappear while editing. Save, Discard and closing a clean edit return to the original header and scroll position. Saving updates the saved food without adding a journal entry.
+Log Food — read micronutrients for the selected portion
+Where: Open Saved Foods (or Pantry), choose a food with recorded micronutrients, then open Micronutrients in Log Food.
+Test: Tap a nutrient amount, then change the number of servings from one to two. Tap the pencil to open Edit Food, change a per-serving amount, and try Save or Discard on a test food.
+Expected: Log Food shows plain amounts with units and progress bars. Tapping an amount keeps the keyboard closed. Doubling the portion doubles its displayed nutrients. Edit Food still lets you change the saved per-serving values.
 
 Log Food — tap to expand or minimize the food icon
 Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food, and open Log Food. On iPad, tap Log in the food detail.
@@ -22,6 +26,10 @@ Multiline text and credentials
 Where: Open Settings → AI & Models → Assistant → Instructions. For a masked field, open a provider’s credential editor using a disposable test credential.
 Test: Type multiple lines, scroll, move the cursor and dismiss the keyboard. Enter a temporary character into the secure field, then leave without saving it.
 Expected: The editors use the same outlined treatment, instruction text still scrolls, and credentials stay masked.
+Edit Food — return to logging after Save Changes
+Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.
+Test: Save an edit to a test food. Repeat with a second edit and choose Discard Changes from the close button. Watch the area between Micronutrients and the serving stepper. Then expand Micronutrients yourself, enter Edit Food again and save.
+Expected: When the section started closed, its rows and bars clear as the stepper returns. It stays open when you opened it yourself. Your saved values appear in Log Food.
 
 Edit Food — confirm an action where you tapped
 Where: In OFJ Preview, open Saved Foods (or Pantry), pick a single food and open Log Food. On iPad, tap Log in the detail. Tap the pencil to edit. Use a disposable test food to verify deletion.

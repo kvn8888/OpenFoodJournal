@@ -19,7 +19,6 @@ struct LogFoodNutritionCard: View {
     /// A draft is present exclusively in edit mode. Logging never mutates it.
     let editDraft: LogFoodEditDraft?
     let scaledMicronutrients: [String: MicronutrientValue]
-    let onMicronutrientValueChanged: (String, Double) -> Void
 
     private var isEditing: Bool { editDraft != nil }
 
@@ -278,8 +277,7 @@ struct LogFoodNutritionCard: View {
                 }
             },
             accentColor: accentColor,
-            editDraft: editDraft,
-            onValueChanged: { onMicronutrientValueChanged(key, $0) }
+            editDraft: editDraft
         )
     }
 
@@ -366,18 +364,13 @@ struct LogFoodGoalSegments: Equatable {
     }
 }
 
-/// The amount editor adjusts the current portion in log mode and the per-serving draft in edit mode.
 private struct LogFoodMicronutrientRow: View {
-    @State private var text: String = ""
-    @State private var isFocused = false
-
     let key: String
     let name: String
     let scaled: MicronutrientValue?
     let dailyValue: Double?
     let accentColor: Color
     let editDraft: LogFoodEditDraft?
-    let onValueChanged: (Double) -> Void
 
     private var isEditing: Bool { editDraft != nil }
     private var progress: Double {
@@ -393,24 +386,6 @@ private struct LogFoodMicronutrientRow: View {
         return value.formatted(.number.precision(.fractionLength(value.rounded() == value ? 0 : 1)))
     }
 
-    private var amountBinding: Binding<String> {
-        guard let editDraft else {
-            return Binding(get: { text }, set: { newValue in
-                text = newValue
-                if let value = OFJNumericInput.parse(newValue), value >= 0 {
-                    onValueChanged(value)
-                }
-            })
-        }
-        return Binding(
-            get: { editDraft.micronutrientValues[key] ?? "" },
-            set: { value in
-                guard editDraft.micronutrientValues[key] != nil else { return }
-                editDraft.micronutrientValues[key] = value
-            }
-        )
-    }
-
     var body: some View {
         VStack(spacing: isEditing ? 0 : OFJSpace.s8) {
             HStack(spacing: OFJSpace.s8) {
@@ -418,23 +393,23 @@ private struct LogFoodMicronutrientRow: View {
                     .font(.subheadline)
                 Spacer(minLength: OFJSpace.s4)
                 HStack(spacing: OFJSpace.s2) {
-                    // Keep the existing caret-stable numeric field for
-                    // per-log and per-template edits alike.
-                    OFJNumericTextField(
-                        placeholder: "0",
-                        text: amountBinding,
-                        isFocused: $isFocused,
-                        font: .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .medium),
-                        textAlignment: .right
-                    )
-                    .frame(minWidth: 48, idealWidth: 58, maxWidth: 68)
-                    .ofjEditableField()
-                    .accessibilityLabel(isEditing ? "\(name) amount per serving" : name)
-                    .accessibilityValue(isEditing ? (editDraft?.micronutrientValues[key] ?? "") : "\(formattedValue) \(scaled?.unit ?? "")")
-                    .accessibilityHint("Double tap to edit this amount")
-                    .accessibilityIdentifier(isEditing ? "log-food.edit.micro.\(key).value" : "log-food.micro.\(key).value")
-
                     if let editDraft {
+                        OFJNumericTextField(
+                            placeholder: "0",
+                            text: Binding(
+                                get: { editDraft.micronutrientValues[key] ?? "" },
+                                set: { value in
+                                    guard editDraft.micronutrientValues[key] != nil else { return }
+                                    editDraft.micronutrientValues[key] = value
+                                }
+                            ),
+                            font: .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .medium),
+                            textAlignment: .right
+                        )
+                        .frame(minWidth: 48, idealWidth: 58, maxWidth: 68)
+                        .ofjEditableField()
+                        .accessibilityLabel("\(name) amount per serving")
+                        .accessibilityIdentifier("log-food.edit.micro.\(key).value")
                         TextField("unit", text: Binding(
                             get: { editDraft.micronutrientUnits[key] ?? "" },
                             set: { unit in
@@ -452,9 +427,9 @@ private struct LogFoodMicronutrientRow: View {
                         .accessibilityIdentifier("log-food.edit.micro.\(key).unit")
                         .transition(.opacity)
                     } else {
-                        Text(scaled?.unit ?? "")
-                            .font(.subheadline)
-                            .transition(.opacity)
+                        Text("\(formattedValue) \(scaled?.unit ?? "")")
+                            .font(.subheadline.monospacedDigit())
+                            .accessibilityIdentifier("log-food.micro.\(key).value")
                     }
                 }
             }
@@ -467,17 +442,5 @@ private struct LogFoodMicronutrientRow: View {
             }
         }
         .padding(.vertical, isEditing ? OFJSpace.s4 : OFJSpace.s12)
-        .onAppear { text = formattedValue }
-        .onChange(of: scaled?.value) {
-            guard !isFocused else { return }
-            text = formattedValue
-        }
-        .onChange(of: isFocused) { _, focused in
-            if !focused && !isEditing { text = formattedValue }
-        }
-        .onChange(of: isEditing) {
-            isFocused = false
-            text = formattedValue
-        }
     }
 }
