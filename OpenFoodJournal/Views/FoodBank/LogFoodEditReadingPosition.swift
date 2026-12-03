@@ -11,7 +11,7 @@ final class LogFoodEditReadingPosition {
 
     func remember() {
         guard let marker, let window = marker.window else { return }
-        savedTop = marker.convert(.zero, to: window).y
+        savedTop = marker.convert(CGPoint.zero, to: window).y
         probe("remember")
         restoring = false
     }
@@ -35,7 +35,7 @@ final class LogFoodEditReadingPosition {
             guard let marker, let window = marker.window,
                   let scroll = sequence(first: marker, next: \.superview).first(where: { $0 is UIScrollView }) as? UIScrollView else { return }
             window.layoutIfNeeded()
-            let delta = marker.convert(.zero, to: window).y - savedTop
+            let delta = marker.convert(CGPoint.zero, to: window).y - savedTop
             guard abs(delta) > 0.5 else { return }
             let minY = -scroll.adjustedContentInset.top
             let maxY = max(minY, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
@@ -50,8 +50,8 @@ final class LogFoodEditReadingPosition {
         guard let marker, let window = marker.window else { print("OFJREAD missing marker or window ", event); return }
         let ancestors = Array(sequence(first: marker, next: \.superview))
         let native = ancestors.compactMap { $0 as? UIScrollView }
-        let frames = native.map { "origin=\($0.convert(.zero,to:window)) bounds=\($0.bounds) offset=\($0.contentOffset) insets=\($0.adjustedContentInset) content=\($0.contentSize)" }
-        print("OFJREAD", event, "screen", marker.convert(.zero,to:window), "frame", marker.bounds, "saved", String(describing:savedTop), "scrollers", frames)
+        let frames = native.map { "origin=\($0.convert(CGPoint.zero,to:window)) bounds=\($0.bounds) offset=\($0.contentOffset) insets=\($0.adjustedContentInset) content=\($0.contentSize)" }
+        print("OFJREAD", event, "screen", marker.convert(CGPoint.zero,to:window), "frame", marker.bounds, "saved", String(describing:savedTop), "scrollers", frames)
     }
 
 }
