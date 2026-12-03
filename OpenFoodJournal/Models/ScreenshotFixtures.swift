@@ -72,7 +72,7 @@ enum ScreenshotConfiguration {
         // The edit hint is shown once per device; each opt-in visual fixture
         // should start with an unseen hint without changing normal launches.
         if ProcessInfo.processInfo.environment["OFJ_FIXTURE_LOG_FOOD_PASS2"] == "1" {
-            defaults.removeObject(forKey: LogFoodSheet.assistantHintSeenKey)
+            defaults.set(ProcessInfo.processInfo.environment["OFJ_DUO_PREVIEW_SCREEN"] != nil, forKey: LogFoodSheet.assistantHintSeenKey)
         }
     }
 }
