@@ -7,3 +7,8 @@ Multiline text and credentials
 Where: Open Settings → AI & Models → Assistant → Instructions. For a masked field, open a provider’s credential editor using a disposable test credential.
 Test: Type multiple lines, scroll, move the cursor and dismiss the keyboard. Enter a temporary character into the secure field, then leave without saving it.
 Expected: The editors use the same outlined treatment, instruction text still scrolls, and credentials stay masked.
+
+Swipe to remove a micronutrient or unit conversion
+Where: In Saved Foods (or Pantry), open a food with micronutrients and unit conversions and tap the edit pencil.
+Test: Drag left partway on a micronutrient and tap the red trash button. Swipe fully left on a unit conversion. Tap the X, discard and reopen the editor. Repeat the removals and tap Save Changes.
+Expected: Rows have no remove button at rest. Discard restores both rows. After Save Changes, reopening the food shows the remaining editable rows and their values.
