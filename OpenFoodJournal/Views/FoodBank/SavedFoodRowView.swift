@@ -95,7 +95,7 @@ struct FoodSummaryRowView<Trailing: View>: View {
     let iconFood: SavedFood?
     var isSearchResult = false
     @ViewBuilder let trailing: () -> Trailing
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = false
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = FoodBankEmojiSettings.defaultEnabled
     @State private var generatedIconAnimationTrigger = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 

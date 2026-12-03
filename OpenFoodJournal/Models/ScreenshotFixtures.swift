@@ -50,8 +50,13 @@ enum ScreenshotConfiguration {
         let defaults = UserDefaults.standard
         // Explicit values make fresh and repeated launches produce the same UI.
         defaults.set(false, forKey: "healthkit.enabled")
-        defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
         let environment = ProcessInfo.processInfo.environment
+        if environment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] == "1" {
+            defaults.removeObject(forKey: FoodBankEmojiSettings.autoGenerateKey)
+            defaults.removeObject(forKey: AIProviderSettings.foodIconImageProviderKey)
+        } else {
+            defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
+        }
         defaults.set(environment["OFJ_FIXTURE_ART_RESOLUTION"] != "emoji", forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
         defaults.set(environment["OFJ_FIXTURE_ART_TAP"] == "1", forKey: LogFoodArtworkLayout.manualResizeKey)
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)

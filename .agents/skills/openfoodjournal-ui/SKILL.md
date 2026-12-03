@@ -16,6 +16,10 @@ Living reference for every visual and interaction pattern in the app. Consult be
 - Before implementing a design change, share an interactive HTML reconstruction of the current and proposed UI and render a side-by-side PNG from that HTML for review in chat. Ground the current side in the shipping screen or a captured Preview build. Use the same data on both sides. Let the owner try the gesture or state change being decided, including its return path. Identify UAT-only controls and distinguish intended behavior from verified native behavior.
 - For changes to motion, review a recording of the actual app in both directions, including intermediate frames and the first moments after completion. A passing endpoint test or two settled screenshots can miss a snap, disappearing artwork, or overlapping controls.
 
+### First Log onboarding and image defaults
+
+The onboarding step after Assistant is Other Options, with native Form sections and the existing pinned primary action. Weight Loss Mode selects the shared Weight Loss background-gradient preset (green below the exact configured goal, neutral at it, red above); off selects Default, and replacing custom colors requires confirmation. The same preset is available through Appearance → Background gradient; preserve existing ring overrides and strength. The optional food-image toggle defaults on, shares the Food Icons generation and display settings, and explains the provider key and potential API charges. Key entry and general missing-key notices are provider-neutral, while the selected provider's credential page and model labels retain accurate names. Automatic selects OpenAI or Gemini based on the saved keys and selected Assistant provider, with explicit image provider overrides preserved.
+
 ## Quick Reference
 
 | Token | Value | Where Used |

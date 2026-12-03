@@ -374,8 +374,8 @@ struct SettingsHubFoodBankPage: View {
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Query private var preferences: [Preferences]
     @Query private var savedFoods: [SavedFood]
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = false
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = FoodBankEmojiSettings.defaultEnabled
 
     var body: some View {
         SettingsHubPage(title: foodCollectionName.title) {
@@ -393,7 +393,7 @@ struct SettingsHubFoodBankPage: View {
                 "Food icons",
                 footer: "Newly saved foods get icons automatically when generation is on. You can generate missing icons for older foods."
             ) {
-                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons, identifier: "settings.food-icons.generate")
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         if autoGenerateFoodIcons && useGeneratedImages {
@@ -443,9 +443,9 @@ struct SettingsHubFoodIconsPage: View {
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Environment(SettingsHubCredentialStatus.self) private var credentials
     @Query private var savedFoods: [SavedFood]
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = false
-    @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var imageProviderRawValue = FoodIconImageProvider.gemini.rawValue
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var imageProviderRawValue = FoodIconImageProvider.automaticSelection
     @AppStorage(AIProviderSettings.assistantProviderKey) private var assistantProviderRawValue = ""
     @AppStorage(AIProviderSettings.openAICompatibleBaseURLKey) private var compatibleBaseURL = AIProviderSettings.defaultOpenAICompatibleBaseURL
     @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
@@ -453,19 +453,20 @@ struct SettingsHubFoodIconsPage: View {
 
     var body: some View {
         SettingsHubPage(title: "Food Icons") {
-            SettingsHubModule(footer: "New items get icons automatically. Generate missing icons below to include older items.") {
-                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
+            SettingsHubModule(footer: "New foods get images when a supported API key is available. Automatic follows your configured provider; generate missing icons below for older foods.") {
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons, identifier: "settings.food-icons.generate")
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         resumeIfNeeded()
                     }
-                SettingsHubToggleRow(icon: .image, title: "Use generated food images", isOn: $useGeneratedImages)
+                SettingsHubToggleRow(icon: .image, title: "Use generated food images", isOn: $useGeneratedImages, identifier: "settings.food-icons.images")
                     .onChange(of: useGeneratedImages) {
                         tursoMirror.scheduleMirror(reason: "food_icon_mode_changed")
                         resumeIfNeeded()
                     }
                 if useGeneratedImages {
-                    SettingsHubPickerRow(icon: .settings, title: "Image provider", selection: $imageProviderRawValue) {
+                    SettingsHubPickerRow(icon: .settings, title: "Image provider", selection: $imageProviderRawValue, identifier: "settings.food-icons.provider") {
+                        Text("Automatic").tag(FoodIconImageProvider.automaticSelection)
                         ForEach(FoodIconImageProvider.allCases) { provider in
                             Text(provider.displayName).tag(provider.rawValue)
                         }
@@ -480,6 +481,12 @@ struct SettingsHubFoodIconsPage: View {
                 SettingsHubModule("OpenAI images", iconRows: false) {
                     SettingsHubKeyStatusRow(credential: .openAI)
                     SettingsHubFieldRow(title: "Image model", text: $openAIImageModel, placeholder: AIProviderSettings.defaultOpenAIImageModel)
+                }
+            }
+            if useGeneratedImages && imageProvider == .gemini {
+                SettingsHubModule("Gemini images", iconRows: false) {
+                    SettingsHubKeyStatusRow(credential: .gemini)
+                    SettingsHubValueRow(icon: .image, title: "Image model", value: "Nano Banana 2 Lite")
                 }
             }
             if useGeneratedImages && imageProvider == .openAICompatible {
@@ -520,14 +527,17 @@ struct SettingsHubFoodIconsPage: View {
                 }
                 .disabled(!autoGenerateFoodIcons || !hasRequiredKey || scanService.isAssigningFoodEmojis || missingCount == 0)
                 if autoGenerateFoodIcons && !hasRequiredKey {
-                    SettingsHubNoteRow(icon: .key, text: "\(requiredCredential.displayName) API key required.", warning: true)
+                    SettingsHubNoteRow(icon: .key, text: "Add your AI provider’s API key in Settings.", warning: true)
                 }
             }
         }
     }
 
     private var imageProvider: FoodIconImageProvider {
-        FoodIconImageProvider(rawValue: imageProviderRawValue) ?? .gemini
+        FoodIconImageProvider.resolve(selection: imageProviderRawValue,
+                                      assistant: AssistantProvider(rawValue: assistantProviderRawValue) ?? AssistantProvider.stored()) {
+            credentials.isSaved(.init(iconImage: $0))
+        }
     }
 
     private var requiredCredential: SettingsHubCredential {
@@ -544,7 +554,7 @@ struct SettingsHubFoodIconsPage: View {
         case .openAI:
             return "OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
-            return "Gemini generates images with your API key. Icons are saved at 160 px."
+            return "Nano Banana 2 Lite generates icons using your Gemini API key."
         case .openAICompatible:
             return "Your image provider must support /images/generations. Icons are saved at 160 px."
         }

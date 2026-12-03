@@ -16,7 +16,7 @@ import sys
 
 SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
            "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
-           "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient",
+           "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient", "settings-onboarding-weight-loss", "settings-food-icons",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
 INTERACTION_SCREENS = ("log-food-art-high", "log-food-art-high-edit", "log-food-art-legacy", "log-food-art-emoji", "settings-food-artwork",

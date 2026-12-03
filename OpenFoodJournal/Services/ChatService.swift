@@ -28,8 +28,8 @@ enum ChatError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noAPIKey(let provider):
-            "No \(provider) API key found. Add one in Settings to use the Assistant."
+        case .noAPIKey:
+            "Add your AI provider’s API key in Settings to use the Assistant."
         case .networkError(let error):
             "Network error: \(error.localizedDescription)"
         case .serverError(let code, let message):

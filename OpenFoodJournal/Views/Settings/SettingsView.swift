@@ -50,10 +50,10 @@ struct SettingsView: View {
     @AppStorage(AIProviderSettings.openAICompatibleSmartModelKey) private var openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel
     @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
     @AppStorage(AIProviderSettings.openAICompatibleImageModelKey) private var openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel
-    @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var foodIconImageProviderRawValue: String = FoodIconImageProvider.gemini.rawValue
+    @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var foodIconImageProviderRawValue: String = FoodIconImageProvider.automaticSelection
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var chatContextBudgetRawValue: String = ChatContextBudget.balanced.rawValue
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodEmojis: Bool = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages: Bool = false
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodEmojis: Bool = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages: Bool = FoodBankEmojiSettings.defaultEnabled
     @AppStorage(JournalPalette.storageKey) private var journalPaletteData = Data()
     @AppStorage(FoodCollectionName.usePantryKey) private var usePantry = FoodCollectionName.defaultUsePantry
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) private var showJournalFoodImages = JournalAppearanceSettings.defaultShowFoodImages
@@ -671,6 +671,7 @@ struct SettingsView: View {
 
                     if useGeneratedFoodIconImages {
                         Picker("Image Provider", selection: $foodIconImageProviderRawValue) {
+                            Text("Automatic").tag(FoodIconImageProvider.automaticSelection)
                             ForEach(FoodIconImageProvider.allCases) { provider in
                                 Text(provider.displayName).tag(provider.rawValue)
                             }
@@ -1140,7 +1141,16 @@ struct SettingsView: View {
     }
 
     private var selectedFoodIconImageProvider: FoodIconImageProvider {
-        FoodIconImageProvider(rawValue: foodIconImageProviderRawValue) ?? .gemini
+        FoodIconImageProvider.resolve(
+            selection: foodIconImageProviderRawValue,
+            assistant: AssistantProvider(rawValue: assistantProviderRawValue) ?? AssistantProvider.stored()
+        ) { provider in
+            switch provider {
+            case .openAI: hasOpenAIAPIKey
+            case .gemini: hasAPIKey
+            case .openAICompatible: hasOpenAICompatibleAPIKey
+            }
+        }
     }
 
     @ViewBuilder
@@ -1427,8 +1437,9 @@ struct SettingsView: View {
                     Button("Save") {
                         let trimmed = input.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
-                        KeychainService.save(trimmed, for: account)
+                        guard KeychainService.save(trimmed, for: account) else { return }
                         hasKey.wrappedValue = true
+                        scanService.resumeQueuedFoodIconImageGeneration()
                         input.wrappedValue = ""
                     }
                     .buttonStyle(.borderedProminent)
@@ -1492,7 +1503,7 @@ struct SettingsView: View {
         case .openAI:
             return base + " OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
-            return base + " Image mode uses Gemini 3.1 Flash Lite Image with your Gemini key and stores compact 160 px JPEG thumbnails."
+            return base + " Nano Banana 2 Lite generates icons using your Gemini API key."
         case .openAICompatible:
             return base + " Image mode calls the OpenAI-compatible /images/generations endpoint (e.g. Meta's Muse Image) with your key and stores compact 160 px thumbnails."
         }

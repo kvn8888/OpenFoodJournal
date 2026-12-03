@@ -36,8 +36,8 @@ struct FoodBankView: View {
     @State private var areShelfSuggestionsExpanded = true
     /// iPad wide layout only: the food shown in the adjacent preview pane.
     @State private var previewFoodID: UUID?
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = false
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = FoodBankEmojiSettings.defaultEnabled
 
     // ── Computed: filter + sort the foods based on search text ────
     // Filters by name and brand (case-insensitive) so users can quickly find a food.
@@ -637,7 +637,7 @@ private enum FoodBankLogSelection: Identifiable {
 private struct ShelfSuggestionRow: View {
     let food: SavedFood
     let recommendation: ShelfRecommendation
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = false
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = FoodBankEmojiSettings.defaultEnabled
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {

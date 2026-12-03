@@ -62,7 +62,9 @@ struct MacrosApp: App {
                 Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
                 forKey: "lastSeenVersion"
             )
-            defaults.set(AssistantProvider.gemini.rawValue, forKey: AIProviderSettings.assistantProviderKey)
+            let fixtureProvider: AssistantProvider =
+                environment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] == "1" ? .openAI : .gemini
+            defaults.set(fixtureProvider.rawValue, forKey: AIProviderSettings.assistantProviderKey)
             defaults.set(ChatContextBudget.efficient.rawValue, forKey: AIProviderSettings.chatContextBudgetKey)
             defaults.set("https://uitest.openai.azure.com", forKey: AIProviderSettings.azureEndpointKey)
             defaults.set("ui-sol-deployment", forKey: AIProviderSettings.azureSolDeploymentKey)
