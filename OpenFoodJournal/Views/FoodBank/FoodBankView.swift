@@ -144,7 +144,7 @@ struct FoodBankView: View {
                 guard ScreenshotConfiguration.isEnabled,
                       ProcessInfo.processInfo.environment["OFJ_DUO_PREVIEW_SCREEN"] != nil,
                       let sample = allFoods.first(where: { $0.name == "Berry yogurt bowl" }) else { return }
-                foodToEdit = sample
+                selectedLog = .standard(sample)
             }
             #endif
             // Sheet to log a selected food to the selected day's journal

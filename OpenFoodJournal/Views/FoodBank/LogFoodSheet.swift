@@ -83,14 +83,7 @@ struct LogFoodSheet: View {
             isEditing: startsEditing && food.kind == .single
         ))
         _isEditing = State(initialValue: startsEditing && food.kind == .single)
-        let initialDraft = LogFoodEditDraft(food: food)
-        #if DEBUG
-        if startsEditing, ScreenshotConfiguration.isEnabled,
-           ProcessInfo.processInfo.environment["OFJ_DUO_PREVIEW_SCREEN"] == "log-food-discard-menu" {
-            initialDraft.name += " draft"
-        }
-        #endif
-        _draft = State(initialValue: initialDraft)
+        _draft = State(initialValue: LogFoodEditDraft(food: food))
         let clock = Calendar.current.dateComponents([.hour, .minute, .second], from: AppPresentationDate.now)
         _entryDate = State(initialValue: Calendar.current.date(bySettingHour: clock.hour ?? 0,
             minute: clock.minute ?? 0, second: clock.second ?? 0, of: logDate) ?? logDate)
@@ -637,6 +630,12 @@ struct LogFoodSheet: View {
         readingPosition.remember()
         artworkLayout.isLocked = true
         draft = LogFoodEditDraft(food: food)
+        #if DEBUG
+        if ScreenshotConfiguration.isEnabled,
+           ProcessInfo.processInfo.environment["OFJ_DUO_PREVIEW_SCREEN"] == "log-food-discard-menu" {
+            draft.name += " draft"
+        }
+        #endif
         withAnimation(editAnimation) { isEditing = true }
     }
 

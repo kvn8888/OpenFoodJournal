@@ -257,7 +257,7 @@ def main():
                            "--batteryState", "charged", "--batteryLevel", "100"])
         for theme in appearances:
             run(f"appearance-{theme}", ["xcrun", "simctl", "ui", identifier, "appearance", theme])
-            if device_name == "iPhone Duo" and set(selected).issubset({"log-food-expanded-editor", "log-food-discard-menu", "log-food-delete-menu"}):
+            if device_name == "iPhone Duo" and set(selected).issubset({"log-food-art-high", "log-food-expanded-editor", "log-food-discard-menu", "log-food-delete-menu"}):
                 import runpy
                 driver = runpy.run_path(str(Path(__file__).with_name("duo-inner-evidence.py")))
                 driver["capture"](run, temporary, products, identifier, output, diagnostics, selected, theme, manifest)
