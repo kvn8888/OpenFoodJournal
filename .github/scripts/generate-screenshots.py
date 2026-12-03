@@ -23,7 +23,7 @@ INTERACTION_SCREENS = ("assistant-column", "settings-about", "container-list", "
                        "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return",
                        "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe",
-                       "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast", "log-food-micronutrients")
+                       "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast", "log-food-micronutrients", "log-food-expanded-editor")
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPhone Duo", "iPad Pro 13-inch (M5)")
 
 GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
