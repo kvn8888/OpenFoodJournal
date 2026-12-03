@@ -401,6 +401,10 @@ ContentUnavailableView {
 
 ## Form/Input Patterns
 
+### Log Food artwork
+
+Log Food opens 156 pt artwork when the displayed bitmap’s longest side is at least 312 pixels (2× aspect-fit). Read image metadata from the best available inline, staged or verified original data. A 160 px legacy thumbnail, an emoji chosen by the user’s image preference, and the fallback symbol start compact. Keep layout stable after scrolling or entering the editor if an original arrives late. Settings → Appearance → Log Food can enable tapping the artwork or food name to switch sizes for the open sheet. The local preference defaults off.
+
 ### Editable field surfaces
 
 - Use `.ofjEditableField()` for ordinary app-owned text, number, secure, and multiline inputs across the app. It provides the white light-mode surface and fine outline, with adaptive dark-mode and Increased Contrast colors. For a `TextEditor`, hide its scroll-content background so the surface can show through.

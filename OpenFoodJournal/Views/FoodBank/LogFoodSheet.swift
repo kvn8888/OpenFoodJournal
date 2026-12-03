@@ -29,7 +29,9 @@ struct LogFoodSheet: View {
     @State private var entryDate: Date
     @State private var selectedMealType: MealType?
     @State private var didApplyLastUsedServing = false
-    @State private var expanded = false
+    @AppStorage(LogFoodArtworkLayout.manualResizeKey) private var manualResize = false
+    @State private var artworkLayout: LogFoodArtworkLayout
+    private var expanded: Bool { artworkLayout.expanded(manualEnabled: manualResize) }
     @State private var fullIcon: UIImage?
     @State private var headerScroll = LogFoodHeaderScrollState()
     @State private var readingPosition = LogFoodEditReadingPosition()
@@ -88,6 +90,11 @@ struct LogFoodSheet: View {
         startsEditing: Bool = false
     ) {
         self.food = food
+        let artwork = LogFoodArtworkSource(food: food, useGenerated: UserDefaults.standard.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey))
+        _artworkLayout = State(initialValue: LogFoodArtworkLayout(
+            inlinePixels: LogFoodArtworkSource.pixelLength(artwork.inline),
+            isEditing: startsEditing && food.kind == .single
+        ))
         _isEditing = State(initialValue: startsEditing && food.kind == .single)
         _draft = State(initialValue: LogFoodEditDraft(food: food))
         let clock = Calendar.current.dateComponents([.hour, .minute, .second], from: AppPresentationDate.now)
@@ -190,12 +197,9 @@ struct LogFoodSheet: View {
                     CompositeFoodBuilderView(food: food)
                 }
             }
-            .task(id: expandedIconKey) {
-                fullIcon = nil
-                guard expandedIconKey != nil,
-                      let data = try? await nutritionStore.iconStore?.iconOriginal(for: food),
-                      !Task.isCancelled, let image = UIImage(data: data) else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { fullIcon = image }
+            .task(id: artworkSource) { await resolveArtwork(artworkSource) }
+            .onChange(of: manualResize) { _, enabled in
+                if !enabled { artworkLayout.manual = nil }
             }
             .onAppear {
                 applyLastUsedServingIfNeeded()
@@ -273,7 +277,7 @@ struct LogFoodSheet: View {
     // The art extends beneath the glass card; controls and text reserve their
     // actual height. The same artwork stays mounted through both states.
     private static let compactArtSize: CGFloat = 62
-    private static let expandedArtSize: CGFloat = 156
+    private static let expandedArtSize = LogFoodArtworkLayout.expandedSide
 
     // MARK: - Header and Scroll
 
@@ -317,7 +321,7 @@ struct LogFoodSheet: View {
                                 }
                                 .transition(.identity)
                             } else {
-                                headerTapButton
+                                headerIdentity
                                     .frame(height: expandedHeaderHeight)
                                     .transition(.identity)
                             }
@@ -354,6 +358,9 @@ struct LogFoodSheet: View {
 
                 }
                 .accessibilityIdentifier("log-food.scroll")
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { artworkLayout.isLocked = true }
+                }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { _, offset in
@@ -475,7 +482,7 @@ struct LogFoodSheet: View {
             if height > 0 { compactHeaderHeight = height }
         }
         .overlay {
-            if !isEditing { headerTapButton }
+            if !isEditing { headerIdentity }
         }
     }
 
@@ -501,11 +508,25 @@ struct LogFoodSheet: View {
         .multilineTextAlignment(expanded ? .center : .leading)
     }
 
-    private var headerTapButton: some View {
+    @ViewBuilder
+    private var headerIdentity: some View {
+        if manualResize {
+            resizeButton
+        } else {
+            Color.clear
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([food.name, foodBrand].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(expanded ? "log-food.artwork.expanded" : "log-food.artwork.compact")
+        }
+    }
+
+    private var resizeButton: some View {
         Button {
             quantityIsFocused = false
+            artworkLayout.isLocked = true
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.6, bounce: 0.15)) {
-                expanded.toggle()
+                artworkLayout.manual = !expanded
             }
         } label: {
             Color.clear
@@ -518,15 +539,28 @@ struct LogFoodSheet: View {
         .accessibilityIdentifier("log-food.header")
     }
 
-    // No remote request or generation for legacy thumbnail-only foods.
-    private var expandedIconKey: Data? {
-        guard expanded, useGeneratedIconImages || food.normalizedEmoji == nil else { return nil }
-        return food.iconReferenceData ?? food.iconGenerationID.map { Data($0.uuidString.utf8) }
+    private var artworkSource: LogFoodArtworkSource {
+        LogFoodArtworkSource(food: food, useGenerated: useGeneratedIconImages)
+    }
+
+    private func resolveArtwork(_ source: LogFoodArtworkSource) async {
+        fullIcon = nil
+        let inlinePixels = LogFoodArtworkSource.pixelLength(source.inline)
+        guard source.hasOriginal, let bytes = try? await nutritionStore.iconStore?.iconOriginal(for: food),
+              !Task.isCancelled, let image = UIImage(data: bytes) else {
+            if !Task.isCancelled { artworkLayout.resolve(pixels: inlinePixels) }
+            return
+        }
+        let originalPixels = LogFoodArtworkSource.pixelLength(bytes)
+        if originalPixels >= inlinePixels {
+            fullIcon = image
+        }
+        artworkLayout.resolve(pixels: max(inlinePixels, originalPixels))
     }
 
     private func foodArt(size: CGFloat) -> some View {
         LogFoodHeaderIcon(food: food, size: size, useGenerated: useGeneratedIconImages,
-                          fullIcon: expanded ? fullIcon : nil)
+                          fullIcon: fullIcon)
     }
 
     // MARK: - Nutrition
@@ -619,6 +653,7 @@ struct LogFoodSheet: View {
     private func beginEditing() {
         guard food.kind == .single else { showEditFood = true; return }
         readingPosition.remember()
+        artworkLayout.isLocked = true
         draft = LogFoodEditDraft(food: food)
         withAnimation(editAnimation) { isEditing = true }
     }
@@ -1191,11 +1226,10 @@ private struct LogFoodHeaderIcon: View {
 
     var body: some View {
         let thumbnail = food.generatedIconImageData.flatMap { UIImage(data: $0) }
-        let showsImage = (useGenerated || food.normalizedEmoji == nil) && thumbnail != nil
+        let bitmap = fullIcon ?? thumbnail
         ZStack {
-            if showsImage, let thumbnail {
-                Image(uiImage: thumbnail).resizable().scaledToFit().opacity(fullIcon == nil ? 1 : 0)
-                if let fullIcon { Image(uiImage: fullIcon).resizable().scaledToFit().transition(.opacity) }
+            if useGenerated || food.normalizedEmoji == nil, let bitmap {
+                Image(uiImage: bitmap).resizable().scaledToFit()
             } else if let emoji = food.normalizedEmoji {
                 Text(emoji).font(.system(size: size * 0.75))
             } else {
