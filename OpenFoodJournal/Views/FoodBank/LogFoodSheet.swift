@@ -32,6 +32,7 @@ struct LogFoodSheet: View {
     @State private var expanded = false
     @State private var fullIcon: UIImage?
     @State private var headerScroll = LogFoodHeaderScrollState()
+    @State private var compactHeaderHeight: CGFloat = Self.compactArtSize
     @State private var expandedTitleHeight: CGFloat = 52
     @State private var pinnedControlsHeight: CGFloat = 88
     @State private var expandedStepperWidth: CGFloat = 132
@@ -269,7 +270,8 @@ struct LogFoodSheet: View {
     }
 
     // The art extends beneath the glass card; controls and text reserve their
-    // actual height. There is only one visible art layer in each header state.
+    // actual height. The same artwork stays mounted through both states.
+    private static let compactArtSize: CGFloat = 62
     private static let expandedArtSize: CGFloat = 156
 
     // MARK: - Header and Scroll
@@ -294,6 +296,7 @@ struct LogFoodSheet: View {
     private var scrollBody: some View {
         GeometryReader { viewport in
             ZStack(alignment: .top) {
+                headerArtwork(viewportWidth: viewport.size.width)
                 if expanded && !isEditing {
                     expandedPinnedHeader
                         .transition(.identity)
@@ -382,43 +385,49 @@ struct LogFoodSheet: View {
         }
     }
 
-    private var expandedPinnedHeader: some View {
-        VStack(spacing: OFJSpace.s8) {
-            VStack(spacing: OFJSpace.s3) {
-                Text(food.name)
-                    .font(.title.weight(.bold))
-                    .lineLimit(2)
-                    .truncationMode(.tail)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
-                if let brand = foodBrand {
-                    Text(brand)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                if height > 0 { expandedTitleHeight = height }
-            }
-            .modifier(LogFoodPinnedNameMotion(scroll: headerScroll))
-
-            Color.clear.frame(height: expandedArtRowHeight)
-                .overlay(alignment: .top) {
-                    let art = foodArt(size: Self.expandedArtSize)
-                    art.background {
-                        // Keep the existing image glow; it is art, not a
-                        // simulation of Liquid Glass.
-                        art.scaleEffect(1.16).blur(radius: 35).opacity(0.55)
-                    }
-                    .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .frame)
-                    .modifier(LogFoodPinnedArtMotion(scroll: headerScroll, artHeight: Self.expandedArtSize))
-                }
+    private func headerArtwork(viewportWidth: CGFloat) -> some View {
+        let large = expanded && !isEditing
+        let art = foodArt(size: Self.expandedArtSize)
+        let scale = large ? 1 : Self.compactArtSize / Self.expandedArtSize
+        let top = large ? expandedTitleHeight + OFJSpace.s8 : (compactHeaderHeight - Self.compactArtSize) / 2
+        // Animate one image between the leading row slot and the center of the sheet.
+        // Drawing behind the scroll view lets the nutrition card pass over the pinned art.
+        return art.background {
+            art.scaleEffect(1.16).blur(radius: 35).opacity(large ? 0.55 : 0)
         }
+        .scaleEffect(scale, anchor: .top)
+        .modifier(LogFoodArtScrollMotion(scroll: headerScroll, expanded: large, artHeight: Self.expandedArtSize))
+        .frame(width: large ? viewportWidth : Self.compactArtSize + 2 * OFJSpace.s16)
+        .offset(y: top + OFJSpace.s12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var expandedPinnedHeader: some View {
+        VStack(spacing: OFJSpace.s3) {
+            Text(food.name)
+                .font(.title.weight(.bold))
+                .lineLimit(2)
+                .truncationMode(.tail)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
+            if let brand = foodBrand {
+                Text(brand)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if height > 0 { expandedTitleHeight = height }
+        }
+        .modifier(LogFoodPinnedNameMotion(scroll: headerScroll))
         .padding(.horizontal, OFJSpace.s16)
         .padding(.top, OFJSpace.s12)
         .allowsHitTesting(false)
@@ -427,9 +436,7 @@ struct LogFoodSheet: View {
 
     private var headerSection: some View {
         HStack(spacing: OFJSpace.s12) {
-            foodArt(size: 62)
-                .matchedGeometryEffect(id: "icon", in: headerGeometry, properties: .frame)
-                .accessibilityHidden(true)
+            Color.clear.frame(width: Self.compactArtSize, height: Self.compactArtSize)
             VStack(alignment: .leading, spacing: OFJSpace.s3) {
                 if isEditing {
                     TextField("Food name", text: $draft.name)
@@ -467,6 +474,9 @@ struct LogFoodSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if height > 0 { compactHeaderHeight = height }
+        }
         .overlay {
             if !isEditing { headerTapButton }
         }
