@@ -140,6 +140,7 @@ struct SettingsHubAppearancePage: View {
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Environment(\.journalPalette) private var palette
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue = OFJAccentTheme.defaultTheme.rawValue
+    @AppStorage(LogFoodArtworkLayout.manualResizeKey) private var manualArtworkResize = false
     @AppStorage(FoodCollectionName.usePantryKey) private var usePantry = FoodCollectionName.defaultUsePantry
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) private var showFoodImages = JournalAppearanceSettings.defaultShowFoodImages
 
@@ -176,6 +177,10 @@ struct SettingsHubAppearancePage: View {
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                     .accessibilityIdentifier("settings.hub.accent.\(theme.rawValue)")
                 }
+            }
+
+            SettingsHubModule("Log Food", footer: "Larger food images open expanded. Turn this on to switch sizes by tapping the image or name.") {
+                SettingsHubToggleRow(icon: .image, title: "Tap to resize food artwork", isOn: $manualArtworkResize, identifier: "settings.hub.artwork-resize")
             }
 
             SettingsHubModule("Collection name", footer: "Changes the collection name on this device. Your saved foods stay the same.") {
