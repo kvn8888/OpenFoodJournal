@@ -183,7 +183,7 @@ def main():
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
-    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s in ("scan-add-angle", "log-food", "assistant", "assistant-column")) for s in selected):
+    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s in ("scan-add-angle", "log-food", "log-food-expanded-editor", "assistant", "assistant-column")) for s in selected):
         raise ValueError("Select Settings, What’s New, Assistant, Log Food or scan-add-angle routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"
