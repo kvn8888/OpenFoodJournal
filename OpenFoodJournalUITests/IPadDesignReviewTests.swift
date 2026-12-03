@@ -55,7 +55,7 @@ final class IPadDesignReviewTests: XCTestCase {
             let log = shelf.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Log '")).firstMatch
             if log.waitForExistence(timeout: 3) {
                 log.tap()
-                if app.buttons["log-food.header"].firstMatch.waitForExistence(timeout: 8) {
+                if app.buttons["log-food.close"].firstMatch.waitForExistence(timeout: 8) {
                     hold(1.6)
                     capture("a1-06-shelf-log-sheet")
                     app.buttons["log-food.close"].firstMatch.tap()
@@ -90,7 +90,7 @@ final class IPadDesignReviewTests: XCTestCase {
             XCTFail("Saved Foods fixture row missing")
         }
         tap(id: "food-bank.preview.log")
-        if app.buttons["log-food.header"].firstMatch.waitForExistence(timeout: 8) {
+        if app.buttons["log-food.close"].firstMatch.waitForExistence(timeout: 8) {
             hold(1.4)
             app.buttons["log-food.close"].firstMatch.tap()
             hold(1.0)

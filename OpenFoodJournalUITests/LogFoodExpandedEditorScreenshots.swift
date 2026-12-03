@@ -30,6 +30,8 @@ extension ScreenshotTests {
         let kcal = app.staticTexts["kcal"].firstMatch
         let scroll = app.scrollViews["log-food.scroll"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertEqual(header.label, "Show larger food image")
+        header.tap()
         XCTAssertEqual(header.label, "Show smaller food image")
         let initialHeader = header.frame
         let initialKcalY = kcal.frame.midY
