@@ -51,7 +51,9 @@ enum ScreenshotConfiguration {
         // Explicit values make fresh and repeated launches produce the same UI.
         defaults.set(false, forKey: "healthkit.enabled")
         defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
-        defaults.set(true, forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
+        let environment = ProcessInfo.processInfo.environment
+        defaults.set(environment["OFJ_FIXTURE_ART_RESOLUTION"] != "emoji", forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
+        defaults.set(environment["OFJ_FIXTURE_ART_TAP"] == "1", forKey: LogFoodArtworkLayout.manualResizeKey)
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)
         defaults.set(FoodCollectionName.defaultUsePantry, forKey: FoodCollectionName.usePantryKey)
         defaults.set(JournalPalette().encoded, forKey: JournalPalette.storageKey)
@@ -102,12 +104,20 @@ enum ScreenshotFixtures {
             (610, 44, 68, 18, 420), (160, 20, 12, 3, 170),
             (520, 42, 20, 30, 350), (84, 1, 21, 0.5, 148),
         ]
+        let artwork = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ART_RESOLUTION"]
+        let photo = artwork.flatMap { kind in
+            AssistantComposerDemo.sampleImage(index: 0).pngData().flatMap {
+                AssistantPhotoCache.jpeg($0, pixels: kind == "legacy" ? 160 : 512, quality: 0.9)
+            }
+        }
         var foods: [SavedFood] = []
         for index in foodNames.indices {
             let values = nutrition[index]
+            let fixturePhoto = index == 0 ? photo : nil
             let food = SavedFood(
                 id: id(index + 1), name: foodNames[index], emoji: emojis[index],
-                generatedIconImageData: icon(emojis[index]), generatedIconImageMimeType: "image/png",
+                generatedIconImageData: fixturePhoto ?? icon(emojis[index]),
+                generatedIconImageMimeType: fixturePhoto == nil ? "image/png" : "image/jpeg",
                 generatedIconImageUpdatedAt: date, createdAt: date.addingTimeInterval(-Double(index) * 60),
                 calories: values.0, protein: values.1, carbs: values.2, fat: values.3,
                 micronutrients: ["fiber": .init(value: 5, unit: "g"),

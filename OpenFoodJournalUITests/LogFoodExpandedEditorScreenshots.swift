@@ -5,10 +5,12 @@ extension ScreenshotTests {
     func captureExpandedEditor(in app: XCUIApplication, capture: (String) -> Void) {
         app.terminate()
         app.launchEnvironment["OFJ_FIXTURE_LOG_FOOD_PASS2"] = "1"
+        app.launchEnvironment["OFJ_FIXTURE_ART_TAP"] = "1"
         app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         app.launch()
         defer {
             app.terminate()
+            app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ART_TAP")
             app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_LOG_FOOD_PASS2")
             if ProcessInfo.processInfo.environment["OFJ_SCREENSHOT_RECORD_VIDEO"] != "1" {
                 app.launchEnvironment.removeValue(forKey: "OFJ_RECORD_MOTION")
