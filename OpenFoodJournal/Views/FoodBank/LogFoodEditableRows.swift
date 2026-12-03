@@ -19,6 +19,7 @@ struct LogFoodEditableRows<Rows: View>: View {
             .environment(\.defaultMinListRowHeight, 44)
             .scrollContentBackground(.hidden)
             .scrollDisabled(true)
+            .scrollDismissesKeyboard(.never)
             // Let the sheet own vertical scrolling. Measure the actual list for
             // Dynamic Type, editable unit descriptions, and inserted/deleted rows.
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
