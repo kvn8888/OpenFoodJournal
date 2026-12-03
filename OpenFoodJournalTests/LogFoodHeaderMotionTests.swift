@@ -11,6 +11,16 @@ struct LogFoodHeaderMotionTests {
         #expect(LogFoodHeaderMotion.controlsOffset(offset: 0) == 0)
     }
 
+    @Test func editorScrollingPreservesTheLoggingToolbarUntilTheReturnFinishes() {
+        let scroll = LogFoodHeaderScrollState()
+        scroll.update(offset: 80)
+        scroll.update(offset: 0, updatesLoggingTitle: false)
+        #expect(scroll.offset == 0)
+        #expect(scroll.showsToolbarIdentity)
+        scroll.update(offset: 0)
+        #expect(!scroll.showsToolbarIdentity)
+    }
+
     @Test func scrollingUpCrossfadesWithoutStretching() {
         #expect(LogFoodHeaderMotion.titleProgress(offset: 32) == 0.5)
         #expect(LogFoodHeaderMotion.titleProgress(offset: 100) == 1)

@@ -9,8 +9,9 @@ final class LogFoodHeaderScrollState {
     private(set) var offset: CGFloat = 0
     private(set) var showsToolbarIdentity = false
 
-    func update(offset: CGFloat) {
+    func update(offset: CGFloat, updatesLoggingTitle: Bool = true) {
         self.offset = offset
+        guard updatesLoggingTitle else { return }
         let visible = offset > 1
         if showsToolbarIdentity != visible { showsToolbarIdentity = visible }
     }
