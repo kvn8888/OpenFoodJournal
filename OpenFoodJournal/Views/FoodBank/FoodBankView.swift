@@ -963,6 +963,7 @@ private struct FoodBankBrandManagerView: View {
                         }
 
                         TextField("Target brand", text: $targetBrand)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.words)
                     }
 

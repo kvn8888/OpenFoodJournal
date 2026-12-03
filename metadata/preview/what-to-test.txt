@@ -1,4 +1,9 @@
-Edit Food — Liquid Glass Assistant hint
-Where: In OFJ Preview, open Saved Foods (or Pantry), choose a single food and open Log Food. Tap the pencil to enter Edit Food. The hint appears above Save Changes if you haven’t dismissed it or used Ask Assistant on this installation.
-Test: With the hint visible, switch between light and dark appearance and compare it with the nutrition card behind it. Scroll the fields outside the hint and check that Save Changes stays reachable. If you use larger text or Reduce Transparency, check the hint with your usual settings. When finished, tap its close button and reopen Edit Food.
-Expected: The hint has the same rounded Liquid Glass treatment as the nutrition card. Its message wraps at your system text size, and Ask Assistant and the close button remain legible. Once dismissed, the hint stays dismissed.
+Editable fields across Open Food Journal
+Where: In OFJ Preview, open Saved Foods (or Pantry), select a food and tap the edit pencil. Also open Journal → Manual Entry, Containers → Start Tracking, and Settings → Goals & Meals.
+Test: Edit a food name, micronutrient amount and unit, enter a starting container weight, then edit a daily calorie goal. Check the fields with the keyboard open and dismissed. Repeat in dark mode, with larger text, or with Increase Contrast.
+Expected: Editable values have a white surface with a fine outline in light mode. Fixed grams stay beside their number, the weight-and-unit group has one boundary, and keyboard entry and focus continue to work. Dark-mode fields adapt to the system appearance.
+
+Multiline text and credentials
+Where: Open Settings → AI & Models → Assistant → Instructions. For a masked field, open a provider’s credential editor using a disposable test credential.
+Test: Type multiple lines, scroll, move the cursor and dismiss the keyboard. Enter a temporary character into the secure field, then leave without saving it.
+Expected: The editors use the same outlined treatment, instruction text still scrolls, and credentials stay masked.

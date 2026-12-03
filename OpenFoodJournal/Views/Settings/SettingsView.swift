@@ -269,14 +269,17 @@ struct SettingsView: View {
                         }
 
                         TextField("Lite / label model", text: $openRouterLiteModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
                         TextField("Pro / estimate model", text: $openRouterProModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
                         TextField("Food emoji model", text: $openRouterEmojiModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
@@ -293,14 +296,17 @@ struct SettingsView: View {
                         openAICompatibleEndpointRows
 
                         TextField("Lite / label model", text: $openAICompatibleLiteModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
                         TextField("Pro / estimate model", text: $openAICompatibleProModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
                         TextField("Food emoji model", text: $openAICompatibleEmojiModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
@@ -352,9 +358,11 @@ struct SettingsView: View {
                         assistantTierPicker
 
                         TextField("Lite Assistant model", text: $openRouterLiteModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         TextField("Pro Assistant model", text: $openRouterProModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Picker("OpenRouter Route", selection: $openRouterRoutingModeRawValue) {
@@ -373,6 +381,7 @@ struct SettingsView: View {
                         )
 
                         TextField("https://resource.openai.azure.com", text: $azureEndpoint)
+                            .ofjEditableField()
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -404,9 +413,11 @@ struct SettingsView: View {
                         )
                         assistantTierPicker
                         TextField("Fast model slug", text: $openAIFastModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         TextField("Smart model slug", text: $openAISmartModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Link(destination: URL(string: "https://platform.openai.com/api-keys")!) {
@@ -423,9 +434,11 @@ struct SettingsView: View {
                         )
                         assistantTierPicker
                         TextField("Fast model slug", text: $anthropicFastModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         TextField("Smart model slug", text: $anthropicSmartModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Link(destination: URL(string: "https://console.anthropic.com/settings/keys")!) {
@@ -441,6 +454,7 @@ struct SettingsView: View {
                             account: KeychainService.museSparkAPIKeyAccount
                         )
                         TextField("Model slug", text: $museSparkModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Link(destination: URL(string: "https://dev.meta.ai")!) {
@@ -451,9 +465,11 @@ struct SettingsView: View {
                         openAICompatibleEndpointRows
                         assistantTierPicker
                         TextField("Fast model slug", text: $openAICompatibleFastModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         TextField("Smart model slug", text: $openAICompatibleSmartModel)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
@@ -670,6 +686,7 @@ struct SettingsView: View {
                                       input: $openAIAPIKeyInput, hasKey: $hasOpenAIAPIKey,
                                       account: KeychainService.openAIAPIKeyAccount)
                             TextField("Image model", text: $openAIImageModel)
+                                .ofjEditableField()
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                         }
@@ -677,6 +694,7 @@ struct SettingsView: View {
                             openAICompatibleEndpointRows
 
                             TextField("Image model slug", text: $openAICompatibleImageModel)
+                                .ofjEditableField()
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                         }
@@ -1149,6 +1167,7 @@ struct SettingsView: View {
         )
 
         TextField("https://api.meta.ai/v1", text: $openAICompatibleBaseURL)
+            .ofjEditableField()
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -1192,10 +1211,12 @@ struct SettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("\(model.displayName) base model slug", text: modelSlug)
+                .ofjEditableField()
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("settings.azure-model.\(model.rawValue)")
             TextField("\(model.displayName) deployment name", text: deployment)
+                .ofjEditableField()
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
 
@@ -1397,6 +1418,7 @@ struct SettingsView: View {
         } else {
             HStack {
                 SecureField(placeholder, text: input)
+                    .ofjEditableField()
                     .textContentType(.password)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)

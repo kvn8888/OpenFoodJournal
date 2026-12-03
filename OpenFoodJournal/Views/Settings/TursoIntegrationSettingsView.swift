@@ -62,11 +62,13 @@ struct TursoIntegrationSettingsView: View {
                 .disabled(isDeveloperBuild)
 
                 TextField("libsql://your-db.turso.io", text: $databaseURLInput)
+                    .ofjEditableField()
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
 
                 SecureField("Turso database auth token", text: $authTokenInput)
+                    .ofjEditableField()
                     .textContentType(.password)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

@@ -401,6 +401,12 @@ ContentUnavailableView {
 
 ## Form/Input Patterns
 
+### Editable field surfaces
+
+- Use `.ofjEditableField()` for ordinary app-owned text, number, secure, and multiline inputs across the app. It provides the white light-mode surface and fine outline, with adaptive dark-mode and Increased Contrast colors. For a `TextEditor`, hide its scroll-content background so the surface can show through.
+- Apply `.ofjFieldSurface(cornerRadius:)` around an existing padded input or a compound weight-and-unit control. Preserve the one outline or system glass silhouette of the Log Food minus/value/plus control. Keep the native editing view, focus chain, numeric selection, Dynamic Type, password masking, and keyboard actions intact.
+- System search, fields inside system alerts, and the integrated Assistant and camera/lightbox composers inherit their host's presentation. Show the owner any proposed new exception. Date, time, and unit pickers are selectors with their own design review.
+
 ### Numeric Text Fields
 ```swift
 // Always use text-backed fields to avoid cursor-jump artifacts
@@ -522,7 +528,7 @@ The native Containers sheet retains its system title spacing and shows the nativ
 
 ### Start Tracking
 
-Pick a Food presents a separate Start Tracking sheet above the picker, with a native X dismissal; the picker stays mounted with its previous search/scroll state. Successful tracking/logging dismisses the child then the picker. Direct preselected entry points (completed container or scan) open the form without an intermediate picker. The compact header reuses the shared food summary row: icon/calories on the left, brand/name in the middle, known editable serving weight on the right; no divider, shelf suffix, serving subheading, or Change button. Unknown mass stays blank/unknown (no 1:1 guess). The existing form, weight methods and validation remain, with lighter native system fill for the numeric fields.
+Pick a Food presents a separate Start Tracking sheet above the picker, with a native X dismissal; the picker stays mounted with its previous search/scroll state. Successful tracking/logging dismisses the child then the picker. Direct preselected entry points (completed container or scan) open the form without an intermediate picker. The compact header reuses the shared food summary row: icon/calories on the left, brand/name in the middle, known editable serving weight on the right; no divider, shelf suffix, serving subheading, or Change button. Unknown mass stays blank/unknown (no 1:1 guess). The existing form, weight methods and validation remain, with the shared outlined surface around the editable weight and its unit.
 
 ### Containers picker
 

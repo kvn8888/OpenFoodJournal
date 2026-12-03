@@ -205,7 +205,9 @@ struct NutritionCalculatorEditorView: View {
     private var identitySection: some View {
         Section("Identity") {
             TextField("Restaurant or brand", text: $name)
+                .ofjEditableField()
             TextField("Brand note (optional)", text: $brand)
+                .ofjEditableField()
         }
     }
 
@@ -361,6 +363,7 @@ struct NutritionCalculatorBuildView: View {
     private var summarySection: some View {
         Section("Build") {
             TextField("Logged meal name", text: $buildName)
+                .ofjEditableField()
 
             Picker("Meal", selection: mealTypeBinding) {
                 ForEach(MealType.allCases) { meal in
@@ -670,7 +673,9 @@ private struct CalculatorIngredientEditorSheet: View {
             Form {
                 Section("Ingredient") {
                     TextField("Ingredient name", text: $name)
+                        .ofjEditableField()
                     TextField("Note (optional)", text: $note)
+                        .ofjEditableField()
                 }
 
                 nutritionImportSection
@@ -1036,6 +1041,7 @@ private struct CalculatorPortionEditorSheet: View {
             Form {
                 Section("Portion") {
                     TextField("Portion name", text: $label)
+                        .ofjEditableField()
                     macroField("Calories", text: $caloriesText, unit: "cal")
                     macroField("Protein", text: $proteinText, unit: "g")
                     macroField("Carbs", text: $carbsText, unit: "g")
@@ -1046,13 +1052,16 @@ private struct CalculatorPortionEditorSheet: View {
                     ForEach($micronutrients) { $micro in
                         HStack {
                             TextField("Name", text: $micro.name)
+                                .ofjEditableField()
                             OFJNumericTextField(
                                 placeholder: "Value",
                                 text: $micro.valueText,
                                 textAlignment: .right
                             )
+                                .ofjEditableField()
                                 .frame(width: 72)
                             TextField("Unit", text: $micro.unit)
+                                .ofjEditableField()
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 52)
                         }
@@ -1115,6 +1124,7 @@ private struct CalculatorPortionEditorSheet: View {
                 text: text,
                 textAlignment: .right
             )
+                .ofjEditableField()
                 .frame(width: 90)
             Text(unit)
                 .foregroundStyle(.secondary)
