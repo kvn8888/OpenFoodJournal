@@ -7,26 +7,27 @@ import UIKit
 final class LogFoodEditReadingPosition {
     fileprivate weak var marker: UIView?
     private var savedTop: CGFloat?
-    private var restoring = false
+    private(set) var isRestoring = false
 
     func remember() {
         guard let marker, let window = marker.window else { return }
         savedTop = marker.convert(.zero, to: window).y
-        restoring = false
+        isRestoring = false
     }
 
     func willReturnToLogging() {
-        restoring = savedTop != nil
+        isRestoring = savedTop != nil
     }
 
     fileprivate func restoreAfterLayout() {
-        guard restoring, let savedTop else { return }
-        restoring = false
+        guard isRestoring, let savedTop else { return }
         self.savedTop = nil
         // The representable updates before SwiftUI has applied the card's new frame.
         DispatchQueue.main.async { [weak marker] in
-            guard let marker, let window = marker.window,
-                  let scroll = sequence(first: marker, next: \.superview).first(where: { $0 is UIScrollView }) as? UIScrollView else { return }
+            defer { self.isRestoring = false }
+            guard let marker, let window = marker.window else { return }
+            let ancestors = sequence(first: marker, next: \.superview)
+            guard let scroll = ancestors.first(where: { $0 is UIScrollView }) as? UIScrollView else { return }
             window.layoutIfNeeded()
             let delta = marker.convert(.zero, to: window).y - savedTop
             guard abs(delta) > 0.5 else { return }

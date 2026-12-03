@@ -348,7 +348,9 @@ struct LogFoodSheet: View {
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { _, offset in
-                    headerScroll.update(offset: offset)
+                    // Keep the logging toolbar in its original configuration
+                    // until the card is back under that same toolbar.
+                    headerScroll.update(offset: offset, updatesLoggingTitle: !isEditing && !readingPosition.isRestoring)
                     if expanded && offset >= OFJSpace.s40 && quantityIsFocused {
                         quantityIsFocused = false
                     }
