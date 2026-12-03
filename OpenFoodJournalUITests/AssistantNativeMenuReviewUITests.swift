@@ -42,7 +42,7 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         let add = app.buttons["assistant.attach"]
         let removeAttachment = app.buttons["assistant.attachment.remove"].firstMatch
         let sentPhoto = app.descendants(matching: .any)["assistant.temporary.photo"].firstMatch
-        let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
+        let notice = app.staticTexts["assistant.temporary.disclosure"]
         let historyRows = app.buttons.matching(identifier: "assistant.sidebar.thread")
 
         XCTAssertTrue(normalTitle.waitForExistence(timeout: 10))
@@ -77,6 +77,9 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertEqual(input.value as? String, question)
         XCTAssertTrue(removeAttachment.exists)
+        XCTAssertTrue(notice.label.contains("OFJ doesn’t save this chat."))
+        XCTAssertLessThanOrEqual(notice.frame.maxY, composer.frame.minY,
+                                 "The privacy disclosure must be readable above the photo composer.")
         captureTemporaryGallery("assistant-temporary-inline", app)
 
         app.buttons["assistant.send"].tap()
@@ -124,7 +127,7 @@ final class AssistantNativeMenuReviewUITests: XCTestCase {
         app.buttons["assistant.sidebar.close"].tap()
         XCTAssertTrue(input.waitForExistence(timeout: 10))
         toggle.tap()
-        let notice = app.staticTexts["This chat won’t appear in OFJ history or iCloud."]
+        let notice = app.staticTexts["assistant.temporary.disclosure"]
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         input.tap()
         input.typeText(privateDraft)

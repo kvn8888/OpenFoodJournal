@@ -38,22 +38,11 @@ struct AssistantTemporaryTranscript: View {
 
     private var header: some View {
         VStack(spacing: OFJSpace.s8) {
-            if isEmpty {
-                ContentUnavailableView {
-                    Label("Temporary Chat", systemImage: "eye.slash")
-                        .accessibilityIdentifier("assistant.temporary.indicator")
-                } description: {
-                    Text("This chat won’t appear in OFJ history or iCloud.")
-                }
-                .padding(.top, 40)
-            }
             HStack {
-                if !isEmpty {
-                    Label("Temporary Chat", systemImage: "eye.slash")
-                        .font(.caption.weight(.semibold))
-                        .accessibilityIdentifier("assistant.temporary.indicator")
-                    Spacer()
-                }
+                Label("Temporary Chat", systemImage: "eye.slash")
+                    .font(isEmpty ? .headline : .caption.weight(.semibold))
+                    .accessibilityIdentifier("assistant.temporary.indicator")
+                Spacer()
                 Button {
                     showsAbout.toggle()
                 } label: {
@@ -65,8 +54,15 @@ struct AssistantTemporaryTranscript: View {
                 .accessibilityLabel("About Temporary Chat")
             }
             .foregroundStyle(.secondary)
+            if isEmpty {
+                Text("Messages and attachments go to \(session.providerName). OFJ doesn’t save this chat.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("assistant.temporary.disclosure")
+            }
             if showsAbout {
-                Text("Your messages and attachments go to \(session.providerName), whose own data policy applies. OFJ keeps the conversation in memory until you end Temporary Chat, leave Assistant or background the app.")
+                Text("Your provider’s data policy applies. Ending Temporary Chat, leaving Assistant or backgrounding the app clears the conversation from OFJ’s memory.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
