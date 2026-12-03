@@ -291,8 +291,8 @@ struct MacrosApp: App {
         OFJAccentTheme.resolved(from: accentThemeRawValue)
     }
 
-    var body: some Scene {
-        WindowGroup {
+    private var rootView: some View {
+        Group {
             if hasCompletedOnboarding {
                 ContentView()
                     .cursorAtEnd()
@@ -376,6 +376,12 @@ struct MacrosApp: App {
                     .environment(offService)
                     .environment(savedPrompts)
             }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            rootView.ofjToastHost(accentTheme: accentTheme)
         }
         .onChange(of: scenePhase) { _, phase in
             if !isTestMode && phase == .active {
