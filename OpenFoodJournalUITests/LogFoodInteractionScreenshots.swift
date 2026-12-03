@@ -5,6 +5,7 @@ import XCTest
 /// toast window, against an independent in-memory fixture. This never sends a
 /// request to Assistant or modifies the user's saved foods.
 extension ScreenshotTests {
+    static let artworkTravelScreens: Set<String> = ["log-food-expanded", "log-food-scrolled"]
     static let logFoodInteractionScreens: Set<String> = [
         "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast",
         "log-food-micronutrients", "log-food-discard-menu", "log-food-delete-menu"
@@ -47,6 +48,7 @@ extension ScreenshotTests {
             return
         }
         app.terminate()
+        app.launchEnvironment["OFJ_FIXTURE_ART_TAP"] = Self.artworkTravelScreens.isDisjoint(with: screens) ? nil : "1"
         app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ACCENT_THEME")
         app.launchEnvironment["OFJ_FIXTURE_LOG_FOOD_PASS2"] = "1"
         app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
@@ -93,7 +95,6 @@ extension ScreenshotTests {
         waitForTap(food)
         app.openGalleryLogFood(food)
         waitForTap(close)
-        waitForTap(header)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))
         let originalName = "Berry yogurt bowl"
 
@@ -126,7 +127,8 @@ extension ScreenshotTests {
             close.tap()
         }
 
-        if screens.contains("log-food-expanded") || screens.contains("log-food-scrolled") {
+        if !Self.artworkTravelScreens.isDisjoint(with: screens) {
+            waitForTap(header)
             header.tap()
             waitForLabel(header, containing: "Show smaller food image")
             settle()
