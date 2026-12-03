@@ -13,7 +13,8 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "container-list", "container-list-accent", "container-start", "assistant-column", "assistant-serving-error",
+        let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
+        let supported = galleryScreens.union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -29,10 +30,10 @@ final class ScreenshotTests: XCTestCase {
             app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         }
         app.launchEnvironment["TZ"] = "UTC"
-        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-list-accent") || screens.contains("container-start") {
+        if screens.contains("container-picker") || !screens.isDisjoint(with: containerForms) {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_PICKER"] = "1"
         }
-        if screens.contains("container-list") || screens.contains("container-list-accent") || screens.contains("container-start") {
+        if !screens.isDisjoint(with: containerForms) {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_LIST"] = "1"
         }
         if screens.contains("assistant-serving-error") {
@@ -114,16 +115,32 @@ final class ScreenshotTests: XCTestCase {
             return start
         }
 
-        if screens.contains("container-picker") || screens.contains("container-list") || screens.contains("container-start") {
+        if !screens.isDisjoint(with: ["container-picker", "container-list", "container-weigh", "container-start"]) {
             let start = openContainers()
-            if screens.contains("container-list") {
+            if screens.contains("container-list") || screens.contains("container-weigh") {
                 let weigh = app.buttons["container.weigh.00000000-0000-4000-8000-000000003000"]
                 let completed = app.buttons["container.completed.00000000-0000-4000-8000-000000003001"]
                 XCTAssertTrue(weigh.waitForExistence(timeout: 10))
                 XCTAssertTrue(completed.waitForExistence(timeout: 10))
-                capture("container-list")
+                if screens.contains("container-list") { capture("container-list") }
                 weigh.tap()
                 XCTAssertTrue(app.navigationBars["Complete Container"].waitForExistence(timeout: 10))
+                if screens.contains("container-weigh") {
+                    let weight = app.textFields.firstMatch
+                    XCTAssertTrue(weight.waitForExistence(timeout: 10))
+                    XCTAssertTrue(weight.isHittable)
+                    weight.tap()
+                    weight.typeText("400")
+                    XCTAssertEqual(weight.value as? String, "400")
+                    let done = app.buttons["Done"].firstMatch
+                    if done.exists && done.isHittable { done.tap() }
+                    let calculate = app.buttons["Calculate"]
+                    XCTAssertTrue(calculate.isEnabled)
+                    capture("container-weigh")
+                    calculate.tap()
+                    XCTAssertTrue(app.staticTexts["100g"].waitForExistence(timeout: 10),
+                                  "The 500 g fixture should now show 100 g consumed.")
+                }
                 app.buttons["Cancel"].tap()
                 XCTAssertTrue(start.waitForExistence(timeout: 10))
                 completed.tap()
@@ -282,13 +299,14 @@ final class ScreenshotTests: XCTestCase {
             if screens.contains("settings") { capture("settings") }
 
             // Modular Hub pages (Debug and Preview builds).
-            func openHub(_ identifier: String, title: String, screen: String) {
+            func openHub(_ identifier: String, title: String, screen: String, verify: () -> Void = {}) {
                 let row = app.descendants(matching: .any)[identifier]
                 for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
                 XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing \(identifier)")
                 row.tap()
                 XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
                 capture(screen)
+                verify()
                 app.navigationBars[title].buttons.element(boundBy: 0).tap()
                 XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
             }
@@ -296,7 +314,17 @@ final class ScreenshotTests: XCTestCase {
                 openHub("settings.hub.ai", title: "AI & Models", screen: "settings-ai")
             }
             if screens.contains("settings-goals") {
-                openHub("settings.hub.goals", title: "Goals & Meals", screen: "settings-goals")
+                openHub("settings.hub.goals", title: "Goals & Meals", screen: "settings-goals") {
+                    let calories = app.textFields.firstMatch
+                    XCTAssertTrue(calories.isHittable)
+                    let original = (calories.value as? String ?? "").filter(\.isNumber)
+                    XCTAssertFalse(original.isEmpty)
+                    calories.tap()
+                    calories.typeText("1850")
+                    XCTAssertEqual((calories.value as? String)?.filter(\.isNumber), "1850")
+                    calories.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + original)
+                    XCTAssertEqual((calories.value as? String)?.filter(\.isNumber), original)
+                }
             }
             if screens.contains("settings-appearance") {
                 openHub("settings.hub.appearance", title: "Appearance", screen: "settings-appearance")
