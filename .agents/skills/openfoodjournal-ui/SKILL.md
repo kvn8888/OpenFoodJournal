@@ -433,6 +433,8 @@ TextField("Calories", text: $caloriesText)
 ```
 
 ### Picker Styles
+
+Log Food places its native compact date/time picker and Meal menu on a solid `.secondarySystemGroupedBackground` card. Use the existing card radius. The nutrition summary uses regular Liquid Glass. The grouped card lets iOS draw its standard compact picker in either appearance.
 | Style | Use Case |
 |-------|----------|
 | `.pickerStyle(.menu)` | Compact inline (meal type in cards) |

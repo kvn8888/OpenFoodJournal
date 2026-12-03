@@ -7,3 +7,8 @@ Edit Food — return to logging after Save Changes
 Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.
 Test: Save an edit to a test food. Repeat with a second edit and choose Discard Changes from the close button. Watch the area between Micronutrients and the serving stepper. Then expand Micronutrients yourself, enter Edit Food again and save.
 Expected: When the section started closed, its rows and bars clear as the stepper returns. It stays open when you opened it yourself. Your saved values appear in Log Food.
+
+Log Food — Meal and Date
+Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food and open Log Food. On iPad, tap Log in its detail.
+Test: In light appearance, compare the Meal and Date card with the nutrition summary above it. Tap the date to choose another day, tap the time to change it, then choose a meal. Repeat in dark appearance.
+Expected: Meal and Date share a solid system card. The date and time have a light gray fill on white in light appearance and adapt to dark appearance. Each picker shows your selection when it closes, and the Add button names the selected meal. Nutrition keeps its Liquid Glass appearance.

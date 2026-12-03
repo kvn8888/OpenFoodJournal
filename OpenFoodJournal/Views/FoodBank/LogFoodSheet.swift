@@ -548,7 +548,7 @@ struct LogFoodSheet: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .modifier(NutritionSurface())
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: OFJRadius.card))
     }
 
     private func detailRow(_ title: String, value: String) -> some View {
