@@ -33,8 +33,21 @@ extension ScreenshotTests {
         XCTAssertEqual(header.label, "Show larger food image")
         header.tap()
         XCTAssertEqual(header.label, "Show smaller food image")
+        // The header's spring and the scroll view's deceleration can still be
+        // moving when the accessibility label changes. Compare resting frames.
+        func restingCalorieLabelY() -> CGFloat {
+            var previous = kcal.frame.midY
+            for _ in 0..<10 {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+                let current = kcal.frame.midY
+                if abs(current - previous) < 0.25 { return current }
+                previous = current
+            }
+            XCTFail("The calorie label did not settle before measuring its position.")
+            return previous
+        }
+        let initialKcalY = restingCalorieLabelY()
         let initialHeader = header.frame
-        let initialKcalY = kcal.frame.midY
 
         func scrollDownPage() {
             let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.57))
@@ -64,13 +77,13 @@ extension ScreenshotTests {
         submit.tap()
         XCTAssertTrue(header.waitForExistence(timeout: 10))
         XCTAssertEqual(header.label, "Show smaller food image")
-        XCTAssertEqual(kcal.frame.midY, initialKcalY, accuracy: 5)
+        XCTAssertEqual(restingCalorieLabelY(), initialKcalY, accuracy: 5)
         XCTAssertTrue((header.value as? String)?.contains("UAT") == true)
         XCTAssertTrue(increment.isHittable)
 
         // Start partway down and leave the editor at a different offset.
         scrollDownPage()
-        let scrolledY = kcal.frame.midY
+        let scrolledY = restingCalorieLabelY()
         XCTAssertLessThan(scrolledY, initialKcalY - 25)
         pencil.tap()
         scroll.swipeDown()
@@ -83,7 +96,7 @@ extension ScreenshotTests {
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         discard.tap()
         XCTAssertTrue(pencil.waitForExistence(timeout: 5))
-        XCTAssertEqual(kcal.frame.midY, scrolledY, accuracy: 5, "Expanded Discard should return to the prior position; top was \(initialKcalY).")
+        XCTAssertEqual(restingCalorieLabelY(), scrolledY, accuracy: 5, "Expanded Discard should return to the prior position; top was \(initialKcalY).")
         scroll.swipeDown()
         XCTAssertFalse((header.value as? String)?.contains("discard") == true)
 
@@ -98,9 +111,9 @@ extension ScreenshotTests {
 
         // Expand the disclosure so even a large sheet can scroll in compact mode.
         app.descendants(matching: .any)["log-food.micronutrients"].firstMatch.tap()
-        let compactTop = kcal.frame.midY
+        let compactTop = restingCalorieLabelY()
         scrollDownPage()
-        let compactOffset = kcal.frame.midY
+        let compactOffset = restingCalorieLabelY()
         XCTAssertLessThan(compactOffset, compactTop - 25)
         pencil.tap()
         scroll.swipeDown()
@@ -109,7 +122,7 @@ extension ScreenshotTests {
         if done.exists && done.isHittable { done.tap() }
         submit.tap()
         XCTAssertTrue(pencil.waitForExistence(timeout: 5))
-        XCTAssertEqual(kcal.frame.midY, compactOffset, accuracy: 5, "Compact Save should restore its scroll position.")
+        XCTAssertEqual(restingCalorieLabelY(), compactOffset, accuracy: 5, "Compact Save should restore its scroll position.")
         scroll.swipeDown()
         XCTAssertEqual(header.label, "Show larger food image")
         XCTAssertTrue((header.value as? String)?.contains("compact") == true)
