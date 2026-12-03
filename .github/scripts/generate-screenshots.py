@@ -249,6 +249,17 @@ def main():
         manifest["productKey"] = os.environ["SCREENSHOT_PRODUCT_KEY"]
         if boot.wait(timeout=300):
             raise RuntimeError("Simulator boot failed")
+        if device_name == "iPhone Duo" and "assistant-column" in selected:
+            run("simctl-commands", ["xcrun", "simctl", "help"])
+            run("simctl-ui-help", ["xcrun", "simctl", "help", "ui"], check=False)
+            run("simctl-io-help", ["xcrun", "simctl", "help", "io"], check=False)
+            run("open-device-hub", ["open", "-a", "DeviceHub"])
+            helper = temporary / "main.swift"
+            run("fetch-device-hub-controls", ["curl", "--fail", "--silent", "--show-error", "-L",
+                "https://raw.githubusercontent.com/ChrisThoma/devicehubctl/148ef17458afa7370e9109b94f395cc3f162081f/Sources/devicehubctl/main.swift", "-o", str(helper)])
+            if hashlib.sha256(helper.read_bytes()).hexdigest() != "42dcca886bcff8825ab947d125a205b44422a91e1d019f376bbaabf2785b0004":
+                raise RuntimeError("Unexpected Device Hub helper source")
+            run("open-duo-display", ["xcrun", "swift", str(helper), identifier, "pose", "open"])
         run("status-bar", ["xcrun", "simctl", "status_bar", identifier, "override", "--time", "9:41",
                            "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
                            "--batteryState", "charged", "--batteryLevel", "100"])
