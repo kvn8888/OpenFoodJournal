@@ -159,12 +159,17 @@ The prerelease manifest is the bridge between TestFlight and App Store promotion
 ### `.github/workflows/testflight-external.yml`
 
 Runs only by manual dispatch from the default `app-store` branch. The owner must
-provide an exact immutable `testflight/<version>-<build>` tag and explicitly
-confirm external promotion.
+provide an exact immutable production `release-rc/<version>-<build>` tag and
+explicitly confirm external promotion. Historical production
+`testflight/<version>-<build>` tags remain supported. Internal-only Preview tags
+cannot be promoted directly. A production RC must have the same app source as
+its verified Preview UAT tag and preserve the production bundle and CloudKit
+identity. Verify the additive CloudKit Production schema before approving
+distribution (see #60).
 
 It:
 
-1. Downloads the selected schema-2 manifest without Apple credentials.
+1. Downloads the selected production RC (schema 3) or historical production (schema 2) manifest without Apple credentials.
 2. Verifies the tag, manifest commit, app ID, version, build number, human-approval marker, and configured external group.
 3. Publishes a reviewable plan and pauses at the protected `app-store-production` environment.
 4. Re-verifies the approved manifest after secrets become available.

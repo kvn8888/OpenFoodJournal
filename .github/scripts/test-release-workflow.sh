@@ -241,13 +241,19 @@ mkdir -p \
 cp .github/scripts/validate-release-notes.sh "${promotion_repo}/.github/scripts/"
 cp .github/scripts/prepare-github-app-store-release.sh "${promotion_repo}/.github/scripts/"
 cp .github/scripts/verify-promotion.sh "${promotion_repo}/.github/scripts/"
+cp .github/scripts/verify-external-testflight.sh "${promotion_repo}/.github/scripts/"
 cat > "${promotion_repo}/ci/release-config.json" <<'EOF'
 {
   "appStoreAppID": "6761086648",
   "bundleIdentifier": "k3vnc.OpenFoodJournal",
   "cloudKitContainerIdentifier": "iCloud.k3vnc.OpenFoodJournal",
   "publicReleaseTagPrefix": "v",
+  "releaseCandidateTagPrefix": "release-rc/",
+  "testFlightTagPrefix": "testflight/",
+  "testFlightGroupID": "internal",
+  "externalTestFlightGroupID": "external",
   "preview": {
+    "tagPrefix": "preview/",
     "appStoreAppID": "9999999999",
     "bundleIdentifier": "k3vnc.OpenFoodJournal.preview",
     "cloudKitContainerIdentifier": "iCloud.k3vnc.OpenFoodJournal.preview",
@@ -370,6 +376,26 @@ grep -qx "${fixture_whats_new}#whats-new.txt" "${fake_gh_capture}"
     release-rc/1.6-1 \
     "${prod_rc_manifest}" \
     "${fixture_whats_new}" >/dev/null
+)
+
+# External promotion accepts the immutable production RC but never Preview.
+(
+  cd "${promotion_repo}"
+  bash .github/scripts/verify-external-testflight.sh release-rc/1.6-1 "${prod_rc_manifest}"
+  if bash .github/scripts/verify-external-testflight.sh preview/1.6-1 "${preview_manifest}"; then
+    echo "Internal-only Preview unexpectedly passed external verification." >&2
+    exit 1
+  fi
+  jq '.sourcePreviewTag = "preview/1.6-999"' "${prod_rc_manifest}" > "${prod_rc_manifest}.bad-source"
+  if bash .github/scripts/verify-external-testflight.sh release-rc/1.6-1 "${prod_rc_manifest}.bad-source"; then
+    echo "Production RC with an unknown Preview source passed external verification." >&2
+    exit 1
+  fi
+  jq '.cloudKitContainerIdentifier = "iCloud.k3vnc.OpenFoodJournal.preview"' "${prod_rc_manifest}" > "${prod_rc_manifest}.wrong-container"
+  if bash .github/scripts/verify-external-testflight.sh release-rc/1.6-1 "${prod_rc_manifest}.wrong-container"; then
+    echo "Production RC with Preview CloudKit passed external verification." >&2
+    exit 1
+  fi
 )
 
 # Reject cross-kind promotion (e.g., passing Preview manifest as production RC).

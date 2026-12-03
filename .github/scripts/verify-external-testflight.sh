@@ -10,7 +10,12 @@ fi
 testflight_tag="$1"
 manifest_path="$2"
 config_path="ci/release-config.json"
-tag_prefix="$(jq -r '.testFlightTagPrefix // empty' "${config_path}")"
+schema_version="$(jq -r '.schemaVersion // 0' "${manifest_path}")"
+case "${schema_version}" in
+  2) tag_prefix="$(jq -r '.testFlightTagPrefix // empty' "${config_path}")" ;;
+  3) tag_prefix="$(jq -r '.releaseCandidateTagPrefix // empty' "${config_path}")" ;;
+  *) echo "Release manifest schema ${schema_version} is not externally promotable." >&2; exit 1 ;;
+esac
 version="$(jq -r '.version // empty' "${manifest_path}")"
 build_number="$(jq -r '.buildNumber // empty' "${manifest_path}")"
 expected_tag="${tag_prefix}${version}-${build_number}"
@@ -20,10 +25,20 @@ if [[ -z "${tag_prefix}" || "${testflight_tag}" != "${expected_tag}" ]]; then
   exit 1
 fi
 
-schema_version="$(jq -r '.schemaVersion // 0' "${manifest_path}")"
-if [[ "${schema_version}" -ne 2 ]]; then
-  echo "Release manifest schema ${schema_version} is not externally promotable." >&2
-  exit 1
+if [[ "${schema_version}" == "3" ]]; then
+  # Only a production RC, never the internal-only Preview binary.
+  notes="$(mktemp)"
+  trap 'rm -f "${notes}"' EXIT
+  printf '%s\n' "$(jq -r '.whatsNew // empty' "${manifest_path}")" > "${notes}"
+  bash .github/scripts/verify-promotion.sh --kind production-rc "${testflight_tag}" "${manifest_path}" "${notes}"
+  source_preview="$(jq -r '.sourcePreviewTag' "${manifest_path}")"
+  preview_prefix="$(jq -er '.preview.tagPrefix' "${config_path}")"
+  if [[ "${source_preview}" != "${preview_prefix}${version}-"* ]] ||
+     ! git merge-base --is-ancestor "${source_preview}" "${testflight_tag}" ||
+     ! git diff --quiet "${source_preview}" "${testflight_tag}" -- OpenFoodJournal OpenFoodJournal.xcodeproj; then
+    echo "Production RC does not match its Preview UAT source." >&2
+    exit 1
+  fi
 fi
 
 for required_field in appStoreAppID buildID buildNumber version ipaSHA256 commitSHA whatToTest; do

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       testflight_tag:
-        description: Immutable TestFlight tag to promote, for example testflight/1.4-27
+        description: Immutable production RC tag to promote, for example release-rc/1.6.1-1
         required: true
         type: string
       confirm_external_promotion:
@@ -49,11 +49,18 @@ jobs:
 
       - name: Resolve and verify immutable TestFlight build
         id: plan
+        env:
+          TESTFLIGHT_TAG: ${{ inputs.testflight_tag }}
         run: |
-          testflight_tag="${{ inputs.testflight_tag }}"
-          tag_prefix="$(jq -r '.testFlightTagPrefix' ci/release-config.json)"
-          if [[ -z "${testflight_tag}" || "${testflight_tag}" != "${tag_prefix}"* ]]; then
-            echo "Tag must begin with ${tag_prefix}." >&2
+          testflight_tag="${TESTFLIGHT_TAG}"
+          rc_prefix="$(jq -er '.releaseCandidateTagPrefix' ci/release-config.json)"
+          legacy_prefix="$(jq -er '.testFlightTagPrefix' ci/release-config.json)"
+          if [[ "${testflight_tag}" != "${rc_prefix}"* && "${testflight_tag}" != "${legacy_prefix}"* ]]; then
+            echo "Select a production RC or historical production TestFlight tag, not a Preview build." >&2
+            exit 1
+          fi
+          if [[ ! "${testflight_tag}" =~ ^(release-rc|testflight)/[0-9]+(\.[0-9]+){1,2}-[0-9]+$ ]]; then
+            echo "Malformed production tag." >&2
             exit 1
           fi
 
