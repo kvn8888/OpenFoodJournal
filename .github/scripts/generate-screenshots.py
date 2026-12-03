@@ -268,6 +268,11 @@ def main():
                                                      "--path", str(bundle)])
                 results = json.loads(summary)
                 manifest["tests"][theme] = {key: results.get(key) for key in ["passedTests", "failedTests", "skippedTests"]}
+                # Surface failure reasons in the job log; diagnostics artifacts
+                # are not always reachable from the agent that reads the run.
+                for failure in results.get("testFailures") or []:
+                    print(f"SCREENSHOTS: {theme} failure: {failure.get('testName')}: "
+                          f"{failure.get('failureText')}", flush=True)
                 manifest["images"].extend(export_images(exported, output, selected, theme))
                 if results.get("passedTests") != len(tests) or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
                     raise RuntimeError(f"{theme} did not pass all {len(tests)} selected UI tests without skips")

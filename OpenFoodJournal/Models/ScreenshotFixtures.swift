@@ -29,6 +29,15 @@ enum ScreenshotConfiguration {
     // ask for the presentation date once per visible day cell.
     static let isEnabled: Bool = isEnabled(in: ProcessInfo.processInfo.environment)
 
+    /// Tab to open at launch for the experimental deep-link screenshot lane
+    /// (`OFJ_SCREENSHOT_ROUTE=journal|foodBank|history|assistant`). Lets CI
+    /// capture a tab root with `simctl io screenshot` instead of driving the
+    /// app through XCUITest. Screenshot fixture launches only.
+    static func launchTab(in environment: [String: String]) -> AppTab? {
+        guard isEnabled(in: environment), let route = environment["OFJ_SCREENSHOT_ROUTE"] else { return nil }
+        return AppTab(rawValue: route)
+    }
+
     @MainActor
     static func prepare() {
         guard isEnabled else { return }
