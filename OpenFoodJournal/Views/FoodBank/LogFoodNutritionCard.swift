@@ -256,6 +256,15 @@ struct LogFoodNutritionCard: View {
         }
         .font(.subheadline)
         .tint(.secondary)
+        .clipped()
+        .transaction(value: isEditing) { transaction in
+            // The editor automatically opens this disclosure. Finish its forced
+            // close before the serving controls move into the vacated space.
+            if !showsMicronutrients {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
     }
 
     private func formattedMacro(_ value: Double) -> String {

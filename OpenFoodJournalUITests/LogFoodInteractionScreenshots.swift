@@ -175,6 +175,13 @@ extension ScreenshotTests {
             XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
             waitForLabel(submit, containing: "800 kcal")
             XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+            let sodium = app.textFields["log-food.micro.sodium.value"]
+            XCTAssertFalse(sodium.isHittable, "Saving must return to the collapsed micronutrient list.")
+            let micros = app.descendants(matching: .any)["log-food.micronutrients"].firstMatch
+            micros.tap()
+            waitForTap(sodium)
+            micros.tap()
+            XCTAssertFalse(sodium.isHittable)
 
             // Reopen using the real Saved Foods context menu: the saved food
             // must retain its identity, updated values, and direct edit route.
