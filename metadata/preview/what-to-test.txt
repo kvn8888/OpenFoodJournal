@@ -6,7 +6,7 @@ Expected: Native date/time chips replace the old popover and “Today at…” l
 Log Food — recorded nutrition and quantity
 Where: Open a test food with known serving conversions and nutrition.
 Test: Compare all four bars with the selected day's entries and configured targets, then change the quantity, date and unit. Check a macro without a target, and expand the micronutrient disclosure. Repeat with Reduce Motion and VoiceOver.
-Expected: The grams/energy values show the selected portion; each bar reflects the same recorded day totals and the proposed portion. Missing or zero macro targets use the existing composition display. Animated changes avoid jumps; Reduce Motion and unit-aware VoiceOver work. Changing compatible units preserves the represented amount.
+Expected: Each bar shows the day’s logged total and the selected portion. A missing target shows composition instead. Changing units keeps the same amount. VoiceOver reads the units, and Reduce Motion respects your setting.
 
 Log Food — pinned expanded header and stretch
 Where: Open Log Food on iPhone, then expand the food artwork.
@@ -16,7 +16,7 @@ Expected: Expanded art/glow and identity stay behind scrolling cards; the center
 Log Food — quantity controls beside expanded art
 Where: Expanded Log Food.
 Test: Tap minus/plus, hold each to repeat, tap the value to type, and change among compatible units using the menu. Try a long custom unit name, a long number, and Add Unit. Use VoiceOver adjustable actions.
-Expected: Three tappable controls share one real glass capsule; a plain accent unit menu sits beneath. Steps suit the selected unit, values remain valid, held buttons accelerate, and editing preserves the existing serving conversion. Long text fits or truncates; touch targets and full menu unit names remain. Controls fade before the cards overlap them.
+Expected: The three controls share a glass capsule above the accent-colored unit menu. Holding a button accelerates. Changing units preserves the portion, and the menu shows each unit’s full name. The controls fade as you scroll.
 
 Inline Edit Food — save, discard, and other food kinds
 Where: Log Food pencil; Saved Foods and Archive Edit swipe.
