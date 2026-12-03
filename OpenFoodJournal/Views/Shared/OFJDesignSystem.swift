@@ -242,22 +242,25 @@ enum OFJRadius {
 /// The visible surface for ordinary app-owned inputs. Compound controls apply
 /// it around their existing content so the editing area keeps one outline.
 private struct OFJEditableFieldSurface: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     let cornerRadius: CGFloat
+
+    private var outline: Color {
+        if contrast == .increased { return Color(uiColor: .label).opacity(0.7) }
+        if colorScheme == .dark { return Color(uiColor: .separator).opacity(0.55) }
+        return Color(uiColor: .label).opacity(0.15)
+    }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
             .overlay {
-                shape.strokeBorder(
-                    Color(uiColor: contrast == .increased ? .label : .separator)
-                        .opacity(contrast == .increased ? 0.7 : 0.55),
-                    lineWidth: 1
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                shape.strokeBorder(outline, lineWidth: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
     }
 }
