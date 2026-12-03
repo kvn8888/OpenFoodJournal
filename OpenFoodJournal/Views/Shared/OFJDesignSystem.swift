@@ -239,6 +239,44 @@ enum OFJRadius {
     static let badge: CGFloat = 8
 }
 
+/// The visible surface for ordinary app-owned inputs. Compound controls apply
+/// it around their existing content so the editing area keeps one outline.
+private struct OFJEditableFieldSurface: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    Color(uiColor: contrast == .increased ? .label : .separator)
+                        .opacity(contrast == .increased ? 0.7 : 0.55),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+    }
+}
+
+extension View {
+    /// For fields inside forms and cards that already provide their own insets.
+    func ofjFieldSurface(cornerRadius: CGFloat = OFJRadius.badge) -> some View {
+        modifier(OFJEditableFieldSurface(cornerRadius: cornerRadius))
+    }
+
+    /// A standalone editable field with standard content insets.
+    func ofjEditableField() -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, OFJSpace.s8)
+            .padding(.vertical, OFJSpace.s4)
+            .ofjFieldSurface()
+    }
+}
+
 /// Semantic typography roles. System text styles remain the default so Dynamic
 /// Type continues to work; bespoke nutrition displays retain their current size.
 enum OFJType {

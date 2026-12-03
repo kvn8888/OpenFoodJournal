@@ -420,7 +420,7 @@ extension View {
         padding(.horizontal, 14)
             .padding(.vertical, 11)
             .frame(minHeight: 44)
-            .background(SettingsHubColor.fill, in: .rect(cornerRadius: SettingsHubMetrics.fieldRadius, style: .continuous))
+            .ofjFieldSurface(cornerRadius: SettingsHubMetrics.fieldRadius)
     }
 }
 

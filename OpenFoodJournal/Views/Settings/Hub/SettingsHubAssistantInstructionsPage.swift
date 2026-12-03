@@ -31,7 +31,7 @@ struct SettingsHubAssistantInstructionsPage: View {
                             .frame(minHeight: 220)
                             .scrollContentBackground(.hidden)
                             .padding(8)
-                            .background(SettingsHubColor.fill, in: .rect(cornerRadius: SettingsHubMetrics.fieldRadius, style: .continuous))
+                            .ofjFieldSurface(cornerRadius: SettingsHubMetrics.fieldRadius)
                             .accessibilityLabel("Custom instructions")
                             .accessibilityIdentifier("settings.assistant.custom-instructions.editor")
                         HStack(spacing: 10) {

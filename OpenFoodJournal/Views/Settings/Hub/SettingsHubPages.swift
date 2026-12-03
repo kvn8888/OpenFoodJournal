@@ -331,7 +331,7 @@ private struct SettingsHubGoalField: View {
                 .frame(width: 84 - 28)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(SettingsHubColor.fill, in: .rect(cornerRadius: SettingsHubMetrics.fieldRadius, style: .continuous))
+                .ofjFieldSurface(cornerRadius: SettingsHubMetrics.fieldRadius)
                 .accessibilityLabel(title)
                 .accessibilityValue("\(text) \(unit)")
             Text(unit)
