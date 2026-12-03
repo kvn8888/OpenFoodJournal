@@ -13,13 +13,23 @@ def capture(run, temporary, products, udid, output, diagnostics, selected, theme
     url = ("https://raw.githubusercontent.com/ChrisThoma/devicehubctl/"
            "148ef17458afa7370e9109b94f395cc3f162081f/Sources/devicehubctl/main.swift")
     if not hub.exists():
+        run("open-devicehub", ["open", "-a", "DeviceHub"])
         run("fetch-devicehubctl", ["curl", "-fsSL", url, "-o", str(source)])
         if hashlib.sha256(source.read_bytes()).hexdigest() != "42dcca886bcff8825ab947d125a205b44422a91e1d019f376bbaabf2785b0004":
             raise ValueError("Unexpected Device Hub helper")
         run("build-devicehubctl", ["xcrun", "swiftc", str(source), "-o", str(hub)])
         run("build-ocr", ["xcrun", "swiftc", str(Path(__file__).with_name("duo-inner-ocr.swift")), "-o", str(temporary/"inner-ocr")])
-        run("open-devicehub", ["open", "-a", "DeviceHub"])
-        run("unfold-device", [str(hub), udid, "pose", "open"])
+        for attempt in range(3):
+            code, _ = run(f"unfold-device-{attempt}", ["xcrun", "swift", str(source), udid, "pose", "open"], check=False)
+            if code == 0:
+                break
+            time.sleep(4)
+        else:
+            # A cold Device Hub window sometimes stops answering AX. The same
+            # pinned helper can drive the simulated hinge directly.
+            run("open-simulated-hinge", [str(hub), udid, "hinge", "180", "2"])
+            time.sleep(3)
+
         run("install-fixture", ["xcrun", "simctl", "install", udid, str(products/"Debug-iphonesimulator/OpenFoodJournal.app")])
 
     sim = ["xcrun", "simctl"]
@@ -46,7 +56,9 @@ def capture(run, temporary, products, udid, output, diagnostics, selected, theme
             raise RuntimeError(f"Expected {text!r} on the inner screen: {[w['text'] for w in words]}")
 
     pose = run("duo-state", [str(hub), udid, "state"])[1]
-    manifest.update(selectedTests=[], captureMethod="Device Hub Open; native inner touch and drag; simctl io --display=3", pose=pose.strip())
+    if "inner display: live, landscape" not in pose:
+        raise RuntimeError("Inner display did not activate: "+pose)
+    manifest.update(selectedTests=[], captureMethod="Open simulated Duo; native inner touch and drag; simctl io --display=3", pose=pose.strip())
     for screen in selected:
         env = dict(os.environ, SIMCTL_CHILD_OFJ_UI_TEST_MODE="1", SIMCTL_CHILD_OFJ_SCREENSHOT_MODE="1",
                    SIMCTL_CHILD_OFJ_FIXTURE_LOG_FOOD_PASS2="1", SIMCTL_CHILD_OFJ_DUO_PREVIEW_SCREEN=screen,
