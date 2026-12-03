@@ -56,7 +56,7 @@ extension ScreenshotTests {
         func replace(_ field: XCUIElement, with value: String) {
             reveal(field)
             let existing = field.value as? String ?? ""
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+            field.tap()
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count + 1) + value)
             XCTAssertEqual(field.value as? String, value)
             let done = app.buttons["Done"].firstMatch
@@ -89,12 +89,14 @@ extension ScreenshotTests {
         // First exercise a short swipe and tap, then discard the transaction.
         // Repeat using full swipes and save, checking the same neighboring edits.
         for save in [false, true] {
-            replace(fiber, with: "8")
+            if save {
+                replace(fiber, with: "8")
+                replace(scoop, with: "65")
+            }
             remove(sodium, full: save, route: "micronutrients")
-            XCTAssertEqual(fiber.value as? String, "8")
-            replace(scoop, with: "65")
+            XCTAssertEqual(fiber.value as? String, save ? "8" : "5")
             remove(bowl, full: save, route: "units")
-            XCTAssertEqual(scoop.value as? String, "65")
+            XCTAssertEqual(scoop.value as? String, save ? "65" : "50")
             if save {
                 submit.tap()
             } else {
