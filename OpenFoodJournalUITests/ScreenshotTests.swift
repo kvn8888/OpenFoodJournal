@@ -14,7 +14,8 @@ final class ScreenshotTests: XCTestCase {
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let grayProbes = ["picker-current", "picker-solid", "picker-form"]
+        let supported = galleryScreens.union(grayProbes).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -238,6 +239,31 @@ final class ScreenshotTests: XCTestCase {
                 app.buttons["log-food.close"].tap()
                 XCTAssertTrue(food.waitForExistence(timeout: 10))
             }
+        }
+        for probe in grayProbes where screens.contains(probe) {
+            app.terminate()
+            app.launchEnvironment["OFJ_PICKER_GRAY_PROBE"] = probe
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
+            tab("Saved Foods")
+            let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
+            XCTAssertTrue(food.waitForExistence(timeout: 10))
+            app.openGalleryLogFood(food)
+            let picker = app.descendants(matching: .any)["log-food.date"].firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 10))
+            if probe != "picker-form" {
+                app.scrollViews.firstMatch.swipeUp()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+            XCTAssertTrue(picker.isHittable)
+            print("Native picker bounds for " + probe + " " + appearance + ": " + NSStringFromCGRect(picker.frame))
+            capture(probe)
+        }
+        if !screens.isDisjoint(with: Set(grayProbes)) {
+            app.terminate()
+            app.launchEnvironment.removeValue(forKey: "OFJ_PICKER_GRAY_PROBE")
+            app.launch()
+            XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
         }
         if screens.contains("history") {
             tab("History")

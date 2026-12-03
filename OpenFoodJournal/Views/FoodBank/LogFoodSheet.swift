@@ -130,7 +130,22 @@ struct LogFoodSheet: View {
         return JournalDayTotals(entries: nutritionStore.fetchLog(for: entryDate)?.safeEntries ?? [])
     }
 
+    @ViewBuilder
     var body: some View {
+        if ProcessInfo.processInfo.environment["OFJ_PICKER_GRAY_PROBE"] == "picker-form" {
+            NavigationStack {
+                Form {
+                    Section { loggingDatePicker }
+                }
+                .navigationTitle("Log food")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        } else {
+            logFoodBody
+        }
+    }
+
+    private var logFoodBody: some View {
         NavigationStack {
             scrollBody
             .background(canvasColor.ignoresSafeArea())
@@ -520,7 +535,25 @@ struct LogFoodSheet: View {
 
     private var mealTypeForLog: MealType { selectedMealType ?? mealTimeSettings.mealType(for: entryDate) }
 
+    private var loggingDatePicker: some View {
+        DatePicker("Date", selection: $entryDate)
+            .datePickerStyle(.compact)
+            .accessibilityIdentifier("log-food.date")
+            .font(.subheadline)
+            .frame(minHeight: 52)
+    }
+
+    @ViewBuilder
     private var mealPicker: some View {
+        if ProcessInfo.processInfo.environment["OFJ_PICKER_GRAY_PROBE"] == "picker-solid" {
+            mealPickerContent.background(Color(uiColor: .secondarySystemGroupedBackground),
+                                         in: .rect(cornerRadius: OFJRadius.card))
+        } else {
+            mealPickerContent.modifier(NutritionSurface())
+        }
+    }
+
+    private var mealPickerContent: some View {
         VStack(spacing: 0) {
             Menu {
                 Picker("Meal", selection: Binding(get: { mealTypeForLog }, set: { selectedMealType = $0 })) {
@@ -530,15 +563,10 @@ struct LogFoodSheet: View {
                 detailRow("Meal", value: mealTypeForLog.rawValue.capitalized)
             }
             Divider()
-            DatePicker("Date", selection: $entryDate)
-                .datePickerStyle(.compact)
-                .accessibilityIdentifier("log-food.date")
-                .font(.subheadline)
-                .frame(minHeight: 52)
+            loggingDatePicker
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .modifier(NutritionSurface())
     }
 
     private func detailRow(_ title: String, value: String) -> some View {
