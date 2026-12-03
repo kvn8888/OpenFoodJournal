@@ -563,10 +563,30 @@ struct LogFoodSheet: View {
                 detailRow("Meal", value: mealTypeForLog.rawValue.capitalized)
             }
             Divider()
-            loggingDatePicker
+            if ProcessInfo.processInfo.environment["OFJ_PICKER_GRAY_PROBE"] == "picker-backed" {
+                HStack(spacing: 4) {
+                    Text("Date").font(.subheadline)
+                    Spacer()
+                    backedPicker("Date", components: .date, identifier: "picker-backed.date")
+                    backedPicker("Time", components: .hourAndMinute, identifier: "picker-backed.time")
+                }
+                .frame(minHeight: 52)
+                .accessibilityIdentifier("log-food.date-row")
+            } else {
+                loggingDatePicker
+            }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
+    }
+
+    private func backedPicker(_ title: String, components: DatePickerComponents, identifier: String) -> some View {
+        DatePicker(title, selection: $entryDate, displayedComponents: components)
+            .datePickerStyle(.compact)
+            .labelsHidden()
+            .fixedSize()
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+            .accessibilityIdentifier(identifier)
     }
 
     private func detailRow(_ title: String, value: String) -> some View {

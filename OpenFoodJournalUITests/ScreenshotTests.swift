@@ -14,8 +14,8 @@ final class ScreenshotTests: XCTestCase {
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let grayProbes = ["picker-current", "picker-solid", "picker-form"]
-        let supported = galleryScreens.union(grayProbes).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let grayProbes = ["picker-current", "picker-solid", "picker-form", "picker-backed"]
+        let supported = galleryScreens.union(grayProbes).union(["picker-backed-calendar","picker-backed-clock"]).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -250,7 +250,7 @@ final class ScreenshotTests: XCTestCase {
             let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
             XCTAssertTrue(food.waitForExistence(timeout: 10))
             app.openGalleryLogFood(food)
-            let picker = app.descendants(matching: .any)["log-food.date"].firstMatch
+            let picker = app.descendants(matching: .any)[probe == "picker-backed" ? "picker-backed.date" : "log-food.date"].firstMatch
             XCTAssertTrue(picker.waitForExistence(timeout: 10))
             if probe != "picker-form" {
                 app.scrollViews.firstMatch.swipeUp()
@@ -259,6 +259,19 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(picker.isHittable)
             print("Native picker bounds for " + probe + " " + appearance + ": " + String(describing: picker.frame))
             capture(probe)
+            if probe == "picker-backed" {
+                if screens.contains("picker-backed-calendar") {
+                    picker.tap()
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                    capture("picker-backed-calendar")
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.13)).tap()
+                }
+                if screens.contains("picker-backed-clock") {
+                    app.descendants(matching: .any)["picker-backed.time"].firstMatch.tap()
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                    capture("picker-backed-clock")
+                }
+            }
         }
         if !screens.isDisjoint(with: Set(grayProbes)) {
             app.terminate()
