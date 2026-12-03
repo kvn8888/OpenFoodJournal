@@ -1,5 +1,5 @@
 Log Food — keep your place while editing
-Where: In OFJ Preview, open Saved Foods (or Pantry) and tap a single food. On iPad, tap Log in the food detail. Tap the artwork to compare the enlarged and compact layouts.
+Where: In OFJ Preview, open Saved Foods (or Pantry) and tap a single food. On iPad, tap Log in the food detail. To compare sizes, turn on Tap to resize food artwork in Settings → Appearance → Log Food.
 Test: Note the position of the nutrition card, then tap the pencil. Edit the name or brand, scroll down to serving size and unit mappings, and save. Repeat from partway down the sheet and discard a change with the X. Try both header sizes.
 Expected: Editing keeps the chosen artwork size. In the enlarged layout the name and brand stay above the image and the nutrition fields below it. The logging portion controls are hidden while editing. Save, Discard and closing a clean edit return to your original header and reading position.
 
@@ -10,10 +10,15 @@ Expected: Log Food shows plain amounts with units and progress bars. Tapping an 
 
 Log Food — tap to expand or minimize the food icon
 Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food, and open Log Food. On iPad, tap Log in the food detail.
-Test: Tap the food icon or name above the nutrition card, watch the artwork, then tap again to collapse it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
+Test: Enable Tap to resize food artwork in Settings → Appearance → Log Food. Tap the food icon or name above the nutrition card, watch the artwork, then tap again to collapse it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
 Expected: The same icon grows and moves from the leading edge to the center, then shrinks back along the same path. It stays visible throughout. Expanded artwork stays pinned behind the nutrition card when scrolling; the small icon scrolls with its row.
 
 Edit Food — return to logging after Save Changes
 Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.
 Test: Save an edit to a test food. Repeat with a second edit and choose Discard Changes from the close button. Watch the area between Micronutrients and the serving stepper. Then expand Micronutrients yourself, enter Edit Food again and save.
 Expected: When the section started closed, its rows and bars clear as the stepper returns. It stays open when you opened it yourself. Your saved values appear in Log Food.
+
+Log Food — artwork size and the optional tap gesture
+Where: Open Saved Foods (or Pantry) and select a food with a large generated image, then an older food with a small icon or emoji. On iPad, tap Log in each food’s detail.
+Test: Compare the two headers, then scroll and edit the name. Under Settings → Appearance → Log Food, turn on Tap to resize food artwork. Open either food, tap its name or art, and reopen the sheet.
+Expected: Large bitmap images open expanded. Small images and emoji open compact. With the switch off, tapping leaves the size alone. With it on, tapping animates between sizes for that sheet. Reopening restores the automatic size for the food.
