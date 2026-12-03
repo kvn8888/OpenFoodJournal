@@ -49,14 +49,16 @@ struct LogFoodPinnedNameMotion: ViewModifier {
     }
 }
 
-struct LogFoodPinnedArtMotion: ViewModifier {
+struct LogFoodArtScrollMotion: ViewModifier {
     let scroll: LogFoodHeaderScrollState
+    let expanded: Bool
     let artHeight: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.scaleEffect(reduceMotion ? 1 : LogFoodHeaderMotion.artScale(offset: scroll.offset, artHeight: artHeight),
-                            anchor: .top)
+        content
+            .scaleEffect(expanded && !reduceMotion ? LogFoodHeaderMotion.artScale(offset: scroll.offset, artHeight: artHeight) : 1, anchor: .top)
+            .offset(y: expanded ? 0 : -scroll.offset)
     }
 }
 
