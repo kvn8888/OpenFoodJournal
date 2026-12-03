@@ -1,3 +1,13 @@
+Log Food — tap to expand or minimize the food icon
+Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food, and open Log Food. On iPad, tap Log in the food detail.
+Test: Tap the food icon or name above the nutrition card, watch the artwork, then tap again to collapse it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
+Expected: The same icon grows and moves from the leading edge to the center, then shrinks back along the same path. It stays visible throughout. Expanded artwork stays pinned behind the nutrition card when scrolling; the small icon scrolls with its row.
+
+Edit Food — return to logging after Save Changes
+Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.
+Test: Save an edit to a test food. Watch the area between Micronutrients and the serving stepper. Then expand Micronutrients yourself, enter Edit Food again and save.
+Expected: When the section started closed, its rows and bars clear as the stepper returns. It stays open when you opened it yourself. Your saved values appear in Log Food.
+
 Edit Food — Liquid Glass Assistant hint
 Where: In OFJ Preview, open Saved Foods (or Pantry), choose a single food and open Log Food. Tap the pencil to enter Edit Food. The hint appears above Save Changes if you haven’t dismissed it or used Ask Assistant on this installation.
 Test: With the hint visible, switch between light and dark appearance and compare it with the nutrition card behind it. Scroll the fields outside the hint and check that Save Changes stays reachable. If you use larger text or Reduce Transparency, check the hint with your usual settings. When finished, tap its close button and reopen Edit Food.
