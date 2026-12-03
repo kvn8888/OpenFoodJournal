@@ -248,11 +248,14 @@ extension ScreenshotTests {
                 waitForTap(name)
                 name.tap()
                 name.typeText(" draft")
-                let edited = name.value as? String
-                XCTAssertNotNil(edited)
-                XCTAssertNotEqual(savedName, edited)
+                let typed = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "value CONTAINS[c] %@", " draft"), object: name
+                )
+                XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 8), .completed)
                 let done = app.buttons["Done"].firstMatch
                 if done.exists && done.isHittable { done.tap() }
+                let edited = name.value as? String
+                XCTAssertNotEqual(savedName, edited)
                 return edited
             }
 
