@@ -26,6 +26,7 @@ struct LogFoodSheet: View {
     // ── Input: the saved food to potentially log ──────────────────
     let food: SavedFood
     /// The date to log this food to (passed from DailyLogView's selected date)
+    @State private var measuredPickerFormHeight: CGFloat = 105
     @State private var entryDate: Date
     @State private var selectedMealType: MealType?
     @State private var didApplyLastUsedServing = false
@@ -545,7 +546,29 @@ struct LogFoodSheet: View {
 
     @ViewBuilder
     private var mealPicker: some View {
-        if ProcessInfo.processInfo.environment["OFJ_PICKER_GRAY_PROBE"] == "picker-solid" {
+        if ProcessInfo.processInfo.environment["OFJ_PICKER_GRAY_PROBE"] == "picker-group" {
+            Form {
+                Section {
+                    Picker("Meal", selection: Binding(get: { mealTypeForLog }, set: { selectedMealType = $0 })) {
+                        ForEach(MealType.allCases) { meal in
+                            Text(meal.rawValue.capitalized).tag(meal)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    loggingDatePicker
+                }
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.all, 0, for: .scrollContent)
+            .scrollDisabled(true)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                ceil(geometry.contentSize.height)
+            } action: { _, height in
+                if height > 0 { measuredPickerFormHeight = height }
+            }
+            .frame(height: measuredPickerFormHeight)
+        } else if ProcessInfo.processInfo.environment["OFJ_PICKER_GRAY_PROBE"] == "picker-solid" {
             mealPickerContent.background(Color(uiColor: .secondarySystemGroupedBackground),
                                          in: .rect(cornerRadius: OFJRadius.card))
         } else {

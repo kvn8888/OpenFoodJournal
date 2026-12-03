@@ -14,7 +14,7 @@ final class ScreenshotTests: XCTestCase {
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let grayProbes = ["picker-current", "picker-solid", "picker-form"]
+        let grayProbes = ["picker-current", "picker-solid", "picker-form", "picker-group"]
         let supported = galleryScreens.union(grayProbes).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
@@ -253,7 +253,7 @@ final class ScreenshotTests: XCTestCase {
             let picker = app.descendants(matching: .any)["log-food.date"].firstMatch
             XCTAssertTrue(picker.waitForExistence(timeout: 10))
             if probe != "picker-form" {
-                app.scrollViews.firstMatch.swipeUp()
+                app.scrollViews["log-food.scroll"].firstMatch.swipeUp()
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.8))
             XCTAssertTrue(picker.isHittable)
