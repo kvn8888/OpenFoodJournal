@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import struct
 import time
 import subprocess
 import sys
