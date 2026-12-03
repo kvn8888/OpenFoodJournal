@@ -32,7 +32,25 @@ struct ChatView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var showHealthSources = false
     @State private var dismissedKeyProvider: String?
-    @State private var draft = ""
+    @State private var regularComposer = AssistantComposerDraft()
+
+    // Both modes edit the same kind of in-memory input. Only an explicit
+    // toggle transfers its value; service-driven expiry simply drops it.
+    private var composer: AssistantComposerDraft {
+        get { chatService.temporarySession?.composer ?? regularComposer }
+        nonmutating set {
+            if let session = chatService.temporarySession { session.composer = newValue }
+            else { regularComposer = newValue }
+        }
+    }
+    private var draft: String {
+        get { composer.text }
+        nonmutating set { composer.text = newValue }
+    }
+    private var pendingAttachments: [ChatDraftAttachment] {
+        get { composer.attachments }
+        nonmutating set { composer.attachments = newValue }
+    }
     @State private var showThreadList = false
     @State private var temporaryStartFailed = false
     @AppStorage(AssistantComposerMenuExperiment.storageKey) private var menuExperimentRawValue = AssistantComposerMenuExperiment.custom.rawValue
@@ -47,11 +65,8 @@ struct ChatView: View {
 
     private var temporarySessionID: UUID? { chatService.temporarySession?.id }
     private var composerCapabilities: AssistantComposerCapabilities {
-        temporarySessionID == nil ? .regular : .textOnly
+        temporarySessionID == nil ? .regular : .temporary
     }
-    private var displayedDraft: String { chatService.temporarySession?.draft ?? draft }
-    private var displayedAttachments: [ChatDraftAttachment] { composerCapabilities.attachments ? pendingAttachments : [] }
-    private var displayedScanContext: AssistantComposerScanContext? { composerCapabilities.attachments ? scanHandoffContext : nil }
     private var isComposerStreaming: Bool { chatService.temporarySession?.isStreaming ?? chatService.isStreaming }
     private var displayedMessageCount: Int { chatService.temporarySession?.messages.count ?? messages.count }
 
@@ -66,10 +81,13 @@ struct ChatView: View {
     @Namespace private var composerGlassNamespace
 
     // Attachment staging
-    @State private var pendingAttachments: [ChatDraftAttachment] = []
+    private struct AttachmentRequest: Equatable {
+        let id = UUID()
+        let sessionID: UUID?
+    }
+    @State private var pickerRequest: AttachmentRequest?
     @State private var showPhotoPicker = false
     @State private var showCameraPicker = false
-    @State private var photoPickerItems: [PhotosPickerItem] = []
     @State private var showFileImporter = false
     /// Where staged photos came from when they arrived from a Journal scan;
     /// drives the contextual suggestion tray. Cleared on send.
@@ -248,7 +266,8 @@ struct ChatView: View {
     }
 
     private var chatBody: some View {
-        NavigationStack {
+        let request = pickerRequest
+        return NavigationStack {
             conversation
             .navigationTitle(composerCapabilities.persistentContext ? (currentThread?.displayTitle ?? "Assistant") : "Assistant")
             .navigationBarTitleDisplayMode(.inline)
@@ -329,16 +348,16 @@ struct ChatView: View {
             }
             .photosPicker(
                 isPresented: $showPhotoPicker,
-                selection: $photoPickerItems,
+                selection: Binding(get: { [] }, set: { items in loadPickedPhotos(items, request: request) }),
                 maxSelectionCount: max(1, remainingImageAttachmentSlots),
                 matching: .images
             )
-            .onChange(of: photoPickerItems) {
-                loadPickedPhotos()
-            }
             .fullScreenCover(isPresented: $showCameraPicker) {
                 AssistantCameraPicker(
-                    onCapture: attachCapturedPhoto,
+                    onCapture: { image in
+                        guard acceptsAttachment(request) else { return }
+                        attachCapturedPhoto(image)
+                    },
                     onCancel: { showCameraPicker = false }
                 )
                 .ignoresSafeArea()
@@ -347,14 +366,17 @@ struct ChatView: View {
                 isPresented: $showFileImporter,
                 allowedContentTypes: [.pdf]
             ) { result in
-                importPDF(result)
+                if acceptsAttachment(request) { importPDF(result) }
             }
-            .fullScreenCover(item: $cameraRequest) { request in
+            .fullScreenCover(item: $cameraRequest) { camera in
                 AssistantComposerCameraSurface(
-                    request: request,
+                    request: camera,
                     transition: navigation.attachmentTransition,
                     shutterSignal: cameraShutterSignal,
-                    onCapture: attachComposerCameraCapture,
+                    onCapture: { capture in
+                        guard acceptsAttachment(request), camera.id == cameraRequest?.id else { return }
+                        attachComposerCameraCapture(capture)
+                    },
                     onDismiss: { dismissComposerCamera() }
                 )
                 .presentationBackground(.clear)
@@ -364,7 +386,7 @@ struct ChatView: View {
                     refocusAfterPicker = false
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(250))
-                        guard composerCapabilities.attachments else { return }
+                        guard acceptsAttachment(request) else { return }
                         inputFocused = true
                     }
                 }
@@ -397,7 +419,7 @@ struct ChatView: View {
             navigation.updateAssistantImageSlots(slots)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active {
+            if phase == .background {
                 leaveConversationContext()
             }
         }
@@ -406,7 +428,7 @@ struct ChatView: View {
                 composerState.updateFocus(focused)
             }
         }
-        .onChange(of: displayedDraft, initial: true) { _, newDraft in
+        .onChange(of: draft, initial: true) { _, newDraft in
             let hadText = composerState.hasDraftText
             let hasText = !newDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             guard hadText != hasText else { return }
@@ -468,6 +490,7 @@ struct ChatView: View {
         }
         .disabled(!active && (chatService.hasActiveRun || chatService.isStreaming
                   || !chatService.titleGenerationThreadIDs.isEmpty))
+        .ofjPreservesKeyboardFocus()
         .accessibilityLabel(active ? "End Temporary Chat" : "Temporary Chat")
         .accessibilityHint(active ? "Discard this session and return to your previous chat." : "Start a private in-app session without saving history.")
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -475,7 +498,12 @@ struct ChatView: View {
     }
 
     private func toggleTemporaryMode() {
-        setTemporaryMode(temporarySessionID == nil)
+        if let session = chatService.temporarySession {
+            regularComposer = session.composer
+            setTemporaryMode(false)
+        } else {
+            setTemporaryMode(true)
+        }
     }
 
     /// Single entry/exit transition; the session identity observer is the
@@ -485,13 +513,21 @@ struct ChatView: View {
         if enabled {
             // Pin the displayed normal thread independently of CloudKit reorder.
             if activeThread == nil { activeThread = currentThread }
-            if !chatService.beginTemporaryChat() { temporaryStartFailed = true }
+            guard chatService.beginTemporaryChat(), let session = chatService.temporarySession else {
+                temporaryStartFailed = true
+                return
+            }
+            session.composer = regularComposer
+            regularComposer = AssistantComposerDraft()
+            editingMessageID = nil
         } else {
             chatService.endTemporaryChat()
         }
     }
 
     private func leaveConversationContext() {
+        pickerRequest = nil
+        inputFocused = false
         if chatService.temporarySession != nil {
             setTemporaryMode(false) // observed identity change performs the mode reset
         } else {
@@ -504,20 +540,25 @@ struct ChatView: View {
     }
 
     private func resetComposerForMode() {
-        inputFocused = false
         editLoadID = UUID()
         focusAfterCapture = nil
         sendFlight.cancel()
         navigation.attachmentTransition.cancel()
         awayFromLatest = false
         timestampReveal = 0
-        // The regular draft, pending attachments, scan context and editing
-        // identity are deliberately untouched. Rebuild only presentation state.
+        sendFlight = AssistantSendFlightCoordinator()
+        pickerRequest = nil
+        showPhotoPicker = false
+        showCameraPicker = false
+        showFileImporter = false
+        dismissComposerCamera()
+        if pendingAttachments.isEmpty { scanHandoffContext = nil }
         var state = AssistantComposerState()
-        state.updateDraftText(displayedDraft)
+        state.updateFocus(inputFocused)
+        state.updateDraftText(draft)
         state.updateAttachments(
-            count: displayedAttachments.count,
-            hasScanSuggestions: displayedScanContext?.isVisible(with: displayedAttachments) ?? false
+            count: pendingAttachments.count,
+            hasScanSuggestions: scanHandoffContext?.isVisible(with: pendingAttachments) ?? false
         )
         state.isEditing = composerCapabilities.persistentContext && editingMessageID != nil
         state.updateStreaming(isComposerStreaming)
@@ -704,7 +745,7 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity)
                 .zIndex(2)
 
-                if composerCapabilities.attachments, usesMotionComposer, let menuGeometry {
+                if usesMotionComposer, let menuGeometry {
                     AssistantAttachmentMorphSurface(
                         progress: menuProgress,
                         target: composerState.overlay == .attachments ? 1 : 0,
@@ -726,7 +767,7 @@ struct ChatView: View {
                 }
             }
             .overlayPreferenceValue(AssistantModelChipAnchor.self) { anchor in
-                if composerCapabilities.modelSelection, let anchor {
+                if let anchor {
                     GeometryReader { proxy in
                         let chip = proxy[anchor]
                         let width = min(280, max(1, proxy.size.width - 16))
@@ -780,7 +821,6 @@ struct ChatView: View {
     }
 
     private func selectModelPreference(_ preference: ChatModelPreference) {
-        guard composerCapabilities.modelSelection else { return }
         chatModelPreferenceRawValue = preference.rawValue
         dismissComposerOverlay()
     }
@@ -1153,18 +1193,9 @@ struct ChatView: View {
                     && UIImagePickerController.isSourceTypeAvailable(.camera),
                 canAttachPhoto: remainingImageAttachmentSlots > 0,
                 remainingImageSlots: remainingImageAttachmentSlots,
-                onTakePhoto: {
-                    dismissComposerOverlay()
-                    showCameraPicker = true
-                },
-                onPhotoLibrary: {
-                    dismissComposerOverlay()
-                    showPhotoPicker = true
-                },
-                onAttachPDF: {
-                    dismissComposerOverlay()
-                    showFileImporter = true
-                },
+                onTakePhoto: { handleAttachmentMenuAction(.camera) },
+                onPhotoLibrary: { handleAttachmentMenuAction(.library) },
+                onAttachPDF: { handleAttachmentMenuAction(.pdf) },
                 onDismiss: dismissComposerOverlay
             )
         case .modelMode:
@@ -1344,8 +1375,8 @@ struct ChatView: View {
         let scope = temporarySessionID
         return VStack(spacing: 6) {
             if composerState.showsScanSuggestionTray,
-               let scanHandoffContext = displayedScanContext,
-               scanHandoffContext.isVisible(with: displayedAttachments) {
+               let scanHandoffContext,
+               scanHandoffContext.isVisible(with: pendingAttachments) {
                 AssistantScanSuggestionTray(
                     context: scanHandoffContext,
                     imageLimit: Self.maximumImageAttachments,
@@ -1365,6 +1396,7 @@ struct ChatView: View {
 
             if showsSavedPromptsBar {
                 AssistantSavedPromptsBar(
+                    allowsManagement: composerCapabilities.savedPrompts,
                     onUse: useSavedPrompt,
                     onEdit: { savedPromptSheet = .edit($0) },
                     onManage: { savedPromptSheet = .manage }
@@ -1379,13 +1411,12 @@ struct ChatView: View {
             AssistantMotionComposer(
                 draft: composerDraft,
                 inputFocused: $inputFocused,
-                attachments: displayedAttachments,
-                scanContext: displayedScanContext,
+                attachments: pendingAttachments,
+                scanContext: scanHandoffContext,
                 isExpanded: composerState.surfaceMode == .expanded,
                 isEditing: composerCapabilities.persistentContext && editingMessageID != nil,
                 isStreaming: isComposerStreaming,
                 conversationIdentity: temporarySessionID,
-                capabilities: composerCapabilities,
                 canSend: !sendDisabled,
                 hidesAddControl: menuSurfaceVisible,
                 isMenuOpen: composerState.overlay == .attachments,
@@ -1442,7 +1473,7 @@ struct ChatView: View {
     /// Hidden on a short landscape screen while typing, where the keyboard
     /// leaves no room for an extra row above the composer.
     private var showsSavedPromptsBar: Bool {
-        composerCapabilities.savedPrompts && usesSavedPrompts && !savedPrompts.prompts.isEmpty
+        usesSavedPrompts && !savedPrompts.prompts.isEmpty
             && !(keyboardVisible && verticalSizeClass == .compact)
     }
 
@@ -1459,7 +1490,6 @@ struct ChatView: View {
     /// Fills the editable draft at the caret. Never sends, never replaces
     /// text the user already typed.
     private func useSavedPrompt(_ prompt: AssistantSavedPrompt) {
-        guard composerCapabilities.savedPrompts else { return }
         dismissComposerOverlay()
         if draft.isEmpty {
             draft = prompt.text
@@ -1562,16 +1592,27 @@ struct ChatView: View {
         }
     }
 
+    private func acceptsAttachment(_ request: AttachmentRequest?) -> Bool {
+        guard let request else { return false }
+        return request == pickerRequest && request.sessionID == temporarySessionID
+            && isSelected && scenePhase != .background
+    }
+
     private func handleAttachmentMenuAction(_ action: AssistantAttachmentMenuOption.Action) {
-        guard composerCapabilities.attachments else { return }
+        let request = AttachmentRequest(sessionID: temporarySessionID)
+        pickerRequest = request
         switch action {
         case .camera:
-            openComposerCamera()
+            if usesMotionComposer { openComposerCamera() }
+            else {
+                dismissComposerOverlay()
+                showCameraPicker = true
+            }
         case .library:
             #if DEBUG
             if AssistantComposerDemo.isActive {
                 dismissComposerOverlay()
-                attachDemoSamplePhoto()
+                attachDemoSamplePhoto(request: request)
                 return
             }
             #endif
@@ -1682,7 +1723,6 @@ struct ChatView: View {
             // Let the landed copy finish its 0.1 s dissolve first.
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : 120))
             guard isSelected,
-                  composerCapabilities.attachments,
                   scenePhase == .active,
                   cameraRequest == nil,
                   !sidebarMounted,
@@ -1700,7 +1740,10 @@ struct ChatView: View {
         if let session = chatService.temporarySession {
             if session.isStreaming {
                 session.stop()
-            } else if session.sendDraft() {
+            } else if session.send(draft, attachments: pendingAttachments, modelPreference: selectedModelPreference) {
+                pickerRequest = nil
+                session.composer = AssistantComposerDraft()
+                scanHandoffContext = nil
                 composerState.handleMessageSubmitted()
                 inputFocused = false
             }
@@ -1871,7 +1914,7 @@ struct ChatView: View {
 
     private func toggleComposerOverlay(_ target: AssistantComposerOverlay) {
         withAnimation(composerAnchoredAnimation) {
-            composerState.toggleOverlay(target, capabilities: composerCapabilities)
+            composerState.toggleOverlay(target)
         }
     }
 
@@ -1879,7 +1922,7 @@ struct ChatView: View {
     /// draft edit like an outside tap while the composer menu owns input.
     private var composerDraft: Binding<String> {
         let session = chatService.temporarySession
-        return Binding(get: { session?.draft ?? draft }, set: { value in
+        return Binding(get: { session?.composer.text ?? regularComposer.text }, set: { value in
             // Reject callbacks scoped to an earlier conversation identity.
             // Temporary text is owned by its session, never the normal draft.
             guard temporarySessionID == session?.id else { return }
@@ -1887,8 +1930,7 @@ struct ChatView: View {
                 dismissComposerOverlay()
                 return
             }
-            if let session { session.updateDraft(value) }
-            else { draft = value }
+            draft = value
         })
     }
 
@@ -1900,17 +1942,16 @@ struct ChatView: View {
     }
 
     private func syncComposerAttachmentsState() {
-        let hasSuggestions = displayedScanContext?.isVisible(with: displayedAttachments) ?? false
+        let hasSuggestions = scanHandoffContext?.isVisible(with: pendingAttachments) ?? false
         withAnimation(composerSurfaceAnimation) {
             composerState.updateAttachments(
-                count: displayedAttachments.count,
+                count: pendingAttachments.count,
                 hasScanSuggestions: hasSuggestions
             )
         }
     }
 
     private func removePendingAttachment(_ attachment: ChatDraftAttachment) {
-        guard composerCapabilities.attachments else { return }
         if navigation.attachmentTransition.conceals(attachment.id) {
             navigation.attachmentTransition.cancel()
         }
@@ -1922,11 +1963,10 @@ struct ChatView: View {
 
     private var sendDisabled: Bool {
         isComposerStreaming
-            || (displayedDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && displayedAttachments.isEmpty)
+            || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingAttachments.isEmpty)
     }
 
     private var remainingImageAttachmentSlots: Int {
-        guard composerCapabilities.attachments else { return 0 }
         return max(
             0,
             Self.maximumImageAttachments
@@ -1936,17 +1976,15 @@ struct ChatView: View {
 
     // MARK: - Attachment Loading
 
-    private func loadPickedPhotos() {
-        let items = photoPickerItems
-        guard !items.isEmpty else { return }
-        photoPickerItems = []
+    private func loadPickedPhotos(_ items: [PhotosPickerItem], request: AttachmentRequest?) {
+        guard !items.isEmpty, acceptsAttachment(request) else { return }
         Task {
             for item in items {
-                guard remainingImageAttachmentSlots > 0 else { break }
+                guard acceptsAttachment(request), remainingImageAttachmentSlots > 0 else { break }
                 guard let data = try? await item.loadTransferable(type: Data.self),
                       let jpeg = ChatService.downscaledJPEG(from: data)
                 else { continue }
-                guard remainingImageAttachmentSlots > 0 else { break }
+                guard acceptsAttachment(request), remainingImageAttachmentSlots > 0 else { break }
                 withAnimation(composerSurfaceAnimation) {
                     pendingAttachments.append(ChatDraftAttachment(
                         data: jpeg,
@@ -1975,7 +2013,6 @@ struct ChatView: View {
     }
 
     private func importPDF(_ result: Result<URL, Error>) {
-        guard composerCapabilities.attachments else { return }
         guard case .success(let url) = result else { return }
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
@@ -2126,6 +2163,7 @@ struct ChatView: View {
         }
 
         guard case .accepted(_, let messageID) = result else { return nil }
+        pickerRequest = nil
         withAnimation(composerSurfaceAnimation) {
             pendingAttachments = []
             draft = ""
@@ -2443,13 +2481,13 @@ extension ChatView {
         }
     }
 
-    fileprivate func attachDemoSamplePhoto() {
+    private func attachDemoSamplePhoto(request: AttachmentRequest) {
         guard remainingImageAttachmentSlots > 0 else { return }
         let index = pendingAttachments.count + 1
         let image = AssistantComposerDemo.sampleImage(index: index)
         Task { @MainActor in
             guard let capture = await AssistantComposerCaptureEncoder.prepare(image),
-                  remainingImageAttachmentSlots > 0 else { return }
+                  acceptsAttachment(request), remainingImageAttachmentSlots > 0 else { return }
             let attachment = ChatDraftAttachment(data: capture.jpeg, mimeType: "image/jpeg", filename: "sample-photo-\(index).jpg")
             sendFlight.images.store(
                 AssistantComposerImageCache.Entry(thumbnail: capture.snapshot, pixelSize: capture.snapshot.size),
@@ -2841,7 +2879,7 @@ struct ChatBubble: View {
             if !photos.isEmpty {
                 AssistantTrailingFlowLayout(spacing: 8) {
                     ForEach(photos, id: \.id) { photo in
-                        AssistantSentPhoto(attachment: photo, images: sendFlight?.images)
+                        AssistantSentPhoto(source: .stored(photo), images: sendFlight?.images)
                             .assistantSendDestination(.attachment(photo.id), coordinator: sendFlight)
                             .modifier(ChatBubbleMenu(cornerRadius: AssistantMotionComposerMetrics.sentPhotoRadius,
                                                      style: .continuous, menu: menu))

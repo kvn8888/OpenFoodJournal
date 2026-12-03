@@ -866,7 +866,11 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
         // the real request without exposing the prompt text.
         let reply: String
         if request.systemPrompt == AssistantTemporarySession.instructions {
-            reply = "This is a temporary sample response."
+            let receivedPhoto = request.messages.last?.parts.contains { part in
+                guard case .attachment(let attachment) = part else { return false }
+                return attachment.mimeType.hasPrefix("image/") && !attachment.data.isEmpty
+            } ?? false
+            reply = receivedPhoto ? "I received your photo in Temporary Chat." : "This is a temporary sample response."
         } else {
             reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
                 ? "UI test response with a durable source."

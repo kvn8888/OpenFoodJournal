@@ -1,3 +1,8 @@
+Temporary Chat — take a draft or photo with you
+Where: Assistant → type a caption and attach a test photo → tap the eye icon in the toolbar to turn on Temporary Chat.
+Test: Before sending, turn Temporary Chat off and on. Check that the draft and photo stay in the composer each time. With Temporary Chat on, send the photo and ask a follow-up about it. This sends the conversation and photo to your configured AI provider; use a model that accepts images.
+Expected: The composer stays on the same screen. You can send a photo with or without a caption. The provider can refer to the photo in a follow-up. When you end Temporary Chat, the exchange disappears from OFJ. Open Chats and check your prior conversation and history.
+
 Assistant — find a chat on iPad and iPhone Duo
 Where: Open Assistant on iPad or iPhone Duo. On the Duo cover, tap the Chats sidebar button or swipe in from the leading edge.
 Test: Search for an existing conversation and select it. Start a draft, then rotate or resize the window. On the Duo cover, open and close Chats. Try the unfolded Duo with both panels visible.
