@@ -176,11 +176,13 @@ struct ManualEntryView: View {
                 }
                 Section("Food Info") {
                     TextField("Food name", text: $name)
+                        .ofjEditableField()
                         .focused($focusedField, equals: .name)
                         .submitLabel(.next)
                         .onSubmit { focusedField = .brand }
 
                     TextField("Brand (optional)", text: $brand)
+                        .ofjEditableField()
                         .focused($focusedField, equals: .brand)
                         .submitLabel(.next)
                         .onSubmit { focusedNumericField = .calories }
@@ -227,6 +229,7 @@ struct ManualEntryView: View {
                             Text("Serving Size")
                             Spacer()
                             TextField("e.g. 170g", text: $servingSize)
+                                .ofjEditableField()
                                 .multilineTextAlignment(.trailing)
                                 .focused($focusedField, equals: .servingSize)
                                 .submitLabel(.done)
@@ -431,6 +434,7 @@ private struct MacroInputRow: View {
                 returnKeyType: nextField == nil ? .done : .next,
                 onSubmit: { focusedField = nextField }
             )
+                .ofjEditableField()
                 .frame(width: 80)
             Text(unit)
                 .foregroundStyle(.secondary)

@@ -51,6 +51,7 @@ struct OnboardingAIKeySections: View {
             } else {
                 HStack {
                     SecureField("Paste API key", text: $keyText)
+                        .ofjEditableField()
                         .textContentType(.password)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)

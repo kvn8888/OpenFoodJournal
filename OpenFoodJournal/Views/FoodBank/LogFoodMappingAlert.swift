@@ -47,7 +47,7 @@ struct LogFoodMappingAlert: View {
                     Text("1 \(source) =")
                     TextField(weightOnly ? "247" : "Amount", text: $amount)
                         .keyboardType(OFJNumericInput.defaultKeyboardType)
-                        .textFieldStyle(.roundedBorder)
+                        .ofjEditableField()
                         .focused($editing)
                         .accessibilityLabel("Equivalent amount")
                     Picker("New unit", selection: $selected) {
@@ -58,9 +58,9 @@ struct LogFoodMappingAlert: View {
                     .labelsHidden()
                 }
                 if selected == "Other…" {
-                    TextField("Unit name", text: $customUnit).textFieldStyle(.roundedBorder)
+                    TextField("Unit name", text: $customUnit).ofjEditableField()
                     TextField("Description (optional)", text: $customDescription)
-                        .textFieldStyle(.roundedBorder)
+                        .ofjEditableField()
                         .accessibilityIdentifier("log-food.mapping-description")
                 }
                 HStack {
@@ -107,7 +107,7 @@ struct LogFoodServingEditorCard: View {
                     .font(.subheadline)
                     .multilineTextAlignment(.trailing)
                     .padding(OFJSpace.s8)
-                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: OFJRadius.badge))
+                    .ofjFieldSurface()
                     .accessibilityLabel("Serving size")
                     .accessibilityIdentifier("log-food.edit.serving-size")
             }
@@ -169,7 +169,7 @@ private struct LogFoodMappingEditRow: View {
                     .multilineTextAlignment(.trailing)
                     .padding(OFJSpace.s6)
                     .frame(minWidth: 48, idealWidth: 70, maxWidth: 84)
-                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: OFJRadius.badge))
+                    .ofjFieldSurface()
                     .accessibilityLabel("Equivalent amount for \(mapping.from.displayString)")
                 TextField("Unit", text: $mapping.toUnit)
                     .font(.subheadline)
@@ -177,14 +177,14 @@ private struct LogFoodMappingEditRow: View {
                     .autocorrectionDisabled()
                     .padding(OFJSpace.s6)
                     .frame(minWidth: 40, idealWidth: 54, maxWidth: 72)
-                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: OFJRadius.badge))
+                    .ofjFieldSurface()
                     .accessibilityLabel("Equivalent unit for \(mapping.from.displayString)")
             }
             if hasDescription {
                 TextField("Unit description (optional)", text: $mapping.toDescription)
                     .font(.caption)
                     .padding(OFJSpace.s6)
-                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: OFJRadius.badge))
+                    .ofjFieldSurface()
                     .padding(.leading, 44 + OFJSpace.s8)
                     .accessibilityLabel("Unit description")
             }

@@ -30,8 +30,10 @@ struct OFFLabelContributionView: View {
             }
             Section("Open Food Facts account") {
                 TextField("Username", text: $username).textContentType(.username)
+                    .ofjEditableField()
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Password", text: $password).textContentType(.password)
+                    .ofjEditableField()
             }
             Section {
                 Button(uploading ? "Sharing…" : "Share label photo") { Task { await share() } }
