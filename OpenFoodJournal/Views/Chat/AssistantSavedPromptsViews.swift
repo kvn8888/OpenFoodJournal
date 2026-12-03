@@ -213,6 +213,8 @@ struct AssistantSavedPromptEditor: View {
             Form {
                 Section {
                     TextEditor(text: $text)
+                        .scrollContentBackground(.hidden)
+                        .ofjEditableField()
                         .frame(minHeight: 120)
                         .accessibilityLabel("Prompt text")
                         .accessibilityIdentifier("assistant.saved-prompt.editor.text")
@@ -224,6 +226,7 @@ struct AssistantSavedPromptEditor: View {
 
                 Section {
                     TextField("Label", text: $title, prompt: Text(AssistantSavedPrompt.flattened(text)))
+                        .ofjEditableField()
                         .accessibilityIdentifier("assistant.saved-prompt.editor.title")
                 } header: {
                     Text("Label")
@@ -233,6 +236,7 @@ struct AssistantSavedPromptEditor: View {
 
                 Section {
                     TextField("Glyph", text: $glyph, prompt: Text("None"))
+                        .ofjEditableField()
                         .onChange(of: glyph) { _, value in
                             let normalized = AssistantSavedPrompt.normalizedGlyph(value)
                             if normalized != value { glyph = normalized }

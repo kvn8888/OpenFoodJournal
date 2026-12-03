@@ -72,7 +72,7 @@ struct LogFoodNutritionCard: View {
                     textAlignment: .left
                 )
                     .frame(minWidth: 64, maxWidth: 144)
-                    .modifier(LogFoodEditFieldBackground())
+                    .ofjEditableField()
                     .accessibilityLabel("Calories per serving")
                     .accessibilityIdentifier("log-food.edit.calories")
                     .transition(.opacity)
@@ -142,7 +142,7 @@ struct LogFoodNutritionCard: View {
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .multilineTextAlignment(.trailing)
                     .frame(minWidth: 52, maxWidth: 96)
-                    .modifier(LogFoodEditFieldBackground())
+                    .ofjEditableField()
                     .accessibilityLabel("\(name) grams per serving")
                     .accessibilityIdentifier("log-food.edit.\(name.lowercased())")
                     .transition(.opacity)
@@ -269,15 +269,6 @@ struct LogFoodNutritionCard: View {
 
     private func formattedMacro(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(value.rounded() == value ? 0 : 1)))
-    }
-}
-
-private struct LogFoodEditFieldBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, OFJSpace.s6)
-            .padding(.vertical, OFJSpace.s4)
-            .background(.quaternary, in: .rect(cornerRadius: OFJRadius.badge))
     }
 }
 
@@ -439,13 +430,7 @@ private struct LogFoodMicronutrientRow: View {
                         textAlignment: .right
                     )
                     .frame(minWidth: 48, idealWidth: 58, maxWidth: 68)
-                    .padding(.horizontal, isEditing ? OFJSpace.s4 : 0)
-                    .padding(.vertical, isEditing ? OFJSpace.s4 : 0)
-                    .background {
-                        RoundedRectangle(cornerRadius: OFJRadius.badge)
-                            .fill(.quaternary)
-                            .opacity(isEditing ? 1 : 0)
-                    }
+                    .ofjEditableField()
                     .accessibilityLabel(isEditing ? "\(name) amount per serving" : name)
                     .accessibilityValue(isEditing ? (editDraft?.micronutrientValues[key] ?? "") : "\(formattedValue) \(scaled?.unit ?? "")")
                     .accessibilityHint("Double tap to edit this amount")
@@ -464,7 +449,7 @@ private struct LogFoodMicronutrientRow: View {
                         .font(.subheadline)
                         .multilineTextAlignment(.leading)
                         .frame(minWidth: 32, maxWidth: 50)
-                        .modifier(LogFoodEditFieldBackground())
+                        .ofjEditableField()
                         .accessibilityLabel("\(name) unit")
                         .accessibilityIdentifier("log-food.edit.micro.\(key).unit")
                         .transition(.opacity)

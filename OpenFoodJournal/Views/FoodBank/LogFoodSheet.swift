@@ -444,7 +444,7 @@ struct LogFoodSheet: View {
                         .textFieldStyle(.plain)
                         .padding(.horizontal, OFJSpace.s8)
                         .padding(.vertical, OFJSpace.s4)
-                        .background(.quaternary, in: .rect(cornerRadius: OFJRadius.badge))
+                        .ofjFieldSurface()
                         .accessibilityIdentifier("log-food.edit.name")
                         .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
                     TextField("Brand (optional)", text: $draft.brand)
@@ -452,7 +452,7 @@ struct LogFoodSheet: View {
                         .textFieldStyle(.plain)
                         .padding(.horizontal, OFJSpace.s8)
                         .padding(.vertical, OFJSpace.s4)
-                        .background(.quaternary, in: .rect(cornerRadius: OFJRadius.badge))
+                        .ofjFieldSurface()
                         .accessibilityIdentifier("log-food.edit.brand")
                         .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
                 } else {
@@ -1251,9 +1251,11 @@ struct AddServingMappingSheet: View {
                 Section {
                     HStack {
                         OFJNumericTextField(placeholder: "Amount", text: $fromValue)
+                            .ofjEditableField()
                             .frame(width: 80)
                         Divider()
                         TextField("Unit (e.g. cup, slice)", text: $fromUnit)
+                            .ofjEditableField()
                     }
                 } header: {
                     Text("From")
@@ -1265,9 +1267,11 @@ struct AddServingMappingSheet: View {
                 Section {
                     HStack {
                         OFJNumericTextField(placeholder: "Amount", text: $toValue)
+                            .ofjEditableField()
                             .frame(width: 80)
                         Divider()
                         TextField("Unit (e.g. g, mL)", text: $toUnit)
+                            .ofjEditableField()
                     }
                 } header: {
                     Text("To")
