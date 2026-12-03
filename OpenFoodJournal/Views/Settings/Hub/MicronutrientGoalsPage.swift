@@ -76,6 +76,7 @@ private struct MicronutrientTargetEditor: View {
                 Section {
                     LabeledContent("Daily goal") {
                         TextField("Amount", text: $input)
+                            .ofjEditableField()
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .accessibilityLabel("Daily goal in \(nutrient.unit)")

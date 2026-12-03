@@ -1,8 +1,11 @@
 #!/bin/bash
 
 set -euo pipefail
+bash .github/scripts/test-app-change-scope.sh
 
 python3 .github/scripts/test-preview-validation-reuse.py
+python3 .github/scripts/test-xcode-cloud-checks.py
+python3 .github/scripts/test-preview-uat-notes.py
 
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "${fixture_root}"' EXIT
@@ -65,6 +68,27 @@ for workflow in \
 do
   if ! grep -Fq "DEVELOPER_DIR: ${developer_dir}" "${workflow}"; then
     echo "${workflow} does not select configured ${required_xcode_version} (${required_xcode_build})." >&2
+    exit 1
+  fi
+done
+
+# GitHub validates permissions for every job in a called workflow at startup,
+# including the Apple check reader when its PR-only condition is false.
+for workflow in .github/workflows/{testflight,app-store}.yml; do
+  awk '
+    /^  cloud-ci:$/ { caller = 1; next }
+    /^  [^ ]/ { caller = 0 }
+    caller && /^      checks: read$/ { checks = 1 }
+    caller && /^      contents: read$/ { contents = 1 }
+    END { exit !(checks && contents) }
+  ' "$workflow" || { echo "Missing validation caller permissions in $workflow" >&2; exit 1; }
+done
+
+# Host-only signing must not restore widget profiles or provisioning.
+for workflow in .github/workflows/testflight.yml .github/workflows/app-store.yml; do
+  grep -Fq 'OFJ_APP_PROFILE_NAME=${OFJ_PROFILE_NAME}' "${workflow}"
+  if grep -Eq 'OFJ_WIDGET_|APPLE_WIDGET_|\.widgets' "${workflow}"; then
+    echo "${workflow} unexpectedly uses widget signing." >&2
     exit 1
   fi
 done
@@ -407,6 +431,10 @@ cat > "${app_dir}/Info.plist" <<'EOF'
   <string>OFJPreview</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.6.1</string>
+  <key>CFBundleVersion</key>
+  <string>28</string>
 </dict>
 </plist>
 EOF
@@ -461,5 +489,36 @@ then
   echo "IPA with preview CloudKit unexpectedly matched production CloudKit expectation." >&2
   exit 1
 fi
+
+
+# A previously embedded widget must not survive removal.
+widget_dir="${app_dir}/PlugIns/OpenFoodJournalWidgets.appex"
+mkdir -p "${widget_dir}"
+cp /bin/echo "${widget_dir}/OpenFoodJournalWidgets"
+cat > "${widget_dir}/Info.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>k3vnc.OpenFoodJournal.preview.widgets</string>
+  <key>CFBundleExecutable</key><string>OpenFoodJournalWidgets</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleShortVersionString</key><string>1.6.1</string>
+  <key>CFBundleVersion</key><string>28</string>
+  <key>NSExtension</key>
+  <dict><key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string></dict>
+</dict>
+</plist>
+EOF
+codesign --force --sign - "${widget_dir}" >/dev/null 2>&1
+codesign --force --sign - --entitlements "${ipa_stage}/entitlements.plist" "${app_dir}" >/dev/null 2>&1
+stale_ipa="${fixture_root}/OFJPreviewWithStaleExtension.ipa"
+(cd "${ipa_stage}" && zip -qr "${stale_ipa}" Payload)
+if bash .github/scripts/verify-signed-ipa.sh "${stale_ipa}" \
+  k3vnc.OpenFoodJournal.preview 83B48K23H4 iCloud.k3vnc.OpenFoodJournal.preview "OFJ Preview" > "${fixture_root}/extension-verification.log" 2>&1; then
+  echo "IPA unexpectedly accepted a stale embedded extension." >&2
+  exit 1
+fi
+grep -Fq "IPA contains an unexpected, unverified extension." "${fixture_root}/extension-verification.log"
 
 echo "Release workflow contract tests passed."

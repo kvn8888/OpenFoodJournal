@@ -20,6 +20,21 @@ enum AssistantComposerOverlay: Equatable, Hashable, Sendable {
     case modelMode
 }
 
+/// Unsent inputs are values, so toggling can transfer ownership without
+/// copying files, inserting messages or writing a recoverable draft.
+struct AssistantComposerDraft {
+    var text = ""
+    var attachments: [ChatDraftAttachment] = []
+}
+
+struct AssistantComposerCapabilities: Equatable, Sendable {
+    let savedPrompts: Bool
+    let persistentContext: Bool
+
+    static let regular = Self(savedPrompts: true, persistentContext: true)
+    static let temporary = Self(savedPrompts: false, persistentContext: false)
+}
+
 /// Logical geometry mode of the composer's central prompt surface.
 enum AssistantComposerSurfaceMode: Equatable, Hashable, Sendable {
     case compact

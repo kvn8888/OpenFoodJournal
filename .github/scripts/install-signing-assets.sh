@@ -15,9 +15,11 @@ profile_plist="${signing_root}/distribution.plist"
 keychain_path="${signing_root}/build.keychain-db"
 keychain_password="$(openssl rand -hex 32)"
 
+umask 077
 mkdir -p "${signing_root}"
 printf '%s' "${APPLE_DISTRIBUTION_CERTIFICATE_B64}" | /usr/bin/base64 -D > "${certificate_path}"
 printf '%s' "${APPLE_PROVISIONING_PROFILE_B64}" | /usr/bin/base64 -D > "${profile_path}"
+security cms -D -i "${profile_path}" > "${profile_plist}"
 
 security create-keychain -p "${keychain_password}" "${keychain_path}"
 security set-keychain-settings -lut 21600 "${keychain_path}"
@@ -34,7 +36,6 @@ security set-key-partition-list \
   "${keychain_path}"
 security list-keychains -d user -s "${keychain_path}"
 
-security cms -D -i "${profile_path}" > "${profile_plist}"
 profile_uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "${profile_plist}")"
 profile_name="$(/usr/libexec/PlistBuddy -c 'Print :Name' "${profile_plist}")"
 runner_account="$(id -un)"

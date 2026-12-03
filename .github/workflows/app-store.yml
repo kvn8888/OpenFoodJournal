@@ -25,8 +25,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: Check release inputs
+    runs-on: ubuntu-latest
+    outputs:
+      app_changed: ${{ steps.scope.outputs.app_changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: .github/scripts
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
+
   cloud-ci:
+    needs: changes
+    if: needs.changes.outputs.app_changed == 'true'
     name: Validate branch
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/cloud-ci.yml
 
   prepare:
@@ -404,7 +426,7 @@ jobs:
             --xcodebuild-flag="CODE_SIGN_STYLE=Manual" \
             --xcodebuild-flag="DEVELOPMENT_TEAM=${team_id}" \
             --xcodebuild-flag="CURRENT_PROJECT_VERSION=${build_number}" \
-            --xcodebuild-flag="PROVISIONING_PROFILE_SPECIFIER=${OFJ_PROFILE_NAME}" \
+            --xcodebuild-flag="OFJ_APP_PROFILE_NAME=${OFJ_PROFILE_NAME}" \
             --xcodebuild-flag="CODE_SIGN_IDENTITY=${signing_certificate}" \
             --output json
 

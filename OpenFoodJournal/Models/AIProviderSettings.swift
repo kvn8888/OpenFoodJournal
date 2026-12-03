@@ -100,12 +100,11 @@ enum AssistantProvider: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-/// Which backend renders generated Food Bank icon images. Emoji-text
-/// generation follows the scan `AIProvider`; images are selected separately so
-/// a Gemini scan setup can still render icons through e.g. Meta's Muse Image.
+/// Concrete image-generation backends. The automatic selection follows a
+/// supported Assistant provider with a saved key, then prefers OpenAI.
 enum FoodIconImageProvider: String, CaseIterable, Identifiable {
-    case gemini
     case openAI
+    case gemini
     case openAICompatible
 
     var id: String { rawValue }
@@ -126,11 +125,26 @@ enum FoodIconImageProvider: String, CaseIterable, Identifiable {
         }
     }
 
+    static let automaticSelection = "automatic"
+
+    static func resolve(
+        selection: String?,
+        assistant: AssistantProvider,
+        hasKey: (FoodIconImageProvider) -> Bool
+    ) -> FoodIconImageProvider {
+        if let selection, let explicit = Self(rawValue: selection) { return explicit }
+        let preferred = Self(rawValue: assistant.rawValue)
+        if let preferred, hasKey(preferred) { return preferred }
+        if hasKey(.openAI) { return .openAI }
+        if hasKey(.gemini) { return .gemini }
+        return preferred ?? .openAI
+    }
+
     static func stored(in defaults: UserDefaults = .standard) -> FoodIconImageProvider {
-        guard let raw = defaults.string(forKey: AIProviderSettings.foodIconImageProviderKey),
-              let provider = FoodIconImageProvider(rawValue: raw)
-        else { return .gemini }
-        return provider
+        resolve(selection: defaults.string(forKey: AIProviderSettings.foodIconImageProviderKey),
+                assistant: AssistantProvider.stored(in: defaults)) {
+            KeychainService.load(for: $0.keychainAccount)?.isEmpty == false
+        }
     }
 }
 

@@ -54,7 +54,7 @@ struct HistoryView: View {
                         }
                     }
                 }
-                .background { JournalCalorieBackground(state: OFJColor.journalCalorieState(for: progress)) }
+                .background { JournalCalorieBackground(progress: progress) }
             }
             .navigationTitle("History")
             .scrollEdgeEffectStyle(.soft, for: .top)
@@ -204,7 +204,7 @@ struct DayDetailView: View {
                     if entries.isEmpty { Text("No meals recorded for this date.").foregroundStyle(.secondary) }
                 }.padding(16)
             }
-            .background { JournalCalorieBackground(state: OFJColor.journalCalorieState(for: progress)) }
+            .background { JournalCalorieBackground(progress: progress) }
         }
         .navigationTitle(selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
         .navigationBarTitleDisplayMode(.large)

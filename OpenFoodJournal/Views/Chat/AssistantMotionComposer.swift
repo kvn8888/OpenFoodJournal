@@ -88,6 +88,7 @@ struct AssistantMotionComposer: View {
     let isExpanded: Bool
     let isEditing: Bool
     let isStreaming: Bool
+    let conversationIdentity: UUID?
     let canSend: Bool
     let hidesAddControl: Bool
     let isMenuOpen: Bool
@@ -103,6 +104,10 @@ struct AssistantMotionComposer: View {
     let onAddButtonFrame: (CGRect) -> Void
     let onToggleMenu: () -> Void
     let onToggleModelMode: () -> Void
+    let menuExperiment: AssistantComposerMenuExperiment
+    let attachmentOptions: [AssistantAttachmentMenuOption]
+    let onNativeAttachment: (AssistantAttachmentMenuOption.Action) -> Void
+    let onNativeMode: (ChatModelPreference) -> Void
     let onRemove: (ChatDraftAttachment) -> Void
     let onSend: () -> Void
     let onStop: () -> Void
@@ -110,6 +115,9 @@ struct AssistantMotionComposer: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ofjAccentTheme) private var accentTheme
+    @Namespace private var experimentNamespace
+    @State private var attachmentPopover = false
+    @State private var modelPopover = false
 
     private typealias M = AssistantMotionComposerMetrics
 
@@ -167,6 +175,10 @@ struct AssistantMotionComposer: View {
         .animation(surfaceAnimation, value: showsPrimary)
         .animation(surfaceAnimation, value: attachments.map(\.id))
         .animation(surfaceAnimation, value: isEditing)
+        .onChange(of: conversationIdentity) {
+            attachmentPopover = false
+            modelPopover = false
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistant.composer")
     }
@@ -192,16 +204,43 @@ struct AssistantMotionComposer: View {
     }
 
     private var addButton: some View {
-        Button(action: onToggleMenu) {
-            Image(systemName: "plus")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(.circle)
+        Group {
+            switch menuExperiment {
+            case .custom:
+                Button(action: onToggleMenu) { addLabel }
+            case .nativeMenu:
+                Menu {
+                    ForEach(attachmentOptions) { option in
+                        Button {
+                            onNativeAttachment(option.action)
+                        } label: {
+                            Label(option.title, systemImage: option.systemImage)
+                        }
+                        .disabled(!option.isEnabled)
+                        .accessibilityIdentifier(option.identifier)
+                    }
+                } label: {
+                    addLabel
+                }
+                .menuIndicator(.hidden)
+            case .sourceBeforeGlass, .sourceAfterGlass:
+                experimentSource(
+                    Button {
+                        modelPopover = false
+                        attachmentPopover = true
+                    } label: { addLabel },
+                    id: "composer.add",
+                    shape: Circle()
+                )
+                .popover(isPresented: $attachmentPopover) {
+                    attachmentPopoverContent
+                        .presentationCompactAdaptation(.popover)
+                }
+            }
         }
         .buttonStyle(.plain)
-        // The surface takes over the control's pixels while the panel is up.
-        .opacity(hidesAddControl ? 0 : 1)
+        // The custom surface takes over the control's pixels while open.
+        .opacity(hidesAddControl && menuExperiment == .custom ? 0 : 1)
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(AssistantComposerStage.coordinateSpace))
         } action: { frame in
@@ -215,12 +254,63 @@ struct AssistantMotionComposer: View {
         .accessibilityIdentifier("assistant.attach")
     }
 
+    private var addLabel: some View {
+        Image(systemName: "plus")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.circle)
+    }
+
+    @ViewBuilder
+    private func experimentSource<V: View, S: Shape>(_ control: V, id: String, shape: S) -> some View {
+        // Compare the two modifier orders on the same real popover. This is
+        // not a documented guarantee that arbitrary overlays get menu morphs.
+        if menuExperiment == .sourceBeforeGlass {
+            control
+                .matchedTransitionSource(id: id, in: experimentNamespace)
+                .glassEffect(.regular.interactive(), in: shape)
+        } else {
+            control
+                .glassEffect(.regular.interactive(), in: shape)
+                .matchedTransitionSource(id: id, in: experimentNamespace)
+        }
+    }
+
+    private var attachmentPopoverContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(attachmentOptions) { option in
+                Button {
+                    attachmentPopover = false
+                    onNativeAttachment(option.action)
+                } label: {
+                    HStack(spacing: 16) {
+                        AssistantAttachmentBadge(symbol: option.systemImage, enabled: option.isEnabled)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(option.title).font(.body.weight(.medium))
+                            Text(option.subtitle).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 66)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!option.isEnabled)
+                .accessibilityIdentifier(option.identifier)
+            }
+        }
+        .padding(14)
+        .frame(idealWidth: M.panelWidth)
+    }
+
     private var textField: some View {
         AssistantComposerTextView(
             text: $draft,
             isFocused: inputFocused,
             placeholder: "Ask about your nutrition…",
             tint: UIColor(accentTheme.accentColor),
+            conversationIdentity: conversationIdentity,
             controller: textController,
             onSavePrompt: onSavePrompt
         )
@@ -244,11 +334,42 @@ struct AssistantMotionComposer: View {
     }
 
     private var modelChip: some View {
-        Button(action: onToggleModelMode) {
-            AssistantModeTriggerLabel(selection: modelPreference)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .contentShape(Capsule())
+        Group {
+            switch menuExperiment {
+            case .custom:
+                Button(action: onToggleModelMode) { modelChipLabel }
+                    .anchorPreference(key: AssistantModelChipAnchor.self, value: .bounds) { $0 }
+            case .nativeMenu:
+                Menu {
+                    ForEach(ChatModelPreference.allCases) { mode in
+                        Button {
+                            onNativeMode(mode)
+                        } label: {
+                            Label(mode.displayName, systemImage: mode == modelPreference ? "checkmark" : mode.composerSymbol)
+                        }
+                        .accessibilityIdentifier("assistant.model-mode.\(mode.rawValue)")
+                    }
+                } label: { modelChipLabel }
+                .menuIndicator(.hidden)
+            case .sourceBeforeGlass, .sourceAfterGlass:
+                experimentSource(
+                    Button {
+                        attachmentPopover = false
+                        modelPopover = true
+                    } label: { modelChipLabel },
+                    id: "composer.mode",
+                    shape: Capsule()
+                )
+                .popover(isPresented: $modelPopover) {
+                    AssistantModelModePanel(selection: modelPreference) { mode in
+                        modelPopover = false
+                        onNativeMode(mode)
+                    }
+                    .padding(8)
+                    .frame(idealWidth: 280)
+                    .presentationCompactAdaptation(.popover)
+                }
+            }
         }
         .buttonStyle(.plain)
         .opacity(isExpanded && !isStreaming && !isModelPanelOpen ? 1 : 0)
@@ -258,7 +379,13 @@ struct AssistantMotionComposer: View {
         .accessibilityLabel("Assistant mode, \(modelPreference.displayName)")
         .accessibilityHint("Choose between Fast and Smart reasoning modes")
         .accessibilityIdentifier("assistant.model-mode")
-        .anchorPreference(key: AssistantModelChipAnchor.self, value: .bounds) { $0 }
+    }
+
+    private var modelChipLabel: some View {
+        AssistantModeTriggerLabel(selection: modelPreference)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .contentShape(Capsule())
     }
 
     @ViewBuilder
@@ -735,7 +862,7 @@ nonisolated struct AssistantTrailingFlowLayout: Layout {
 }
 
 struct AssistantSentPhoto: View {
-    let attachment: ChatAttachment
+    let source: AssistantPhotoSource
     let images: AssistantComposerImageCache?
 
     @Environment(ChatService.self) private var service
@@ -745,12 +872,12 @@ struct AssistantSentPhoto: View {
 
     private typealias M = AssistantMotionComposerMetrics
 
-    init(attachment: ChatAttachment, images: AssistantComposerImageCache?) {
-        self.attachment = attachment
+    init(source: AssistantPhotoSource, images: AssistantComposerImageCache? = nil) {
+        self.source = source
         self.images = images
         // A just-sent photo was seeded with its draft thumbnail; it renders
         // the same pixels on its very first frame.
-        let cached = images?.entry(for: attachment.id)
+        let cached = images?.entry(for: source.id)
         _thumbnail = State(initialValue: cached?.thumbnail)
         _pixelSize = State(initialValue: cached?.pixelSize)
     }
@@ -775,17 +902,12 @@ struct AssistantSentPhoto: View {
         .accessibilityElement()
         .accessibilityLabel("Sent photo")
         .accessibilityAddTraits(.isImage)
-        .modifier(AssistantPhotoViewer(attachment: attachment))
-        .task(id: attachment.photoOffloaded) {
-            guard thumbnail == nil else { return }
-            let data: Data
-            if let store = service.photoStore {
-                guard let preview = await store.thumbnail(attachment) else { return }
-                data = preview
-            } else { data = attachment.data }
+        .modifier(AssistantPhotoViewer(source: source))
+        .task(id: source.isOffloaded) {
+            guard thumbnail == nil, let data = await source.thumbnail(using: service) else { return }
             if pixelSize == nil { pixelSize = AssistantImageGeometry.pixelSize(of: data) }
             let cache = images ?? AssistantComposerImageCache(capacity: 1)
-            if let entry = await cache.load(id: attachment.id, data: data, displayScale: displayScale) {
+            if let entry = await cache.load(id: source.id, data: data, displayScale: displayScale) {
                 thumbnail = entry.thumbnail
                 pixelSize = entry.pixelSize
             }

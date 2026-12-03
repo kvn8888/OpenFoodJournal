@@ -43,6 +43,8 @@ struct AssistantComposerTextView: UIViewRepresentable {
     @Binding var isFocused: Bool
     var placeholder: String
     var tint: UIColor
+    /// nil for the regular draft; changes at every temporary session boundary.
+    var conversationIdentity: UUID? = nil
     var maximumLines = 5
     var controller: AssistantComposerTextController?
     /// Nil hides the Save as Prompt action (for example while streaming).
@@ -71,6 +73,13 @@ struct AssistantComposerTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
+        if context.coordinator.parent.conversationIdentity != conversationIdentity {
+            // Finish any composition with the old scoped binding. Retain the
+            // selection and keyboard when the user carries this draft across
+            // the toggle, but never offer Undo for the previous conversation.
+            view.unmarkText()
+            view.undoManager?.removeAllActions()
+        }
         context.coordinator.parent = self
         // Never overwrite text while the keyboard is composing marked text
         // (Japanese, Chinese, Korean input), or the composition is lost.

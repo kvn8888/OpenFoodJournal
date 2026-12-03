@@ -106,6 +106,9 @@ struct ServingAmount: Codable, Hashable, Sendable {
     var value: Double
     /// The unit label — can be standard ("g", "ml", "cup") or arbitrary ("cookie", "slice")
     var unit: String
+    /// Optional presentation-only detail for this unit (e.g. "1/8 of cake").
+    /// Old backups and CloudKit value snapshots omit it; conversions use only value/unit.
+    var unitDescription: String? = nil
 
     /// Human-readable display string, e.g. "1 cup" or "220 g"
     var displayString: String {

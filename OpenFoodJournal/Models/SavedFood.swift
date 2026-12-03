@@ -259,6 +259,13 @@ final class SavedFood {
     var name: String = ""
     var brand: String?             // Product brand, separate from name
     var emoji: String?             // Optional user-visible Saved Foods icon
+    // The original PNG is an immutable private CKAsset. Only its identity syncs here.
+    var iconGenerationID: UUID?
+    var pendingIconReferenceData: Data?
+    var iconReferenceData: Data?
+    var iconReference: AssistantPhotoReference? {
+        iconReferenceData.flatMap { try? JSONDecoder().decode(AssistantPhotoReference.self, from: $0) }
+    }
     var generatedIconImageData: Data?
     var generatedIconImageMimeType: String?
     var generatedIconImageUpdatedAt: Date?
@@ -376,6 +383,13 @@ final class SavedFood {
 
 extension SavedFood {
     static let foodBankArchiveAgeInDays = 14
+
+    /// Global Last Used ordering (not container activity or customization use).
+    /// UUID makes equal timestamps deterministic across picker/query consumers.
+    static func isMoreRecentlyUsed(_ lhs: SavedFood, _ rhs: SavedFood) -> Bool {
+        if lhs.lastUsedAt != rhs.lastUsedAt { return lhs.lastUsedAt > rhs.lastUsedAt }
+        return lhs.id.uuidString < rhs.id.uuidString
+    }
 
     static func foodBankArchiveCutoff(now: Date = .now, calendar: Calendar = .current) -> Date {
         calendar.date(

@@ -3,18 +3,24 @@
 set -euo pipefail
 
 project="OpenFoodJournal.xcodeproj"
-scheme="OpenFoodJournal"
 
 build_settings() {
+  local configuration="$1"
+  local requested_target="${2:-OpenFoodJournal}"
   xcodebuild \
     -project "${project}" \
-    -scheme "${scheme}" \
-    -configuration "$1" \
-    -destination generic/platform=iOS \
+    -target "${requested_target}" \
+    -configuration "${configuration}" \
+    -sdk iphoneos \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY= \
-    -showBuildSettings
+    -showBuildSettings | awk -v target="${requested_target}" '
+      /^[[:space:]]*Build settings for action / {
+        selected = ($0 ~ (" and target " target ":$")); next
+      }
+      selected { print }
+    '
 }
 
 setting_value() {
@@ -87,6 +93,16 @@ assert_setting "${release_settings}" ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
 assert_setting "${release_settings}" TARGETED_DEVICE_FAMILY "1,2"
 assert_flag_absent "${release_settings}" SWIFT_ACTIVE_COMPILATION_CONDITIONS DEBUG
 assert_flag_absent "${release_settings}" SWIFT_ACTIVE_COMPILATION_CONDITIONS PREVIEW
+
+# Widget removal is an explicit build contract in all lanes.
+if grep -Eq 'OpenFoodJournalWidgets|OFJ_WIDGET_' "${project}/project.pbxproj"; then
+  echo "Widget extension target or URL scheme unexpectedly remains." >&2
+  exit 1
+fi
+if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' OpenFoodJournal/Info.plist 2>/dev/null | grep -qi widget; then
+  echo "Former widget URL scheme unexpectedly remains." >&2
+  exit 1
+fi
 
 # Keep MARKETING_VERSION synchronized across all configurations.
 debug_version="$(setting_value "${debug_settings}" MARKETING_VERSION)"

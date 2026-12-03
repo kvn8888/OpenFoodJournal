@@ -70,6 +70,20 @@ struct AssistantComposerMotionTests {
         #expect(state.overlay == .none)
     }
 
+    @Test("temporary mode keeps the attachment and model controls without enabling persistence")
+    func temporaryComposerControls() {
+        let capabilities = AssistantComposerCapabilities.temporary
+        #expect(!capabilities.savedPrompts)
+        #expect(!capabilities.persistentContext)
+        var state = AssistantComposerState(isFocused: true, hasDraftText: true)
+        for overlay in [AssistantComposerOverlay.attachments, .modelMode] {
+            state.toggleOverlay(overlay)
+            #expect(state.overlay == overlay)
+            #expect(state.hasDraftText)
+            #expect(state.isFocused)
+        }
+    }
+
     // MARK: Focus & keyboard coordination
 
     @Test("opening overlays and removing attachments never accidentally drop focus")

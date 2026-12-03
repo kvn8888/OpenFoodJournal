@@ -1,0 +1,142 @@
+name: "Experiment · Turbo PR checks"
+
+# Experimental and advisory only. Never a required check, never deploys.
+# Runs on PRs into testflight that carry the `exp-turbo` label, or by dispatch.
+# See ci/experimental/turbo/README.md.
+
+on:
+  pull_request:
+    branches:
+      - testflight
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exp-turbo-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: Classify the change
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'exp-turbo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      logic: ${{ steps.classify.outputs.logic }}
+      app: ${{ steps.classify.outputs.app }}
+    steps:
+      - id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [[ -z "${PR}" ]]; then
+            echo "logic=true" >> "$GITHUB_OUTPUT"; echo "app=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files="$(
+            for page in 1 2 3 4 5 6 7 8 9 10; do
+              batch="$(gh api "repos/${REPO}/pulls/${PR}/files?per_page=100&page=${page}" --jq '.[].filename')"
+              [[ -z "${batch}" ]] && break
+              printf '%s\n' "${batch}"
+            done
+          )"
+          printf '%s\n' "${files}"
+          logic=false; app=false
+          grep -qE '^(OpenFoodJournal/(Models|Services)/|OpenFoodJournalTests/|ci/experimental/turbo/|\.github/workflows/exp-turbo-)' <<< "${files}" && logic=true
+          grep -qE '^(OpenFoodJournal/|OpenFoodJournal\.xcodeproj/|OpenFoodJournalTests/)' <<< "${files}" && app=true
+          echo "logic=${logic}" >> "$GITHUB_OUTPUT"
+          echo "app=${app}" >> "$GITHUB_OUTPUT"
+          echo "### exp-turbo scope: logic=${logic}, app=${app}" >> "$GITHUB_STEP_SUMMARY"
+
+  linux-logic:
+    name: Logic tests on Linux (no Mac, no simulator)
+    needs: scope
+    if: needs.scope.outputs.logic == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show preinstalled Swift toolchain
+        run: swift --version
+
+      - name: Restore SwiftPM build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ofj-logic
+          key: exp-turbo-linux-v1-${{ hashFiles('ci/experimental/turbo/**') }}-${{ github.sha }}
+          restore-keys: |
+            exp-turbo-linux-v1-${{ hashFiles('ci/experimental/turbo/**') }}-
+            exp-turbo-linux-v1-
+
+      - name: Build and test the logic package
+        run: |
+          manifest=ci/experimental/turbo/manifests/linux.json
+          mode=discover; args=()
+          if [[ -f "${manifest}" ]]; then mode=pinned; args=(--manifest "${manifest}"); fi
+          python3 ci/experimental/turbo/make-logic-package.py "${mode}" \
+            --platform linux --out "${RUNNER_TEMP}/ofj-logic" \
+            --manifest-out "${RUNNER_TEMP}/linux-result.json" "${args[@]}"
+
+      - name: Keep the discovered manifest
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: exp-turbo-linux-result
+          path: ${{ runner.temp }}/linux-result.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  macos-logic:
+    name: Logic tests on macOS host (no simulator)
+    needs: scope
+    if: needs.scope.outputs.logic == 'true'
+    runs-on: ${{ vars.EXP_TURBO_MAC_RUNNER || 'xcode-27' }}
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show Swift toolchain
+        run: swift --version
+
+      - name: Restore SwiftPM build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ofj-logic
+          key: exp-turbo-macos-v1-${{ runner.arch }}-${{ hashFiles('ci/experimental/turbo/**') }}-${{ github.sha }}
+          restore-keys: |
+            exp-turbo-macos-v1-${{ runner.arch }}-${{ hashFiles('ci/experimental/turbo/**') }}-
+            exp-turbo-macos-v1-${{ runner.arch }}-
+
+      - name: Build and test the logic package
+        run: |
+          manifest=ci/experimental/turbo/manifests/macos.json
+          mode=discover; args=()
+          if [[ -f "${manifest}" ]]; then mode=pinned; args=(--manifest "${manifest}"); fi
+          python3 ci/experimental/turbo/make-logic-package.py "${mode}" \
+            --platform macos --out "${RUNNER_TEMP}/ofj-logic" \
+            --manifest-out "${RUNNER_TEMP}/macos-result.json" "${args[@]}"
+
+      - name: Keep the discovered manifest
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: exp-turbo-macos-result
+          path: ${{ runner.temp }}/macos-result.json
+          if-no-files-found: ignore
+          retention-days: 7

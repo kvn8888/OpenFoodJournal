@@ -20,7 +20,7 @@ struct ServingConverter {
     let baseCarbs: Double
     let baseFat: Double
 
-    /// The food's stored serving quantity (e.g. 1.0) — floored to 0.01 to avoid /0
+    /// The food's stored serving quantity (e.g. 1.0) — invalid amounts fall back to 0.01 to avoid /0
     let baseQuantity: Double
 
     /// The food's stored serving unit (e.g. "cup", "serving")
@@ -35,7 +35,7 @@ struct ServingConverter {
     // MARK: - Init
 
     /// Creates a converter from raw values.
-    /// `baseQuantity` is clamped to a minimum of 0.01 to prevent division by zero.
+    /// `baseQuantity` preserves valid positive amounts; invalid values fall back to 0.01.
     init(
         calories: Double,
         protein: Double,
@@ -50,10 +50,16 @@ struct ServingConverter {
         self.baseProtein = protein
         self.baseCarbs = carbs
         self.baseFat = fat
-        self.baseQuantity = max(quantity, 0.01)
+        self.baseQuantity = quantity.isFinite && quantity > 0 ? quantity : 0.01
         self.baseUnit = unit
         self.serving = serving
         self.mappings = mappings
+    }
+
+    init(food: SavedFood) {
+        self.init(calories: food.calories, protein: food.protein, carbs: food.carbs, fat: food.fat,
+                  quantity: food.servingQuantity ?? 1, unit: food.servingUnit ?? "serving",
+                  serving: food.serving, mappings: food.servingMappings)
     }
 
     // MARK: - Available units
@@ -62,21 +68,12 @@ struct ServingConverter {
     /// Prefers the structured ServingSize enum (standardised unit tables) when available,
     /// then supplements with any custom units found in servingMappings.
     var availableUnits: [String] {
-        if let serving {
-            var units = Set(serving.availableUnits)
-            units.insert(baseUnit)
-            for mapping in mappings {
-                units.insert(mapping.from.unit)
-                units.insert(mapping.to.unit)
-            }
-            return units.sorted()
-        }
-        // Legacy path: derive units entirely from the stored mappings
-        var units = Set<String>()
-        units.insert(baseUnit)
+        var units = Set([baseUnit] + (serving?.availableUnits ?? []))
         for mapping in mappings {
-            units.insert(mapping.from.unit)
-            units.insert(mapping.to.unit)
+            units.formUnion([mapping.from.unit, mapping.to.unit])
+        }
+        for unit in ServingSize.massUnits + ServingSize.volumeUnits where conversionFactor(for: unit) != nil {
+            units.insert(unit)
         }
         return units.sorted()
     }
@@ -105,6 +102,8 @@ struct ServingConverter {
             return factor
         }
 
+        if let factor = sameDimensionFactor(from: baseUnit, to: unit) { return factor }
+
         // 2. Direct servingMapping: baseUnit ↔ target
         //    "serving" in a mapping is an alias for baseUnit
         if let factor = mappingFactor(from: baseUnit, to: unit) {
@@ -117,15 +116,27 @@ struct ServingConverter {
                 (mapping.from, mapping.to),
                 (mapping.to, mapping.from)
             ]
-            for pair in pairs where isBaseUnit(pair.from.unit) {
+            for pair in pairs where pair.from.value > 0 && pair.to.value > 0 {
+                let sourcePerBase: Double?
+                if isBaseUnit(pair.from.unit) {
+                    sourcePerBase = 1
+                } else {
+                    sourcePerBase = sameDimensionFactor(from: baseUnit, to: pair.from.unit)
+                        ?? canonicalFactor(for: pair.from.unit)
+                        ?? mappingFactor(from: baseUnit, to: pair.from.unit)
+                }
+                guard let sourcePerBase else { continue }
                 let bridgePerBase = pair.to.value / pair.from.value
                 if let f = sameDimensionFactor(from: pair.to.unit, to: unit) {
-                    return bridgePerBase * f
+                    return sourcePerBase * bridgePerBase * f
                 }
             }
         }
 
-        // 4. Canonical SI bridge from serving.grams or serving.ml
+        return canonicalFactor(for: unit)
+    }
+
+    private func canonicalFactor(for unit: String) -> Double? {
         if let serving {
             let gramsPerBase = (serving.grams ?? 0) / baseQuantity
             let mlPerBase = (serving.ml ?? 0) / baseQuantity

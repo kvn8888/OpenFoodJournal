@@ -25,7 +25,6 @@ nonisolated enum ScanLightboxMetrics {
     static let stripSpacing: CGFloat = 8
     static let tileWidth: CGFloat = 72
     static let fieldHeight: CGFloat = 50
-    static let primaryHeight: CGFloat = 54
     static let pillHeight: CGFloat = 44
     static let gripSize = CGSize(width: 36, height: 5)
     static let gripHitSize = CGSize(width: 96, height: 26)
@@ -92,10 +91,7 @@ nonisolated enum ScanLightboxCameraReveal {
         progress: Double
     ) -> (rect: CGRect, radius: CGFloat) {
         let p = min(max(progress, 0), 1)
-        let originIsUsable = origin.width.isFinite && origin.height.isFinite
-            && origin.minX.isFinite && origin.minY.isFinite
-            && origin.width > 0 && origin.height > 0
-        let start = originIsUsable
+        let start = isUsable(origin)
             ? origin
             : CGRect(x: viewfinder.midX, y: viewfinder.midY, width: 0, height: 0)
         // Bleed past the viewfinder so no review edge survives a full reveal.
@@ -110,6 +106,38 @@ nonisolated enum ScanLightboxCameraReveal {
         return (rect, max(0, min(radius, rect.width / 2, rect.height / 2)))
     }
 
+    /// The reveal controls and camera report frames in the sheet's named
+    /// coordinate space, but a Shape draws in its own local bounds.
+    static func localFrame(_ frame: CGRect, reviewFrame: CGRect, bounds: CGRect) -> CGRect {
+        guard isUsable(reviewFrame) else { return frame }
+        return frame.offsetBy(dx: bounds.minX - reviewFrame.minX,
+                              dy: bounds.minY - reviewFrame.minY)
+    }
+
+    /// Include the review's own painted safe area even if the reported
+    /// viewfinder frame is stale during a keyboard dismissal or resize.
+    static func coverage(
+        viewfinder: CGRect,
+        reviewFrame: CGRect,
+        bounds: CGRect,
+        safeArea: EdgeInsets
+    ) -> CGRect {
+        let expanded = CGRect(
+            x: bounds.minX - safeArea.leading,
+            y: bounds.minY - safeArea.top,
+            width: bounds.width + safeArea.leading + safeArea.trailing,
+            height: bounds.height + safeArea.top + safeArea.bottom
+        )
+        guard isUsable(viewfinder) else { return expanded }
+        return expanded.union(localFrame(viewfinder, reviewFrame: reviewFrame, bounds: bounds))
+    }
+
+    private static func isUsable(_ rect: CGRect) -> Bool {
+        rect.width.isFinite && rect.height.isFinite
+            && rect.minX.isFinite && rect.minY.isFinite
+            && rect.width > 0 && rect.height > 0
+    }
+
     static func controlsOpacity(progress: Double) -> Double {
         min(1, max(0, progress / controlsFadeEnd))
     }
@@ -121,6 +149,8 @@ nonisolated struct ScanLightboxCameraRevealMask: Shape {
     let origin: CGRect
     let originRadius: CGFloat
     let viewfinder: CGRect
+    let reviewFrame: CGRect
+    let safeArea: EdgeInsets
 
     var animatableData: Double {
         get { progress }
@@ -128,12 +158,22 @@ nonisolated struct ScanLightboxCameraRevealMask: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        // At the settled open endpoint the review contributes no pixels.
+        // A measured frame can lag the real safe area; subtracting even a
+        // generous viewfinder rect from an oversized outside path can leave
+        // a black strip of the review backdrop under the shutter.
+        guard progress < 1 else { return Path() }
         var path = Path(rect.insetBy(dx: -4_000, dy: -4_000))
         guard progress > 0 else { return path }
         let hole = ScanLightboxCameraReveal.hole(
-            origin: origin,
+            origin: ScanLightboxCameraReveal.localFrame(origin, reviewFrame: reviewFrame, bounds: rect),
             originRadius: originRadius,
-            viewfinder: viewfinder,
+            viewfinder: ScanLightboxCameraReveal.coverage(
+                viewfinder: viewfinder,
+                reviewFrame: reviewFrame,
+                bounds: rect,
+                safeArea: safeArea
+            ),
             progress: progress
         )
         path.addRoundedRect(
