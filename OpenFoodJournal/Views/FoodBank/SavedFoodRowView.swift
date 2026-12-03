@@ -38,7 +38,7 @@ struct FoodRowPresentation {
         detail = food.servingSize
         nutrition = Nutrition(calories: food.calories, protein: food.protein, carbs: food.carbs, fat: food.fat)
         kind = food.kind
-        isOnShelf = food.isOnShelf
+        isOnShelf = food.isAvailableOnShelf()
         ingredientCount = food.calculatorIngredients.count
     }
 

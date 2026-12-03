@@ -179,6 +179,23 @@ struct SiriFoodLoggingTests {
     }
 
     @Test
+    func expiredShelfDoesNotBypassArchiveForSiriBeforeAppLaunch() throws {
+        let fixture = try Fixture()
+        let expired = fixture.addFood("Expired Shelf")
+        expired.lastUsedAt = fixture.now.addingTimeInterval(-20 * 86_400)
+        expired.isOnShelf = true // legacy pin
+        let recent = fixture.addFood("Recent Shelf")
+        recent.lastUsedAt = fixture.now.addingTimeInterval(-6 * 86_400)
+        recent.isOnShelf = true
+        let repinned = fixture.addFood("Newly Pinned")
+        repinned.lastUsedAt = expired.lastUsedAt
+        repinned.setShelfMembership(true, now: fixture.now)
+        #expect(Set(try fixture.service.activeFoods().map(\.id)) == Set([recent.id, repinned.id]))
+        #expect(try fixture.service.activeFoods(ids: [expired.id, repinned.id]).map(\.id) == [repinned.id])
+        #expect(expired.isOnShelf) // read-only eligibility; app cleanup owns writes
+    }
+
+    @Test
     func calculatorRequiresIngredientSelection() throws {
         let fixture = try Fixture()
         let calculator = fixture.addFood("Cereal Bowl", kind: .calculator)

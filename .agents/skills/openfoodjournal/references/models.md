@@ -95,12 +95,17 @@ enum HealthKitSyncStatus: String, Codable, CaseIterable {
     var originalScanMode: ScanMode
     var lastUsedAt: Date
     var archivedAt: Date?
+    var isOnShelf: Bool
+    var shelfAddedAt: Date? // additive, nil on legacy rows
     var kind: SavedFoodKind
     var compositeIngredients: [CompositeIngredientSnapshot]
     var calculatorIngredients: [CalculatorIngredient]
 
     // Computed/helpers
-    var isArchivedInFoodBank: Bool  // archivedAt != nil OR lastUsedAt older than 14 days
+    var isArchivedInFoodBank: Bool  // archivedAt != nil OR (not effectively on Shelf and lastUsedAt older than 14 days)
+    func isAvailableOnShelf(at now: Date) -> Bool
+    func setShelfMembership(_ onShelf: Bool, now: Date) -> Bool
+    func expireShelfMembership(now: Date) -> Bool
     func archiveForFoodBank(now: Date)
     func restoreFromFoodBankArchive(now: Date)
     func markLoggedForFoodBank(now: Date)
@@ -113,7 +118,7 @@ enum HealthKitSyncStatus: String, Codable, CaseIterable {
 }
 ```
 
-Food Bank archive is cosmetic only. Archived foods stay in SwiftData, remain searchable, and can still be logged.
+Shelf availability expires after exactly seven elapsed days of inactivity, measured from max(shelfAddedAt ?? lastUsedAt, lastUsedAt). Pinning does not reset global recency. Expiry clears membership and pin date only; existing archive rules still apply. A journal log or archive restore after expiry does not revive the pin. Food Bank archive is cosmetic only. Archived foods stay in SwiftData, remain searchable, and can still be logged.
 
 Composite foods are also `SavedFood` rows. They store `CompositeIngredientSnapshot` values with copied ingredient nutrition, serving info, selected quantity, and selected unit. They do not store live `SavedFood` references, so editing a composite only changes future logs.
 

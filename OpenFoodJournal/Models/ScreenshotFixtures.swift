@@ -102,8 +102,19 @@ enum ScreenshotFixtures {
                 serving: .mass(grams: values.4), servingQuantity: 1, servingUnit: "serving",
                 isOnShelf: true
             )
+            // Real persistence clocks must stay independent of the fixed gallery date.
+            food.shelfAddedAt = Date.now
             context.insert(food)
             foods.append(food)
+        }
+
+        // Explicit expiry evidence: one food's pin and last use are eight days
+        // old (still in the active library), with recent pins alongside it.
+        // Only this synthetic capture changes the normal fixture ordering.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_SHELF_EXPIRY"] == "1" {
+            let expired = Date.now.addingTimeInterval(-8 * 86_400)
+            foods[0].shelfAddedAt = expired
+            foods[0].lastUsedAt = expired
         }
 
         // Independent container recency, intentionally unlike global use.

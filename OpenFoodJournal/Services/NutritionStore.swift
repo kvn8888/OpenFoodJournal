@@ -68,6 +68,38 @@ final class NutritionStore {
         return true
     }
 
+    /// Change Shelf membership without moving the food in Last Used order.
+    func setShelfMembership(_ onShelf: Bool, for food: SavedFood) {
+        let previousMembership = food.isOnShelf
+        let previousAddedAt = food.shelfAddedAt
+        guard food.setShelfMembership(onShelf) else { return }
+        if !save(mirrorReason: "food_bank_shelf_changed") {
+            food.isOnShelf = previousMembership
+            food.shelfAddedAt = previousAddedAt
+        }
+    }
+
+    /// Persist expired membership in one save and mirror update, never deleting
+    /// a saved food or touching its nutrition, journal links, or Last Used date.
+    /// No save/mirror is needed if the fetch contains no expired Shelf items.
+    @discardableResult
+    func expireUnusedShelfFoods(now: Date = .now) -> Int {
+        let descriptor = FetchDescriptor<SavedFood>(predicate: #Predicate { $0.isOnShelf == true })
+        guard let foods = try? modelContext.fetch(descriptor) else { return 0 }
+        let expired = foods.filter { !$0.isAvailableOnShelf(at: now) }
+        guard !expired.isEmpty else { return 0 }
+        let previousAddedDates = expired.map { ($0, $0.shelfAddedAt) }
+        expired.forEach { $0.expireShelfMembership(now: now) }
+        guard save(mirrorReason: "food_bank_shelf_expired") else {
+            for (food, addedAt) in previousAddedDates {
+                food.isOnShelf = true
+                food.shelfAddedAt = addedAt
+            }
+            return 0
+        }
+        return expired.count
+    }
+
     /// Copy exactly the logged portion, not the original template's baseline.
     /// Never repoint savedFoodID: it may identify the calculator that produced
     /// this entry. The reverse source ID deduplicates repeated save gestures.
@@ -80,10 +112,14 @@ final class NutritionStore {
                 if existing.isArchivedInFoodBank {
                     let oldArchivedAt = existing.archivedAt
                     let oldLastUsedAt = existing.lastUsedAt
+                    let oldShelfMembership = existing.isOnShelf
+                    let oldShelfAddedAt = existing.shelfAddedAt
                     existing.restoreFromFoodBankArchive()
                     guard save(mirrorReason: "journal_food_restored") else {
                         existing.archivedAt = oldArchivedAt
                         existing.lastUsedAt = oldLastUsedAt
+                        existing.isOnShelf = oldShelfMembership
+                        existing.shelfAddedAt = oldShelfAddedAt
                         return .failed
                     }
                 }
@@ -173,14 +209,18 @@ final class NutritionStore {
         let food = savedFoodLinked(to: entry)
         let previousLastUsedAt = food?.lastUsedAt
         let previousArchivedAt = food?.archivedAt
+        let previousShelfMembership = food?.isOnShelf
+        let previousShelfAddedAt = food?.shelfAddedAt
         food?.markLoggedForFoodBank()
         guard save() else {
             unlinkFromDailyLog(entry)
             modelContext.delete(entry)
             if existingLog == nil { modelContext.delete(log) }
-            if let food, let previousLastUsedAt {
+            if let food, let previousLastUsedAt, let previousShelfMembership {
                 food.lastUsedAt = previousLastUsedAt
                 food.archivedAt = previousArchivedAt
+                food.isOnShelf = previousShelfMembership
+                food.shelfAddedAt = previousShelfAddedAt
             }
             return false
         }
@@ -450,9 +490,11 @@ final class NutritionStore {
                     iconStore?.retireIcon(on: food)
                 }
                 record.apply(to: food)
+                food.expireShelfMembership()
                 summary.updatedSavedFoods += 1
             } else {
                 let food = record.makeModel()
+                food.expireShelfMembership()
                 modelContext.insert(food)
                 foodsByID[record.id] = food
                 summary.insertedSavedFoods += 1

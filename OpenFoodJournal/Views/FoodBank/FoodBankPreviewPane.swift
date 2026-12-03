@@ -74,7 +74,7 @@ struct FoodBankPreviewPane: View {
 
     private var nameWithShelfBadge: Text {
         let name = Text(verbatim: food.name).font(.title2.weight(.bold))
-        guard food.isOnShelf else { return name }
+        guard food.isAvailableOnShelf() else { return name }
         let badge = Text("(on shelf)")
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -116,8 +116,8 @@ struct FoodBankPreviewPane: View {
                 .accessibilityIdentifier("food-bank.preview.edit")
 
                 Button(action: onToggleShelf) {
-                    Label(food.isOnShelf ? "Remove from Shelf" : "Add to Shelf",
-                          systemImage: food.isOnShelf ? "cabinet.fill" : "cabinet")
+                    Label(food.isAvailableOnShelf() ? "Remove from Shelf" : "Add to Shelf",
+                          systemImage: food.isAvailableOnShelf() ? "cabinet.fill" : "cabinet")
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
                 }

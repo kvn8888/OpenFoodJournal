@@ -167,3 +167,7 @@ provider calls, production records, or durable fixture writes are made.
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
+
+### Shelf expiry
+
+`screens=shelf-expiry` exercises a real active-scene expiry pass in the isolated Debug screenshot store. One synthetic food has a pin and last-use date eight days ago; the other foods have fresh pins. The Saved Foods capture verifies that the old food remains visible without its “(on shelf)” suffix and that a fresh pin keeps its suffix. It does not change the default gallery or the real persistence clock.

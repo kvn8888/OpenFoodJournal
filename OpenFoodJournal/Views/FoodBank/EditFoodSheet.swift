@@ -31,6 +31,7 @@ struct EditFoodSheet: View {
     @State private var micronutrientValues: [String: String] = [:]
     @State private var micronutrientUnits: [String: String] = [:]
     @State private var isOnShelf = false
+    @State private var originalShelfMembership = false
     @State private var showDeleteConfirm = false
 
     var body: some View {
@@ -149,7 +150,8 @@ struct EditFoodSheet: View {
                     $0.value.formatted(.number.precision(.fractionLength(0...3)))
                 }
                 micronutrientUnits = food.micronutrients.mapValues(\.unit)
-                isOnShelf = food.isOnShelf
+                isOnShelf = food.isAvailableOnShelf()
+                originalShelfMembership = isOnShelf
             }
         }
     }
@@ -190,7 +192,11 @@ struct EditFoodSheet: View {
         )
         food.servingSize = servingSize.trimmingCharacters(in: .whitespaces).isEmpty
             ? nil : servingSize.trimmingCharacters(in: .whitespaces)
-        food.isOnShelf = isOnShelf
+        // An unrelated edit must not resurrect a Shelf item that expired
+        // while this buffered sheet was open.
+        if isOnShelf != originalShelfMembership {
+            food.setShelfMembership(isOnShelf)
+        }
 
         if food.servingMappings != mappings { nutritionStore.updateMappings(on: food, to: mappings) }
         try? modelContext.save()
