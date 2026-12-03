@@ -30,6 +30,7 @@ Inputs are:
 | Opt-in Log Food interactions | `log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
+| Log Food confirmations | `log-food-discard-menu,log-food-delete-menu` on iPhone, Duo, or iPad. The synthetic journey dismisses each confirmation before choosing its destructive action. | Off |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPhone 18 Pro`, `iPhone Duo`, `iPad Pro 13-inch (M5)` (Settings, What’s New, Log Food, Assistant and scan-add-angle routes) | `iPhone 17 Pro` |
 
 ```bash
