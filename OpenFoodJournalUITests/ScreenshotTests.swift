@@ -451,6 +451,13 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(app.navigationBars["Other Options"].waitForExistence(timeout: 10))
                 let weightLoss = app.switches["onboarding.weight-loss"]
                 let generateImages = app.switches["onboarding.generate-food-images"]
+                func setNativeSwitch(_ element: XCUIElement, to value: String) {
+                    XCTAssertTrue(element.waitForExistence(timeout: 10))
+                    // A native Form switch may expose the full labeled row as its frame.
+                    element.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                    let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+                    XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "Switch \(element.identifier) should change to \(value)")
+                }
                 XCTAssertEqual(weightLoss.value as? String, "0")
                 XCTAssertEqual(generateImages.value as? String, "1")
                 let gradient = app.descendants(matching: .any)["onboarding.background-gradient"]
@@ -463,20 +470,16 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(original.waitForExistence(timeout: 10))
                 XCTAssertTrue(original.isSelected, "Skipping customization must leave the saved palette untouched")
                 app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
-                weightLoss.tap()
-                XCTAssertEqual(weightLoss.value as? String, "1")
+                setNativeSwitch(weightLoss, to: "1")
                 if screens.contains("settings-onboarding-weight-loss") { capture("settings-onboarding-weight-loss") }
                 gradient.tap()
                 let weightLossPreset = app.buttons["settings.gradient.weightLoss"]
                 XCTAssertTrue(weightLossPreset.waitForExistence(timeout: 10))
                 XCTAssertTrue(weightLossPreset.isSelected)
                 app.navigationBars["Background gradient"].buttons.element(boundBy: 0).tap()
-                weightLoss.tap()
-                XCTAssertEqual(weightLoss.value as? String, "0")
-                generateImages.tap()
-                XCTAssertEqual(generateImages.value as? String, "0")
-                generateImages.tap()
-                XCTAssertEqual(generateImages.value as? String, "1")
+                setNativeSwitch(weightLoss, to: "0")
+                setNativeSwitch(generateImages, to: "0")
+                setNativeSwitch(generateImages, to: "1")
                 let finish = app.buttons["onboarding.finish"]
                 XCTAssertTrue(finish.waitForExistence(timeout: 10))
                 finish.tap()
