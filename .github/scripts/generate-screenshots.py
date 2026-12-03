@@ -249,7 +249,7 @@ def main():
         manifest["productKey"] = os.environ["SCREENSHOT_PRODUCT_KEY"]
         if boot.wait(timeout=300):
             raise RuntimeError("Simulator boot failed")
-        if device_name == "iPhone Duo" and "assistant-column" in selected:
+        if device_name == "iPhone Duo" and os.environ.get("SCREENSHOT_DUO_POSE") == "open":
             run("simctl-commands", ["xcrun", "simctl", "help"])
             run("simctl-ui-help", ["xcrun", "simctl", "help", "ui"], check=False)
             run("simctl-io-help", ["xcrun", "simctl", "help", "io"], check=False)

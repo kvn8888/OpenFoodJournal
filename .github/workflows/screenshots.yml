@@ -17,6 +17,11 @@ on:
         description: Also record the native simulator interactions (MP4 per appearance)
         type: boolean
         default: false
+      duo_pose:
+        description: Device Hub pose for the Duo visual review
+        type: choice
+        options: [as-booted, open]
+        default: as-booted
       device:
         description: Hosted simulator device
         type: choice
@@ -54,6 +59,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SCREENSHOT_SCREENS: ${{ inputs.screens || 'all' }}
       SCREENSHOT_APPEARANCE: ${{ matrix.appearance }}
+      SCREENSHOT_DUO_POSE: ${{ inputs.duo_pose || 'as-booted' }}
       SCREENSHOT_DEVICE: ${{ inputs.device || 'iPhone 17 Pro' }}
       SCREENSHOT_RECORD_VIDEO: ${{ inputs.record || false }}
     steps:
