@@ -348,7 +348,11 @@ struct LogFoodSheet: View {
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { _, offset in
+                    let visibleBefore = headerScroll.showsToolbarIdentity
                     headerScroll.update(offset: offset)
+                    if visibleBefore != headerScroll.showsToolbarIdentity {
+                        readingPosition.probe("toolbar=\(headerScroll.showsToolbarIdentity) editing=\(isEditing) offset=\(offset)")
+                    }
                     if expanded && offset >= OFJSpace.s40 && quantityIsFocused {
                         quantityIsFocused = false
                     }
