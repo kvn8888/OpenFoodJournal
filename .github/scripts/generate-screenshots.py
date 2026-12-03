@@ -19,11 +19,11 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
            "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
-INTERACTION_SCREENS = ("settings-about", "container-list", "container-list-accent", "container-start", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
+INTERACTION_SCREENS = ("assistant-column", "settings-about", "container-list", "container-list-accent", "container-start", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
                        "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return",
                        "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast")
-DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPad Pro 13-inch (M5)")
+DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPhone Duo", "iPad Pro 13-inch (M5)")
 
 GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
 TEMPORARY_ROUTES = {"assistant-temporary-inline", "assistant-temporary-inline-reply"}
@@ -163,6 +163,16 @@ figcaption{{padding:12px 0;font-size:14px}}code{{overflow-wrap:anywhere}}</style
     (output / "index.html").write_text(page)
 
 
+def installed_destination(devices_by_runtime, sdk_runtime, name):
+    # Some devices ship in a hardware-specific runtime for the same iOS SDK.
+    variants = sorted(key for key in devices_by_runtime if key.startswith(sdk_runtime + "-"))
+    for runtime in [sdk_runtime, *variants]:
+        for device in devices_by_runtime.get(runtime, []):
+            if device["name"] == name:
+                return runtime, device
+    return sdk_runtime, None
+
+
 def main():
     selected = screen_selections(os.environ.get("SCREENSHOT_SCREENS", "all"))
     appearance = os.environ.get("SCREENSHOT_APPEARANCE", "both")
@@ -173,8 +183,8 @@ def main():
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
-    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s == "scan-add-angle") for s in selected):
-        raise ValueError("Select Settings, What’s New, or scan-add-angle routes for an iPad capture")
+    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s in ("scan-add-angle", "log-food", "assistant", "assistant-column")) for s in selected):
+        raise ValueError("Select Settings, What’s New, Assistant, Log Food or scan-add-angle routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"
     diagnostics = temporary / "screenshot-diagnostics"
@@ -209,8 +219,7 @@ def main():
         _, sdk_version = run("simulator-sdk", ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"])
         runtime = f"com.apple.CoreSimulator.SimRuntime.iOS-{sdk_version.strip().replace('.', '-')}"
         _, devices_json = run("list-devices", ["xcrun", "simctl", "list", "devices", "available", "--json"])
-        devices = json.loads(devices_json)["devices"].get(runtime, [])
-        device = next((device for device in devices if device["name"] == device_name), None)
+        runtime, device = installed_destination(json.loads(devices_json)["devices"], runtime, device_name)
         if device is None:
             # Device-type names gain a chip suffix over time; fall back to the
             # newest type sharing the requested family prefix.

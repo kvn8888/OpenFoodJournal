@@ -349,20 +349,7 @@ final class IPadDesignReviewTests: XCTestCase {
     }
 
     private func openTab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-        let tabBarButton = app.tabBars.buttons[title].firstMatch
-        if tabBarButton.waitForExistence(timeout: 2), tabBarButton.isHittable {
-            tabBarButton.tap()
-            return
-        }
-        let candidates = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title))
-        for index in 0..<min(candidates.count, 6) {
-            let candidate = candidates.element(boundBy: index)
-            if candidate.isHittable {
-                candidate.tap()
-                return
-            }
-        }
-        XCTFail("Could not open the \(title) tab", file: file, line: line)
+        app.tapGalleryTab(title, file: file, line: line)
     }
 
     /// iPad puts the floating tab bar inside the navigation bar, so "first

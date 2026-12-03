@@ -30,7 +30,7 @@ Inputs are:
 | Opt-in Log Food interactions | `log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
-| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings, What’s New and scan-add-angle routes) | `iPhone 17 Pro` |
+| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPhone 18 Pro`, `iPhone Duo`, `iPad Pro 13-inch (M5)` (Settings, What’s New, Log Food, Assistant and scan-add-angle routes) | `iPhone 17 Pro` |
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
@@ -193,3 +193,5 @@ provider calls, production records, or durable fixture writes are made.
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
+
+Select `assistant-column` to capture and search the conversation list, pinned on a wide canvas or opened as a drawer on a tablet-shaped cover display. The `assistant` route also works on compact windows.

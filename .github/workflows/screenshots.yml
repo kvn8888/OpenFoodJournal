@@ -20,7 +20,7 @@ on:
       device:
         description: Hosted simulator device
         type: choice
-        options: [iPhone 17 Pro, iPhone 17 Pro Max, iPhone 18 Pro, iPad Pro 13-inch (M5)]
+        options: [iPhone 17 Pro, iPhone 17 Pro Max, iPhone 18 Pro, iPhone Duo, iPad Pro 13-inch (M5)]
         default: iPhone 17 Pro
   pull_request:
     branches: [testflight, app-store]
@@ -164,8 +164,12 @@ jobs:
           path: ${{ runner.temp }}/parts
       - name: Merge into one gallery
         run: |
+          parts=("${RUNNER_TEMP}"/parts/*/)
+          if [[ -f "${RUNNER_TEMP}/parts/manifest.json" ]]; then
+            parts=("${RUNNER_TEMP}/parts")
+          fi
           python3 .github/scripts/merge-screenshot-galleries.py \
-            "${RUNNER_TEMP}/screenshot-gallery" "${RUNNER_TEMP}"/parts/*/
+            "${RUNNER_TEMP}/screenshot-gallery" "${parts[@]}"
       - name: Upload PNG gallery, optional native recordings, and source manifest
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

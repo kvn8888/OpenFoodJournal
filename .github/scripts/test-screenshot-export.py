@@ -29,6 +29,15 @@ class ScreenshotExportTests(unittest.TestCase):
         (self.exported / "manifest.json").write_text(json.dumps([
             {"attachments": [{"suggestedHumanReadableName": name, "exportedFileName": filename}]}]))
 
+    def test_selects_the_matching_hardware_runtime_without_downgrading_ios(self):
+        runtime = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
+        duo = {"name": "iPhone Duo", "udid": "duo"}
+        available = {runtime: [], runtime + "-iPhone19-4": [duo], "iOS-27-1": [duo]}
+        self.assertEqual(screenshots.installed_destination(available, runtime, duo["name"]),
+                         (runtime + "-iPhone19-4", duo))
+        self.assertEqual(screenshots.installed_destination(available, runtime, "iPhone 18 Pro"),
+                         (runtime, None))
+
     def test_exports_named_png_and_dimensions(self):
         self.manifest()
         result = screenshots.export_images(self.exported, self.output, ["journal"], "light")
