@@ -236,8 +236,14 @@ final class ScreenshotTests: XCTestCase {
                 let newChat = app.buttons["assistant.column.new"]
                 XCTAssertTrue(newChat.waitForExistence(timeout: 5), "The wide window should show its conversation column. Window: \(app.frame)")
                 XCTAssertTrue(newChat.isHittable)
-                XCTAssertTrue(app.textFields["Search chats"].exists)
+                let search = app.textFields["Search chats"]
+                XCTAssertTrue(search.isHittable)
                 XCTAssertFalse(app.buttons["assistant.sidebar.open"].exists)
+                search.tap()
+                search.typeText("Today")
+                XCTAssertEqual(search.value as? String, "Today")
+                XCTAssertTrue(newChat.isHittable, "Typing must leave the thread column on screen")
+                search.typeText("\n")
             }
         }
         // Opt-in evidence from the real Assistant tab. These routes are not
@@ -556,7 +562,6 @@ final class ScreenshotTests: XCTestCase {
 }
 
 extension XCUIApplication {
-    @MainActor
     func tapGalleryTab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         let tabBarButton = tabBars.buttons[title].firstMatch
         if tabBarButton.waitForExistence(timeout: 2), tabBarButton.isHittable {
