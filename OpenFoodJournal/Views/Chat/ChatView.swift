@@ -141,22 +141,8 @@ struct ChatView: View {
         let draft: CalculatorReviewDraft
     }
 
-    // iPad layout (Design A). Width is the Assistant tab's own measured
-    // width, so the tab sidebar, Split View and Stage Manager all count.
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var assistantWidth: CGFloat = 0
-
-    private var isTabletCanvas: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
-    }
-
-    private var showsThreadColumn: Bool {
-        isTabletCanvas && assistantWidth >= OFJTabletMetrics.assistantThreadColumnMinimumWindow
-    }
-
-    private var transcriptMaxWidth: CGFloat {
-        isTabletCanvas ? OFJTabletMetrics.readableWidth : .infinity
-    }
+    @State private var threadColumnWidth: CGFloat = 0
+    private var showsThreadColumn: Bool { threadColumnWidth > 0 }
 
     /// The thread on screen: explicitly selected, else the most recent.
     private var currentThread: ChatThread? {
@@ -172,37 +158,35 @@ struct ChatView: View {
     }
 
     var body: some View {
-        Group {
+        HStack(spacing: 0) {
             if showsThreadColumn {
-                // iPad wide: conversations stay listed beside a readable
-                // transcript; the phone's swipe-in history surface is unused.
-                HStack(spacing: 0) {
-                    AssistantThreadColumn(
-                        activeThread: Binding(
-                            get: { activeThread },
-                            set: selectThread
-                        ),
-                        currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
-                        onNewThread: startNewThread
-                    )
-                    .frame(width: OFJTabletMetrics.assistantThreadColumnWidth)
-                    Divider().ignoresSafeArea()
-                    chatBody
-                }
-                .onAppear { closeSidebarInstantly() }
-            } else if usesHistorySidebar {
-                chatBody
-                    .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
-                    .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
-                    .accessibilityHidden(sidebarMounted && sidebarTarget > 0)
-                    .overlay { historySidebar }
-                    .onDisappear { closeSidebarInstantly() }
-                    .onChange(of: isSelected) { _, selected in
-                        if !selected { closeSidebarInstantly() }
-                    }
-            } else {
-                chatBody
+                AssistantThreadColumn(
+                    activeThread: Binding(get: { activeThread }, set: selectThread),
+                    currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
+                    onNewThread: startNewThread
+                )
+                .frame(width: threadColumnWidth)
+                Divider().ignoresSafeArea()
             }
+            chatBody
+                .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
+                .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
+                .accessibilityHidden(sidebarMounted && sidebarTarget > 0)
+                .overlay { if usesHistorySidebar && !showsThreadColumn { historySidebar } }
+        }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    OFJTabletMetrics.assistantColumnWidth(for: proxy.size)
+                } action: { width in
+                    if width > 0 { closeSidebarInstantly() }
+                    threadColumnWidth = width
+                }
+                .ignoresSafeArea(.keyboard)
+        }
+        .onDisappear { closeSidebarInstantly() }
+        .onChange(of: isSelected) { _, selected in
+            if !selected { closeSidebarInstantly() }
         }
         .onChange(of: temporarySessionID) { _, sessionID in
             // Also handles service-driven background cancellation.
@@ -216,11 +200,6 @@ struct ChatView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text("Check your Assistant model and API key in Settings, then try again.")
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { width in
-            if abs(width - assistantWidth) > 0.5 { assistantWidth = width }
         }
         .onChange(of: navigation.attachmentTransition.phase) {
             focusComposerAfterCaptureIfReady()
@@ -617,7 +596,7 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
                     // iPad: keep line length readable; phones are narrower than this.
-                    .frame(maxWidth: transcriptMaxWidth)
+                    .frame(maxWidth: OFJTabletMetrics.readableWidth)
                     .frame(maxWidth: .infinity)
                     .environment(\.assistantTimestampReveal, timestampReveal)
                 }
@@ -719,7 +698,7 @@ struct ChatView: View {
                         }
                     }
                 }
-                .frame(maxWidth: transcriptMaxWidth)
+                .frame(maxWidth: OFJTabletMetrics.readableWidth)
                 .frame(maxWidth: .infinity)
                 .zIndex(2)
 

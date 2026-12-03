@@ -45,8 +45,14 @@ enum OFJTabletMetrics {
     static let readableWidth: CGFloat = 720
     static let overviewColumnWidth: CGFloat = 372
     static let columnGutter: CGFloat = 20
-    static let assistantThreadColumnWidth: CGFloat = 300
-    static let assistantThreadColumnMinimumWindow: CGFloat = OFJTabletLayout.splitMinimumWidth
+    /// Keep a readable chat beside the list and exclude elongated windows in either orientation.
+    static func assistantColumnWidth(for size: CGSize) -> CGFloat {
+        let shortSide = min(size.width, size.height)
+        let longSide = max(size.width, size.height)
+        guard size.width >= 600, shortSide > 0, longSide.isFinite,
+              shortSide / longSide >= 0.63 else { return 0 }
+        return min(300, (size.width / 3).rounded(.down))
+    }
     static let foodBankPreviewWidth: CGFloat = 400
     static let historySideWidth: CGFloat = 430
     static let onboardingRailWidth: CGFloat = 280

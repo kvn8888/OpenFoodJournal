@@ -29,7 +29,7 @@ Inputs are:
 | Opt-in Journal interactions | `container-list,container-list-accent,container-start,container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
-| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings, What’s New and scan-add-angle routes) | `iPhone 17 Pro` |
+| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPhone 18 Pro`, `iPhone Duo`, `iPad Pro 13-inch (M5)` (Settings, What’s New, Log Food, Assistant and scan-add-angle routes) | `iPhone 17 Pro` |
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
@@ -167,3 +167,5 @@ provider calls, production records, or durable fixture writes are made.
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
+
+Select `assistant-column` to capture and verify the persistent conversation list on a wide window. The `assistant` route also works on compact windows.
