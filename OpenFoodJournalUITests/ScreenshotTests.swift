@@ -200,20 +200,27 @@ final class ScreenshotTests: XCTestCase {
             if screens.contains("food-bank") { capture("food-bank") }
             if screens.contains("log-food") {
                 app.openGalleryLogFood(food)
+                XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
+                capture("log-food")
                 let header = app.buttons["log-food.header"].firstMatch
                 XCTAssertTrue(header.waitForExistence(timeout: 5))
-                XCTAssertEqual(header.label, "Show smaller food image")
-                capture("log-food")
+                XCTAssertEqual(header.label, "Show larger food image")
                 header.tap()
-                let compact = XCTNSPredicateExpectation(
+                let collapse = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "exists == true AND label == %@", "Show smaller food image"),
+                    object: header
+                )
+                XCTAssertEqual(XCTWaiter.wait(for: [collapse], timeout: 5), .completed)
+                let expanded = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                expanded.name = "Expanded Log Food " + appearance
+                expanded.lifetime = .keepAlways
+                add(expanded)
+                header.tap()
+                let expand = XCTNSPredicateExpectation(
                     predicate: NSPredicate(format: "exists == true AND label == %@", "Show larger food image"),
                     object: header
                 )
-                XCTAssertEqual(XCTWaiter.wait(for: [compact], timeout: 5), .completed)
-                let comparison = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                comparison.name = "Compact Log Food " + appearance
-                comparison.lifetime = .keepAlways
-                add(comparison)
+                XCTAssertEqual(XCTWaiter.wait(for: [expand], timeout: 5), .completed)
                 if environment["OFJ_SCREENSHOT_RECORD_VIDEO"] == "1" {
                     app.buttons["log-food.quantity.increment"].tap()
                     app.buttons["log-food.quantity.decrement"].tap()

@@ -1,12 +1,12 @@
-Log Food — compare editing with large and small food artwork
-Where: In OFJ Preview, open Saved Foods (or Pantry) and tap a single food. On iPad, tap Log in the food detail. Look for the large centered image, including on foods with an older thumbnail.
-Test: Note the position of the nutrition card, then tap the pencil. Edit the name or brand, scroll down to the serving-size and unit-mapping fields, and tap Save Changes. Repeat from partway down the sheet and discard a change with the X. Tap the food header to compare the compact version and try editing it too.
-Expected: Editing keeps the artwork at the size you chose. In the enlarged layout the name and brand remain above the image and the nutrition fields below it. Only the logging portion controls disappear while editing. Save, Discard and closing a clean edit return to the original header and scroll position. Saving updates the saved food without adding a journal entry.
+Log Food — keep your place while editing
+Where: In OFJ Preview, open Saved Foods (or Pantry) and tap a single food. On iPad, tap Log in the food detail. Tap the artwork to compare the enlarged and compact layouts.
+Test: Note the position of the nutrition card, then tap the pencil. Edit the name or brand, scroll down to serving size and unit mappings, and save. Repeat from partway down the sheet and discard a change with the X. Try both header sizes.
+Expected: Editing keeps the chosen artwork size. In the enlarged layout the name and brand stay above the image and the nutrition fields below it. The logging portion controls are hidden while editing. Save, Discard and closing a clean edit return to your original header and reading position.
 
 Log Food — tap to expand or minimize the food icon
 Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food, and open Log Food. On iPad, tap Log in the food detail.
-Test: Tap the food icon or name above the nutrition card to minimize the artwork. Tap again to enlarge it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
-Expected: The centered icon shrinks to the leading edge and grows back along the same path. It stays visible throughout. Expanded artwork stays pinned behind the nutrition card when scrolling; the small icon scrolls with its row.
+Test: Tap the food icon or name above the nutrition card, watch the artwork, then tap again to collapse it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
+Expected: The same icon grows and moves from the leading edge to the center, then shrinks back along the same path. It stays visible throughout. Expanded artwork stays pinned behind the nutrition card when scrolling; the small icon scrolls with its row.
 
 Edit Food — return to logging after Save Changes
 Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.

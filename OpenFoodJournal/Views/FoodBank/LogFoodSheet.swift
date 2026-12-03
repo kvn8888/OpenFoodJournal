@@ -29,16 +29,10 @@ struct LogFoodSheet: View {
     @State private var entryDate: Date
     @State private var selectedMealType: MealType?
     @State private var didApplyLastUsedServing = false
-    // The Preview comparison opens enlarged for every kind of artwork.
-    #if PREVIEW || DEBUG
-    @State private var expanded = true
-    #else
     @State private var expanded = false
-    #endif
     @State private var fullIcon: UIImage?
     @State private var headerScroll = LogFoodHeaderScrollState()
-    @State private var loggingOffsetBeforeEdit: CGFloat = 0
-    private enum ScrollAnchor: Hashable { case returnFromEditor }
+    @State private var readingPosition = LogFoodEditReadingPosition()
     @State private var compactHeaderHeight: CGFloat = Self.compactArtSize
     @State private var expandedTitleHeight: CGFloat = 52
     @State private var pinnedControlsHeight: CGFloat = 88
@@ -301,17 +295,6 @@ struct LogFoodSheet: View {
     }
 
     private var scrollBody: some View {
-        ScrollViewReader { proxy in
-            logFoodViewport
-                .onChange(of: isEditing) { _, editing in
-                    guard !editing else { return }
-                    // Resolve the anchor against the logging layout and its native toolbar insets.
-                    proxy.scrollTo(ScrollAnchor.returnFromEditor, anchor: .top)
-                }
-        }
-    }
-
-    private var logFoodViewport: some View {
         GeometryReader { viewport in
             ZStack(alignment: .top) {
                 headerArtwork(viewportWidth: viewport.size.width)
@@ -345,6 +328,7 @@ struct LogFoodSheet: View {
                         GlassEffectContainer(spacing: 0) {
                             VStack(spacing: OFJSpace.s16) {
                                 nutritionSection
+                                    .background(LogFoodReadingMarker(position: readingPosition, editing: isEditing))
                                 if !expanded || isEditing {
                                     servingSection
                                         .transition(cardTransition)
@@ -367,14 +351,7 @@ struct LogFoodSheet: View {
                     .frame(minHeight: expanded
                            ? viewport.size.height + expandedHeaderHeight
                            : nil, alignment: .top)
-                    .background(alignment: .topLeading) {
-                        Color.clear
-                            .frame(width: 1, height: 1)
-                            .id(ScrollAnchor.returnFromEditor)
-                            .padding(.top, loggingOffsetBeforeEdit)
-                            .accessibilityHidden(true)
-                            .allowsHitTesting(false)
-                    }
+
                 }
                 .accessibilityIdentifier("log-food.scroll")
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -641,8 +618,8 @@ struct LogFoodSheet: View {
 
     private func beginEditing() {
         guard food.kind == .single else { showEditFood = true; return }
+        readingPosition.remember()
         draft = LogFoodEditDraft(food: food)
-        loggingOffsetBeforeEdit = max(0, headerScroll.offset)
         withAnimation(editAnimation) { isEditing = true }
     }
 
@@ -656,6 +633,7 @@ struct LogFoodSheet: View {
         // logging controls move into the same space draws the two rows together.
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
+        readingPosition.willReturnToLogging()
         withTransaction(transaction) { isEditing = false }
     }
 
