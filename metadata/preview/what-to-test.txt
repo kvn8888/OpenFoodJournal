@@ -22,3 +22,7 @@ Edit Food — confirm an action where you tapped
 Where: In OFJ Preview, open Saved Foods (or Pantry), pick a single food and open Log Food. On iPad, tap Log in the detail. Tap the pencil to edit. Use a disposable test food to verify deletion.
 Test: Change the name and tap the X. Tap outside the confirmation and check your change is still there. Tap the X again, tap Discard Changes, and reopen the editor. Scroll down, tap Delete Food, dismiss it, then confirm deletion of your test food.
 Expected: Discard opens from the X and returns to the saved values only after you confirm. Delete opens at its own row, names the food, and explains what happens to existing Journal entries. Dismissing either keeps you in the editor. Confirming Delete removes the test food from your collection.
+Swipe to remove a micronutrient or unit conversion
+Where: In Saved Foods (or Pantry), open a food with micronutrients and unit conversions and tap the edit pencil.
+Test: Drag left partway on a micronutrient and tap the red trash button. Swipe fully left on a unit conversion. Tap the X, discard and reopen the editor. Repeat the removals and tap Save Changes.
+Expected: Rows have no remove button at rest. Discard restores both rows. After Save Changes, reopening the food shows the remaining editable rows and their values.

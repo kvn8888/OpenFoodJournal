@@ -133,6 +133,13 @@ enum ScreenshotFixtures {
             ]) { current, _ in current }
         }
 
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_EDIT_ROW_DELETION"] == "1" {
+            foods[0].servingMappings = [
+                ServingMapping(from: .init(value: 1, unit: "bowl"), to: .init(value: 300, unit: "g")),
+                ServingMapping(from: .init(value: 1, unit: "scoop"), to: .init(value: 50, unit: "g"))
+            ]
+        }
+
         // Independent container recency, intentionally unlike global use.
         // Only the picker and container-list reviews opt into this history.
         if ProcessInfo.processInfo.environment["OFJ_FIXTURE_CONTAINER_PICKER"] == "1" {
