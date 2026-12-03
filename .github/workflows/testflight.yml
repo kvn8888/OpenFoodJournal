@@ -24,13 +24,21 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
+      app_changed: ${{ steps.scope.outputs.app_changed }}
       reused: ${{ steps.proof.outputs.reused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
+          sparse-checkout: .github/scripts
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
       - id: proof
+        if: steps.scope.outputs.app_changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_REUSE: ${{ vars.DISABLE_PREVIEW_VALIDATION_REUSE }}
@@ -39,16 +47,21 @@ jobs:
   cloud-ci:
     needs: validation-evidence
     if: >-
-      !cancelled() && (needs.validation-evidence.result != 'success' ||
+      !cancelled() && needs.validation-evidence.outputs.app_changed == 'true' &&
+      (needs.validation-evidence.result != 'success' ||
       needs.validation-evidence.outputs.reused != 'true')
     name: Validate candidate
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/cloud-ci.yml
 
   deploy:
     name: Build and distribute OFJ Preview
     needs: [validation-evidence, cloud-ci]
     if: >-
-      !cancelled() && vars.ENABLE_TESTFLIGHT_AUTOMATION == 'true' &&
+      !cancelled() && needs.validation-evidence.outputs.app_changed == 'true' &&
+      vars.ENABLE_TESTFLIGHT_AUTOMATION == 'true' &&
       (needs.cloud-ci.result == 'success' ||
       (needs.cloud-ci.result == 'skipped' && needs.validation-evidence.result == 'success' &&
       needs.validation-evidence.outputs.reused == 'true'))

@@ -37,6 +37,14 @@ class ReuseTests(unittest.TestCase):
     def lookup(self):
         return find_validation(self.repo, self.sha, self.tree, self.responses.__getitem__)
 
+    def test_only_reuse_rules_force_full_validation(self):
+        machinery = set(rules["REUSE_MACHINERY"])
+        self.assertIn(".github/scripts/preview-validation-reuse.py", machinery)
+        # The PR already ran these on the same tree; they must not block reuse.
+        for path in (".github", "ci", "ci_scripts", ".github/workflows/cloud-ci.yml",
+                     ".github/workflows/screenshots.yml"):
+            self.assertNotIn(path, machinery)
+
     def test_squash_merge_with_the_same_tree(self):
         self.assertEqual(self.lookup(), "run-url")
 

@@ -1,24 +1,15 @@
 name: Record Assistant native menu comparison
 
+# Manual only: this temporary comparison takes 20-30 minutes of macOS time
+# and is not a merge requirement. Run it from the Actions tab when needed.
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [testflight, 'codex/preview-batch-*']
-    paths:
-      - 'OpenFoodJournal/Views/Chat/AssistantMotionComposer.swift'
-      - 'OpenFoodJournal/Views/Chat/AssistantComposerMenuExperiment.swift'
-      - 'OpenFoodJournal/Views/Chat/AssistantTemporaryChatView.swift'
-      - 'OpenFoodJournal/Services/AssistantTemporarySession.swift'
-      - 'OpenFoodJournalUITests/AssistantNativeMenuReviewUITests.swift'
-      - '.github/workflows/assistant-native-menu-recording.yml'
-      - '.github/scripts/record-assistant-native-menus.py'
-      - '.github/scripts/test-assistant-native-menu-recording.py'
 
 permissions:
   contents: read
 
 concurrency:
-  group: assistant-native-menu-${{ github.event.pull_request.number || github.run_id }}
+  group: assistant-native-menu-${{ github.run_id }}
   cancel-in-progress: true
 
 jobs:

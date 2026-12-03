@@ -1,6 +1,7 @@
 #!/bin/bash
 
 set -euo pipefail
+bash .github/scripts/test-app-change-scope.sh
 
 python3 .github/scripts/test-preview-validation-reuse.py
 python3 .github/scripts/test-xcode-cloud-checks.py
@@ -38,6 +39,18 @@ do
     echo "${workflow} does not select configured ${required_xcode_version} (${required_xcode_build})." >&2
     exit 1
   fi
+done
+
+# GitHub validates permissions for every job in a called workflow at startup,
+# including the Apple check reader when its PR-only condition is false.
+for workflow in .github/workflows/{testflight,app-store}.yml; do
+  awk '
+    /^  cloud-ci:$/ { caller = 1; next }
+    /^  [^ ]/ { caller = 0 }
+    caller && /^      checks: read$/ { checks = 1 }
+    caller && /^      contents: read$/ { contents = 1 }
+    END { exit !(checks && contents) }
+  ' "$workflow" || { echo "Missing validation caller permissions in $workflow" >&2; exit 1; }
 done
 
 # Host-only signing must not restore widget profiles or provisioning.
