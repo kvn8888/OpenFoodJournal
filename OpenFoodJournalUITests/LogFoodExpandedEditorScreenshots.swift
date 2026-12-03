@@ -34,6 +34,12 @@ extension ScreenshotTests {
         let initialHeader = header.frame
         let initialKcalY = kcal.frame.midY
 
+        func scrollDownPage() {
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.57))
+            let end = start.withOffset(CGVector(dx: 0, dy: -88))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+
         pencil.tap()
         XCTAssertTrue(brand.waitForExistence(timeout: 10))
         let dismissHint = app.buttons["ofj.toast.dismiss"].firstMatch
@@ -61,9 +67,7 @@ extension ScreenshotTests {
         XCTAssertTrue(increment.isHittable)
 
         // Start partway down and leave the editor at a different offset.
-        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.57))
-        let end = start.withOffset(CGVector(dx: 0, dy: -88))
-        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        scrollDownPage()
         let scrolledY = kcal.frame.midY
         XCTAssertLessThan(scrolledY, initialKcalY - 25)
         pencil.tap()
@@ -77,7 +81,7 @@ extension ScreenshotTests {
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         discard.tap()
         XCTAssertTrue(pencil.waitForExistence(timeout: 5))
-        XCTAssertEqual(kcal.frame.midY, scrolledY, accuracy: 5)
+        XCTAssertEqual(kcal.frame.midY, scrolledY, accuracy: 5, "Expanded Discard should return to the prior position; top was \(initialKcalY).")
         scroll.swipeDown()
         XCTAssertFalse((header.value as? String)?.contains("discard") == true)
 
@@ -89,5 +93,23 @@ extension ScreenshotTests {
         close.tap()
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         XCTAssertEqual(header.label, "Show larger food image")
+
+        // Expand the disclosure so even a large sheet can scroll in compact mode.
+        app.descendants(matching: .any)["log-food.micronutrients"].firstMatch.tap()
+        let compactTop = kcal.frame.midY
+        scrollDownPage()
+        let compactOffset = kcal.frame.midY
+        XCTAssertLessThan(compactOffset, compactTop - 25)
+        pencil.tap()
+        scroll.swipeDown()
+        brand.tap()
+        brand.typeText(" compact")
+        if done.exists && done.isHittable { done.tap() }
+        submit.tap()
+        XCTAssertTrue(pencil.waitForExistence(timeout: 5))
+        XCTAssertEqual(kcal.frame.midY, compactOffset, accuracy: 5, "Compact Save should restore its scroll position.")
+        scroll.swipeDown()
+        XCTAssertEqual(header.label, "Show larger food image")
+        XCTAssertTrue((header.value as? String)?.contains("compact") == true)
     }
 }

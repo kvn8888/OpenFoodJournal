@@ -5,7 +5,7 @@ Expected: Editing keeps the artwork at the size you chose. In the enlarged layou
 
 Log Food — tap to expand or minimize the food icon
 Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food, and open Log Food. On iPad, tap Log in the food detail.
-Test: Tap the food icon or name above the nutrition card, watch the artwork, then tap again to collapse it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
+Test: Tap the food icon or name above the nutrition card to minimize the artwork. Tap again to enlarge it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
 Expected: The centered icon shrinks to the leading edge and grows back along the same path. It stays visible throughout. Expanded artwork stays pinned behind the nutrition card when scrolling; the small icon scrolls with its row.
 
 Edit Food — return to logging after Save Changes

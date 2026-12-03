@@ -37,8 +37,8 @@ struct LogFoodSheet: View {
     #endif
     @State private var fullIcon: UIImage?
     @State private var headerScroll = LogFoodHeaderScrollState()
-    @State private var scrollPosition = ScrollPosition()
-    @State private var loggingOffsetBeforeEdit: CGFloat?
+    @State private var loggingOffsetBeforeEdit: CGFloat = 0
+    private enum ScrollAnchor: Hashable { case returnFromEditor }
     @State private var compactHeaderHeight: CGFloat = Self.compactArtSize
     @State private var expandedTitleHeight: CGFloat = 52
     @State private var pinnedControlsHeight: CGFloat = 88
@@ -301,6 +301,17 @@ struct LogFoodSheet: View {
     }
 
     private var scrollBody: some View {
+        ScrollViewReader { proxy in
+            logFoodViewport
+                .onChange(of: isEditing) { _, editing in
+                    guard !editing else { return }
+                    // Resolve the anchor against the logging layout and its native toolbar insets.
+                    proxy.scrollTo(ScrollAnchor.returnFromEditor, anchor: .top)
+                }
+        }
+    }
+
+    private var logFoodViewport: some View {
         GeometryReader { viewport in
             ZStack(alignment: .top) {
                 headerArtwork(viewportWidth: viewport.size.width)
@@ -356,8 +367,15 @@ struct LogFoodSheet: View {
                     .frame(minHeight: expanded
                            ? viewport.size.height + expandedHeaderHeight
                            : nil, alignment: .top)
+                    .background(alignment: .topLeading) {
+                        Color.clear
+                            .frame(width: 1, height: 1)
+                            .id(ScrollAnchor.returnFromEditor)
+                            .padding(.top, loggingOffsetBeforeEdit)
+                            .accessibilityHidden(true)
+                            .allowsHitTesting(false)
+                    }
                 }
-                .scrollPosition($scrollPosition)
                 .accessibilityIdentifier("log-food.scroll")
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
@@ -638,13 +656,7 @@ struct LogFoodSheet: View {
         // logging controls move into the same space draws the two rows together.
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            isEditing = false
-            if let loggingOffsetBeforeEdit {
-                scrollPosition.scrollTo(y: loggingOffsetBeforeEdit)
-            }
-        }
-        loggingOffsetBeforeEdit = nil
+        withTransaction(transaction) { isEditing = false }
     }
 
     private func refreshLoggingValues() {
