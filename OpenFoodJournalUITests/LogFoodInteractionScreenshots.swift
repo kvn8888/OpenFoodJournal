@@ -8,7 +8,7 @@ extension ScreenshotTests {
     static let artworkTravelScreens: Set<String> = ["log-food-expanded", "log-food-scrolled"]
     static let logFoodInteractionScreens: Set<String> = [
         "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast",
-        "log-food-micronutrients"
+        "log-food-micronutrients", "log-food-discard-menu", "log-food-delete-menu"
     ]
 
     @MainActor
@@ -61,10 +61,10 @@ extension ScreenshotTests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.7))
         }
 
-        app.tabBars.buttons["Saved Foods"].tap()
+        app.tapGalleryTab("Saved Foods")
         waitForTap(food)
-        food.tap()
-        XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
+        app.openGalleryLogFood(food)
+        waitForTap(close)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))
         let originalName = "Berry yogurt bowl"
 
@@ -266,6 +266,105 @@ extension ScreenshotTests {
                     discard.tap()
                 }
                 waitForTap(sodium)
+            }
+        }
+
+        if screens.contains("log-food-discard-menu") || screens.contains("log-food-delete-menu") {
+            waitForTap(pencil)
+            pencil.tap()
+            waitForTap(name)
+            let addNutrient = app.buttons["log-food.edit.add-micronutrient"].firstMatch
+            let vitaminA = app.textFields["log-food.edit.micro.vitamin_a.value"].firstMatch
+            let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.27))
+            let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.74))
+
+            func reveal(_ target: XCUIElement, nearBottom: Bool) {
+                for _ in 0..<7 {
+                    if target.exists && target.isHittable && scroll.frame.contains(target.frame)
+                        && target.frame.maxY <= submit.frame.minY { break }
+                    let before = target.exists ? target.frame.midY : nil
+                    let start = nearBottom ? lower : upper
+                    let end = nearBottom ? upper : lower
+                    start.press(forDuration: 0.10, thenDragTo: end)
+                    if let before, target.exists {
+                        if nearBottom { XCTAssertLessThan(target.frame.midY, before) }
+                        else { XCTAssertGreaterThan(target.frame.midY, before) }
+                    }
+                }
+                waitForTap(target)
+                XCTAssertTrue(scroll.frame.contains(target.frame))
+                XCTAssertLessThanOrEqual(target.frame.maxY, submit.frame.minY)
+            }
+
+            func addVitaminA() {
+                let hint = app.buttons["ofj.toast.dismiss"].firstMatch
+                if hint.exists && hint.isHittable {
+                    hint.tap()
+                    XCTAssertTrue(toast.waitForNonExistence(timeout: 5))
+                }
+                XCTAssertFalse(vitaminA.exists)
+                reveal(addNutrient, nearBottom: true)
+                addNutrient.tap()
+                let option = app.buttons["Vitamin A"].firstMatch
+                waitForTap(option)
+                option.tap()
+                XCTAssertTrue(vitaminA.waitForExistence(timeout: 5))
+            }
+
+            func cancelPopover(_ cancelTitle: String, outsideAt point: CGVector) {
+                let cancel = app.buttons[cancelTitle].firstMatch
+                if cancel.exists && cancel.isHittable {
+                    cancel.tap()
+                } else {
+                    // On regular-width layouts, native popovers omit the cancel button.
+                    scroll.coordinate(withNormalizedOffset: point).tap()
+                }
+            }
+
+            if screens.contains("log-food-discard-menu") {
+                addVitaminA()
+                reveal(name, nearBottom: false)
+                waitForTap(close)
+                let source = close.frame
+                close.tap()
+                let discard = app.buttons["Discard Changes"].firstMatch
+                waitForTap(discard)
+                XCTAssertLessThan(abs(discard.frame.midY - source.midY), 170)
+                settle()
+                capture("log-food-discard-menu")
+                cancelPopover("Keep Editing", outsideAt: CGVector(dx: 0.8, dy: 0.75))
+                XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(vitaminA.exists, "Dismissing the confirmation must retain the unsaved nutrient")
+                close.tap()
+                waitForTap(discard)
+                discard.tap()
+                waitForTap(pencil)
+                pencil.tap()
+                waitForTap(name)
+                XCTAssertFalse(vitaminA.exists, "Explicit Discard must restore the saved nutrients")
+            }
+
+            if screens.contains("log-food-delete-menu") {
+                addVitaminA()
+                let row = app.buttons["Delete Food"].firstMatch
+                reveal(row, nearBottom: true)
+                let source = row.frame
+                row.tap()
+                let delete = app.buttons["Delete"].firstMatch
+                waitForTap(delete)
+                XCTAssertTrue(app.frame.contains(delete.frame))
+                XCTAssertLessThan(abs(delete.frame.midY - source.midY), 250)
+                settle()
+                capture("log-food-delete-menu")
+                cancelPopover("Cancel", outsideAt: CGVector(dx: 0.15, dy: 0.1))
+                XCTAssertTrue(delete.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(vitaminA.exists, "Cancelling Delete must keep the unsaved nutrient")
+                reveal(row, nearBottom: true)
+                row.tap()
+                waitForTap(delete)
+                delete.tap()
+                XCTAssertTrue(close.waitForNonExistence(timeout: 8))
+                XCTAssertFalse(food.exists, "Only confirming Delete should remove the saved fixture.")
             }
         }
 

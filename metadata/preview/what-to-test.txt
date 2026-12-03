@@ -1,29 +1,29 @@
-Log Food — keep your place while editing
-Where: In OFJ Preview, open Saved Foods (or Pantry) and tap a single food. On iPad, tap Log in the food detail. Enable Tap to resize food artwork in Settings → Appearance to compare sizes manually.
-Test: Note the position of the nutrition card, then tap the pencil. Edit the name or brand, scroll down to serving size and unit mappings, and save. Repeat from partway down the sheet and discard a change with the X. Try both header sizes.
-Expected: Editing keeps the chosen artwork size. In the enlarged layout the name and brand stay above the image and the nutrition fields below it. The logging portion controls are hidden while editing. Save, Discard and closing a clean edit return to your original header and reading position.
+Food artwork in Log Food
+Where: In Saved Foods (or Pantry), choose a food with a large image, then one with an older thumbnail or emoji. On iPad, tap Log in the detail.
+Test: Compare the headers and tap each image. Turn on Tap to resize food artwork in Settings → Appearance → Log Food. Reopen a food, tap its name or image twice, then switch size and reopen the sheet. Try scrolling and reversing a tap during the animation.
+Expected: Large images open expanded. Small images and preferred emoji open compact. Tapping changes the size only when the setting is on. The same artwork travels between sizes. Reopening restores that food’s automatic layout. Expanded art stays pinned as the nutrition card moves over it.
 
-Log Food — read micronutrients for the selected portion
-Where: Open Saved Foods (or Pantry), choose a food with recorded micronutrients, then open Micronutrients in Log Food.
-Test: Tap a nutrient amount, then change the number of servings from one to two. Tap the pencil to open Edit Food, change a per-serving amount, and try Save or Discard on a test food.
-Expected: Log Food shows plain amounts with units and progress bars. Tapping an amount keeps the keyboard closed. Doubling the portion doubles its displayed nutrients. Edit Food still lets you change the saved per-serving values.
+Keep your place in Edit Food
+Where: Open a single food in Log Food. Try both artwork sizes using the Appearance setting above.
+Test: Note where the nutrition card sits, tap the pencil, and edit the brand. Scroll to serving size or unit conversions and save. Repeat after scrolling partway down before entering Edit Food, then discard or close a clean edit.
+Expected: The editor keeps the header size. In the enlarged layout, name and brand stay above the image with nutrition fields below. The logging quantity and unit disappear while editing. Save, Discard and closing a clean edit return to the same header and reading position.
 
-Log Food — tap to expand or minimize the food icon
-Where: In OFJ Preview, open Saved Foods (or Pantry), select a single food, and open Log Food. On iPad, tap Log in the food detail.
-Test: Enable Tap to resize food artwork in Settings → Appearance → Log Food. Tap the food icon or name above the nutrition card, watch the artwork, then tap again to collapse it. Try reversing a tap midway and scrolling with the icon expanded. Try a food with an emoji or a generated image if available.
-Expected: The same icon grows and moves from the leading edge to the center, then shrinks back along the same path. It stays visible throughout. Expanded artwork stays pinned behind the nutrition card when scrolling; the small icon scrolls with its row.
+Read and edit micronutrients
+Where: Open a saved food with recorded micronutrients, then expand Micronutrients in Log Food.
+Test: Tap an amount and double the serving quantity. Open Edit Food and change a per-serving amount. Try saving or discarding with Micronutrients initially closed, then initially open.
+Expected: Logging shows plain values, units and bars. Tapping leaves the keyboard closed. Doubling the portion doubles the amounts. The editor accepts per-serving changes. Returning clears the editing rows as logging controls appear and restores your disclosure choice.
 
-Edit Food — return to logging after Save Changes
-Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.
-Test: Save an edit to a test food. Repeat with a second edit and choose Discard Changes from the close button. Watch the area between Micronutrients and the serving stepper. Then expand Micronutrients yourself, enter Edit Food again and save.
-Expected: When the section started closed, its rows and bars clear as the stepper returns. It stays open when you opened it yourself. Your saved values appear in Log Food.
+Swipe to remove a nutrient or unit
+Where: Tap the edit pencil on a food with micronutrients and unit conversions.
+Test: Drag left partway on a micronutrient and tap the red trash button. Swipe fully left on a unit conversion. Discard and reopen, then repeat and save.
+Expected: Resting rows have no removal button. Discard restores both rows. After Save Changes, the remaining rows keep their values.
 
-Swipe to remove a micronutrient or unit conversion
-Where: In Saved Foods (or Pantry), open a food with micronutrients and unit conversions and tap the edit pencil.
-Test: Drag left partway on a micronutrient and tap the red trash button. Swipe fully left on a unit conversion. Tap the X, discard and reopen the editor. Repeat the removals and tap Save Changes.
-Expected: Rows have no remove button at rest. Discard restores both rows. After Save Changes, reopening the food shows the remaining editable rows and their values.
+Confirm Discard and Delete
+Where: Open a disposable saved food in Log Food and tap the edit pencil.
+Test: Change its name, tap the X, then dismiss the confirmation. Tap the X again and confirm Discard Changes. Reopen the editor, scroll to Delete Food, dismiss its confirmation once, then confirm deletion.
+Expected: The discard confirmation opens from the X and the delete confirmation opens from the Delete Food row. Dismissing either keeps the unsaved edit. Discard restores the saved name. Delete names the food and explains what happens to its existing journal entries before removing it.
 
-Log Food — artwork size and the optional tap gesture
-Where: Open Saved Foods (or Pantry) and select a food with a large generated image, then an older food with a small icon or emoji. On iPad, tap Log in each food’s detail.
-Test: Compare the two headers, then scroll and edit the name. Under Settings → Appearance → Log Food, turn on Tap to resize food artwork. Open either food, tap its name or art, and reopen the sheet.
-Expected: Large bitmap images open expanded. Small images and emoji open compact. With the switch off, tapping leaves the size alone. With it on, tapping animates between sizes for that sheet. Reopening restores the automatic size for the food.
+Editable fields across the app
+Where: Try Edit Food, Journal → Manual Entry, Containers → Start Tracking and Settings → Goals & Meals. For longer text use Settings → AI & Models → Assistant → Instructions.
+Test: Edit a name, a numeric value with a unit, and a calorie goal. Type several instruction lines and move the cursor. With a disposable credential, try an edit in a provider’s secure field and leave without saving. Repeat with dark mode, larger text or Increase Contrast.
+Expected: Editable values have a white surface with a fine outline in light mode and an adaptive surface in dark mode. A weight and its suffix share one outline. Multiline text scrolls and credentials stay masked.

@@ -50,20 +50,11 @@ struct LogFoodSheet: View {
     @State private var toastAnchor = UUID()
     @State private var isEditing: Bool
     @State private var draft: LogFoodEditDraft
-    @State private var editConfirmation: EditConfirmation?
+    @State private var confirmsDiscard = false
+    @State private var confirmsDelete = false
+    @State private var confirmsAssistant = false
     @State private var showSaveError = false
 
-    private enum EditConfirmation: Equatable {
-        case discard, assistant, delete
-
-        var title: String {
-            switch self {
-            case .discard: "Discard changes?"
-            case .assistant: "Save changes before asking the Assistant?"
-            case .delete: "Delete Food"
-            }
-        }
-    }
     @Namespace private var headerGeometry
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // Quantity of this food the user wants to log (in the selected unit)
@@ -161,6 +152,10 @@ struct LogFoodSheet: View {
                     Button(action: close) { Label("Cancel", systemImage: "xmark") }
                         .accessibilityIdentifier("log-food.close")
                         .labelStyle(.iconOnly)
+                        .confirmationDialog("Discard changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                            Button("Discard Changes", role: .destructive, action: endEditing)
+                            Button("Keep Editing", role: .cancel) {}
+                        }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     if !isEditing {
@@ -201,38 +196,19 @@ struct LogFoodSheet: View {
             if editing { showAssistantHint() } else { toastCenter.cancel(placement: .above(toastAnchor)) }
         }
         .onDisappear { toastCenter.cancel(placement: .above(toastAnchor)) }
-        .onChange(of: editConfirmation) { _, confirmation in
-            if confirmation != nil { toastCenter.cancel(placement: .above(toastAnchor)) }
+        .onChange(of: confirmsAssistant) { _, isPresented in
+            if isPresented { toastCenter.cancel(placement: .above(toastAnchor)) }
         }
         .onChange(of: showAddMapping) { _, showing in
             if showing { toastCenter.cancel(placement: .above(toastAnchor)) }
         }
-        .confirmationDialog(
-            editConfirmation == .delete ? "Delete \(food.name)?" : editConfirmation?.title ?? "",
-            isPresented: Binding(get: { editConfirmation != nil }, set: { if !$0 { editConfirmation = nil } }),
-            titleVisibility: .visible,
-            presenting: editConfirmation
-        ) { confirmation in
-            switch confirmation {
-            case .delete:
-                Button("Delete", role: .destructive) {
-                    nutritionStore.delete(food)
-                    dismiss()
-                }
-            case .discard:
-                Button("Discard Changes", role: .destructive, action: endEditing)
-            case .assistant:
-                Button("Save and Ask") {
-                    if saveChanges() { openAssistant() }
-                }
-                .disabled(!draft.canSave)
-                Button("Discard and Ask", role: .destructive, action: openAssistant)
+        .confirmationDialog("Save changes before asking the Assistant?", isPresented: $confirmsAssistant, titleVisibility: .visible) {
+            Button("Save and Ask") {
+                if saveChanges() { openAssistant() }
             }
+            .disabled(!draft.canSave)
+            Button("Discard and Ask", role: .destructive, action: openAssistant)
             Button("Cancel", role: .cancel) {}
-        } message: { confirmation in
-            if confirmation == .delete {
-                Text("This food will be removed from \(foodCollectionName.title). Journal entries that used it won't be affected.")
-            }
         }
         .alert("Couldn’t save changes", isPresented: $showSaveError) {
             Button("OK") {}
@@ -631,10 +607,20 @@ struct LogFoodSheet: View {
 
     private var deleteFoodButton: some View {
         Button("Delete Food", systemImage: "trash", role: .destructive) {
-            editConfirmation = .delete
+            toastCenter.cancel(placement: .above(toastAnchor))
+            confirmsDelete = true
         }
         .frame(maxWidth: .infinity, minHeight: 44)
         .modifier(NutritionSurface())
+        .confirmationDialog("Delete \(food.name)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                nutritionStore.delete(food)
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This food will be removed from \(foodCollectionName.title). Journal entries that used it won't be affected.")
+        }
     }
 
     private var editAnimation: Animation {
@@ -651,7 +637,9 @@ struct LogFoodSheet: View {
 
     private func close() {
         guard isEditing else { dismiss(); return }
-        if draft.hasChanges { editConfirmation = .discard } else { endEditing() }
+        guard draft.hasChanges else { endEditing(); return }
+        toastCenter.cancel(placement: .above(toastAnchor))
+        confirmsDiscard = true
     }
 
     private func endEditing() {
@@ -693,7 +681,7 @@ struct LogFoodSheet: View {
             title: "Let the Assistant fill these in",
             message: "It searches the web for this food’s nutrition facts and updates the micronutrient values for you.",
             action: .init(label: "Ask Assistant") {
-                if draft.hasChanges { editConfirmation = .assistant } else { openAssistant() }
+                if draft.hasChanges { confirmsAssistant = true } else { openAssistant() }
             },
             dismissible: true
         ), placement: .above(toastAnchor)) { reason in
