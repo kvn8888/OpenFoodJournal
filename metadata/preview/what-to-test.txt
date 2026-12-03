@@ -1,3 +1,8 @@
+Log Food — keep your place while editing
+Where: In OFJ Preview, open Saved Foods (or Pantry) and tap a single food. On iPad, tap Log in the food detail. Tap the artwork to compare the enlarged and compact layouts.
+Test: Note the position of the nutrition card, then tap the pencil. Edit the name or brand, scroll down to serving size and unit mappings, and save. Repeat from partway down the sheet and discard a change with the X. Try both header sizes.
+Expected: Editing keeps the chosen artwork size. In the enlarged layout the name and brand stay above the image and the nutrition fields below it. The logging portion controls are hidden while editing. Save, Discard and closing a clean edit return to your original header and reading position.
+
 Log Food — read micronutrients for the selected portion
 Where: Open Saved Foods (or Pantry), choose a food with recorded micronutrients, then open Micronutrients in Log Food.
 Test: Tap a nutrient amount, then change the number of servings from one to two. Tap the pencil to open Edit Food, change a per-serving amount, and try Save or Discard on a test food.
