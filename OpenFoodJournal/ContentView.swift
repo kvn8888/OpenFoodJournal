@@ -24,7 +24,15 @@ struct ContentView: View {
     // When the app version changes, the sheet is shown again.
     @AppStorage("lastSeenVersion") private var lastSeenVersion: String = ""
     @State private var showWhatsNew = false
-    @State private var selectedTab: AppTab = .journal
+    @State private var selectedTab: AppTab = Self.initialTab
+
+    private static var initialTab: AppTab {
+        #if DEBUG
+        ScreenshotConfiguration.launchTab(in: ProcessInfo.processInfo.environment) ?? .journal
+        #else
+        .journal
+        #endif
+    }
 
     /// The current app version from Info.plist (e.g. "1.1")
     private var currentVersion: String {
