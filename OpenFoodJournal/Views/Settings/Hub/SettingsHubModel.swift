@@ -466,7 +466,7 @@ enum SettingsHubSearchIndex {
         var entries: [SettingsHubSearchEntry] = [
             .init(icon: .appearance, title: "Accent color", crumb: "Appearance", route: .appearance, keywords: "color theme blue orange green purple tint"),
             .init(icon: .journal, title: "Journal background gradient", crumb: "Appearance", route: .journalBackground, keywords: "color colour gradient glow background tint calorie state below near met over strength intensity theme ring"),
-            .init(icon: .foodBank, title: "Tap to resize food artwork", crumb: "Appearance", route: .appearance, keywords: "log food image icon expand compact"),
+            .init(icon: .image, title: "Tap to resize food artwork", crumb: "Appearance", route: .appearance, keywords: "log food image icon expand compact"),
             .init(icon: .foodBank, title: "Use Pantry instead of Saved Foods", crumb: "Appearance", route: .appearance, keywords: "rename collection naming pantry saved foods food bank"),
             .init(icon: .image, title: "Show food images", crumb: "Appearance", route: .appearance, keywords: "journal photos pictures thumbnails"),
             .init(icon: .goals, title: "Daily goals", crumb: "Goals & meals", route: .goalsMeals, keywords: "calories protein carbs fat macro targets kcal"),

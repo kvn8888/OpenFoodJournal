@@ -24,7 +24,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(["light", "dark"].contains(appearance))
 
         let app = XCUIApplication()
-        if screens.contains("log-food") || screens.contains("log-food-expanded-editor") || !Self.logFoodInteractionScreens.isDisjoint(with: screens) {
+        if screens.contains("log-food") {
             app.launchEnvironment["OFJ_FIXTURE_ART_TAP"] = "1"
         }
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
@@ -501,8 +501,11 @@ final class ScreenshotTests: XCTestCase {
         if screens.contains("log-food-expanded-editor") {
             captureExpandedEditor(in: app, capture: capture)
         }
-        if !Self.logFoodInteractionScreens.isDisjoint(with: screens) {
-            captureLogFoodInteractions(screens, in: app, capture: capture)
+        let logFoodScreens = screens.intersection(Self.logFoodInteractionScreens)
+        let automaticScreens = logFoodScreens.subtracting(Self.artworkTravelScreens)
+        let travelScreens = logFoodScreens.intersection(Self.artworkTravelScreens)
+        for group in [automaticScreens, travelScreens] where !group.isEmpty {
+            captureLogFoodInteractions(group, in: app, capture: capture)
         }
         if screens.contains("scan-add-angle") {
             // Relaunch with the existing camera-free Lightbox demo. A separate

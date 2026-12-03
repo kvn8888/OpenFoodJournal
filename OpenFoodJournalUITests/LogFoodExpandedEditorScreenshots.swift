@@ -4,6 +4,7 @@ extension ScreenshotTests {
     @MainActor
     func captureExpandedEditor(in app: XCUIApplication, capture: (String) -> Void) {
         app.terminate()
+        app.launchEnvironment["OFJ_FIXTURE_ART_TAP"] = "1"
         app.launchEnvironment["OFJ_FIXTURE_LOG_FOOD_PASS2"] = "1"
         app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         app.launch()
