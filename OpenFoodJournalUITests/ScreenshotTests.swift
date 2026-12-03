@@ -14,7 +14,7 @@ final class ScreenshotTests: XCTestCase {
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let supported = galleryScreens.union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -497,6 +497,9 @@ final class ScreenshotTests: XCTestCase {
         }
         if !Self.logFoodInteractionScreens.isDisjoint(with: screens) {
             captureLogFoodInteractions(screens, in: app, capture: capture)
+        }
+        if !Self.editRowScreens.isDisjoint(with: screens) {
+            captureEditRowDeletion(screens, in: app, capture: capture)
         }
         if screens.contains("scan-add-angle") {
             // Relaunch with the existing camera-free Lightbox demo. A separate

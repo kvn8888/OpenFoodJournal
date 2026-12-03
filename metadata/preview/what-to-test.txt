@@ -17,3 +17,8 @@ Edit Food — return to logging after Save Changes
 Where: Open Log Food on a test food with recorded micronutrients and leave the Micronutrients section collapsed. Tap the pencil.
 Test: Save an edit to a test food. Repeat with a second edit and choose Discard Changes from the close button. Watch the area between Micronutrients and the serving stepper. Then expand Micronutrients yourself, enter Edit Food again and save.
 Expected: When the section started closed, its rows and bars clear as the stepper returns. It stays open when you opened it yourself. Your saved values appear in Log Food.
+
+Swipe to remove a micronutrient or unit conversion
+Where: In Saved Foods (or Pantry), open a food with micronutrients and unit conversions and tap the edit pencil.
+Test: Drag left partway on a micronutrient and tap the red trash button. Swipe fully left on a unit conversion. Tap the X, discard and reopen the editor. Repeat the removals and tap Save Changes.
+Expected: Rows have no remove button at rest. Discard restores both rows. After Save Changes, reopening the food shows the remaining editable rows and their values.

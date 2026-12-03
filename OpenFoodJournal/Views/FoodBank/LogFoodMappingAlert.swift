@@ -94,8 +94,6 @@ struct LogFoodServingEditorCard: View {
     @Bindable var draft: LogFoodEditDraft
     let onAddUnit: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         VStack(alignment: .leading, spacing: OFJSpace.s12) {
             HStack(spacing: OFJSpace.s12) {
@@ -114,13 +112,12 @@ struct LogFoodServingEditorCard: View {
             Divider()
             Text("Units")
                 .font(.subheadline.weight(.semibold))
-            ForEach($draft.mappings) { $mapping in
-                LogFoodMappingEditRow(mapping: $mapping) {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) {
-                        draft.removeMapping(mapping.id)
-                    }
+            LogFoodEditableRows(count: draft.mappings.count) {
+                ForEach($draft.mappings) { $mapping in
+                    let id = mapping.id
+                    LogFoodMappingEditRow(mapping: $mapping)
+                        .logFoodDeleteAction { draft.removeMapping(id) }
                 }
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
             Button(action: onAddUnit) {
                 Label("Add Unit", systemImage: "plus.circle")
@@ -136,7 +133,6 @@ struct LogFoodServingEditorCard: View {
 
 private struct LogFoodMappingEditRow: View {
     @Binding var mapping: LogFoodMappingDraft
-    let onDelete: () -> Void
 
     private var hasDescription: Bool {
         !mapping.toDescription.isEmpty ||
@@ -148,15 +144,6 @@ private struct LogFoodMappingEditRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: OFJSpace.s4) {
             HStack(spacing: OFJSpace.s8) {
-                Button(role: .destructive, action: onDelete) {
-                    Image(systemName: "minus.circle.fill")
-                        .foregroundStyle(.red)
-                        .font(.title3)
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove mapping from \(mapping.from.displayString)")
-
                 Text("\(mapping.from.displayString) =")
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
@@ -185,7 +172,6 @@ private struct LogFoodMappingEditRow: View {
                     .font(.caption)
                     .padding(OFJSpace.s6)
                     .ofjFieldSurface()
-                    .padding(.leading, 44 + OFJSpace.s8)
                     .accessibilityLabel("Unit description")
             }
         }
