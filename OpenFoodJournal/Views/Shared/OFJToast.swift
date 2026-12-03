@@ -292,12 +292,33 @@ private struct OFJToastCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var backgroundColor: Color {
-        guard colorScheme == .dark else { return .black }
+        guard colorScheme == .dark else { return Color(uiColor: .systemBackground) }
         let traits = UITraitCollection { traits in
             traits.userInterfaceStyle = .dark
             traits.userInterfaceLevel = .elevated
         }
         return Color(uiColor: UIColor.secondarySystemBackground.resolvedColor(with: traits))
+    }
+
+    private var titleColor: Color {
+        colorScheme == .dark ? .white : .primary
+    }
+
+    private var messageColor: Color {
+        colorScheme == .dark ? .white.opacity(0.72) : .secondary
+    }
+
+    // Keep even lighter user-selected accents readable on the white HUD.
+    private var iconColor: Color {
+        colorScheme == .dark ? accent : accent.mix(with: .black, by: 0.4)
+    }
+
+    private var actionColor: Color {
+        colorScheme == .dark ? accent.mix(with: .white, by: 0.35) : iconColor
+    }
+
+    private var dismissFill: Color {
+        colorScheme == .dark ? .white.opacity(0.12) : Color(uiColor: .tertiarySystemFill)
     }
 
     var body: some View {
@@ -307,25 +328,25 @@ private struct OFJToastCard: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 20, height: 20)
-                .foregroundStyle(accent)
+                .foregroundStyle(iconColor)
                 .frame(width: 36, height: 36)
-                .background(accent.opacity(0.28), in: .circle)
+                .background(accent.opacity(colorScheme == .dark ? 0.28 : 0.12), in: .circle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: OFJSpace.s4) {
                 VStack(alignment: .leading, spacing: OFJSpace.s4) {
                     Text(toast.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(titleColor)
                     Text(toast.message)
                         .font(.body)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(messageColor)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
                 if let action = toast.action {
                     Button(action.label, action: onAction)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(accent.mix(with: .white, by: 0.35))
+                        .foregroundStyle(actionColor)
                         .frame(minHeight: OFJLayout.minimumHitTarget, alignment: .leading)
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("ofj.toast.action")
@@ -336,9 +357,9 @@ private struct OFJToastCard: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(titleColor)
                         .frame(width: 36, height: 36)
-                        .background(.white.opacity(0.12), in: .rect(cornerRadius: OFJRadius.control))
+                        .background(dismissFill, in: .rect(cornerRadius: OFJRadius.control))
                         .frame(width: OFJLayout.minimumHitTarget, height: OFJLayout.minimumHitTarget)
                         .contentShape(.rect)
                 }
@@ -350,11 +371,9 @@ private struct OFJToastCard: View {
         .padding(OFJSpace.s12)
         .background(backgroundColor, in: .rect(cornerRadius: OFJRadius.card))
         .overlay {
-            if colorScheme == .dark {
-                RoundedRectangle(cornerRadius: OFJRadius.card)
-                    .strokeBorder(Color(.separator), lineWidth: 1 / max(1, displayScale))
-                    .allowsHitTesting(false)
-            }
+            RoundedRectangle(cornerRadius: OFJRadius.card)
+                .strokeBorder(Color(.separator), lineWidth: 1 / max(1, displayScale))
+                .allowsHitTesting(false)
         }
         .contentShape(.rect(cornerRadius: OFJRadius.card))
         .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
