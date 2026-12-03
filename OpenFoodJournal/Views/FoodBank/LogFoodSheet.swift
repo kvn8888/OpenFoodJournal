@@ -612,7 +612,11 @@ struct LogFoodSheet: View {
     }
 
     private func endEditing() {
-        withAnimation(editAnimation) { isEditing = false }
+        // Replace the editor in one frame. Fading its fields while the
+        // logging controls move into the same space draws the two rows together.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isEditing = false }
     }
 
     private func refreshLoggingValues() {

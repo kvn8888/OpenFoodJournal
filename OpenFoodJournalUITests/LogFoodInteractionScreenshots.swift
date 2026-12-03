@@ -219,6 +219,22 @@ extension ScreenshotTests {
             close.tap()
             XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
             XCTAssertFalse(discard.exists)
+
+            // A disclosure the user opened survives both exit paths.
+            micros.tap()
+            waitForTap(sodium)
+            for shouldSave in [true, false] {
+                pencil.tap()
+                replaceText(in: name, with: shouldSave ? savedName + " again" : "Discard me")
+                if shouldSave {
+                    submit.tap()
+                } else {
+                    close.tap()
+                    waitForTap(discard)
+                    discard.tap()
+                }
+                waitForTap(sodium)
+            }
         }
 
         // Separate synthetic process for these routes; other captures get a
