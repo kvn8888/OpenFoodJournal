@@ -27,7 +27,7 @@ Inputs are:
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient,whats-new,whats-new-previous` | `all` |
 | Opt-in Settings | `settings-about` (verify About without the retired Widget Gallery) | Off |
 | Opt-in Journal interactions | `container-list,container-list-accent,container-start,container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
-| Opt-in Log Food interactions | `log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast` (iPhone; not part of `all`) | Off |
+| Opt-in Log Food interactions | `log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast,log-food-discard-menu` (iPhone; not part of `all`) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPhone 18 Pro`, `iPhone Duo`, `iPad Pro 13-inch (M5)` (Settings, What’s New, Log Food, Assistant and scan-add-angle routes) | `iPhone 17 Pro` |
@@ -126,20 +126,20 @@ passes the app's fixture flags explicitly.
 
 ### Log Food Design E pass 2
 
-The ordinary `log-food` screenshot remains the collapsed sheet. Select the four
+The ordinary `log-food` screenshot remains the collapsed sheet. Select the five
 opt-in routes for the native expanded header at rest, its collapsed toolbar title
-after scrolling, the inline editor, and the Assistant hint toast above the
-sheet. A separate Debug/in-memory fixture adds a sample brand and three more
-micronutrients, and resets the hint dismissal preference. The UI journey uses
+after scrolling, the inline editor, its Assistant hint, and the discard confirmation
+opened from the toolbar X. A separate Debug/in-memory fixture adds a sample brand
+and three more micronutrients, and resets the hint dismissal preference. The UI journey uses
 the genuine controls with motion enabled. It verifies returning to the top
 after scrolling, editing and saving the food at a two-serving quantity,
-reopening directly via the Saved Foods context menu, discarding a changed name,
-and not showing a dismissed hint again. It never selects Ask Assistant,
+reopening directly via the Saved Foods context menu, retaining an edit when the
+confirmation closes, discarding a changed name, and keeping a dismissed hint hidden. It never selects Ask Assistant,
 generates food art, or sends a model request.
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
-  -f screens=log-food,log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast \
+  -f screens=log-food,log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast,log-food-discard-menu \
   -f appearance=both -f 'device=iPhone 18 Pro' -f record=true
 ```
 
