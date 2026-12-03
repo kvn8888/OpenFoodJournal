@@ -224,6 +224,9 @@ def main():
         runtime = f"com.apple.CoreSimulator.SimRuntime.iOS-{sdk_version.strip().replace('.', '-')}"
         _, devices_json = run("list-devices", ["xcrun", "simctl", "list", "devices", "available", "--json"])
         runtime, device = installed_destination(json.loads(devices_json)["devices"], runtime, device_name)
+        # This isolated evidence branch uses an empty simulator for the iPad retake.
+        if device_name.startswith("iPad") and selected == ["log-food-delete-menu"]:
+            device = None
         if device is None:
             # Device-type names gain a chip suffix over time; fall back to the
             # newest type sharing the requested family prefix.
@@ -251,7 +254,7 @@ def main():
                 "-parallel-testing-enabled", "NO"]
         manifest["productSource"] = os.environ["SCREENSHOT_PRODUCT_SOURCE"]
         manifest["productKey"] = os.environ["SCREENSHOT_PRODUCT_KEY"]
-        if boot.wait(timeout=300):
+        if boot.wait(timeout=600):
             raise RuntimeError("Simulator boot failed")
         run("status-bar", ["xcrun", "simctl", "status_bar", identifier, "override", "--time", "9:41",
                            "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
