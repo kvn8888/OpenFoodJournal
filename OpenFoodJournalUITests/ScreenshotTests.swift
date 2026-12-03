@@ -235,6 +235,34 @@ final class ScreenshotTests: XCTestCase {
                     app.buttons["Cancel"].firstMatch.tap()
                     XCTAssertTrue(units.isHittable)
                 }
+                let nativePicker = app.descendants(matching: .any)["log-food.date"].firstMatch
+                XCTAssertTrue(nativePicker.isHittable, app.debugDescription)
+                let centerY = nativePicker.frame.midY / app.frame.height
+                let dateTrigger = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: centerY))
+                let timeTrigger = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: centerY))
+                func dismissPicker() {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.13)).tap()
+                }
+                func visibleValue(_ expected: String) -> Bool {
+                    let query = NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", expected, expected)
+                    return app.descendants(matching: .any).matching(query).firstMatch.waitForExistence(timeout: 2)
+                }
+
+                dateTrigger.tap()
+                let day = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label == %@", "August 13", "13")).firstMatch
+                XCTAssertTrue(day.waitForExistence(timeout: 5), app.debugDescription)
+                day.tap()
+                if day.exists { dismissPicker() }
+                XCTAssertTrue(visibleValue("Aug 13") || visibleValue("August 13"), app.debugDescription)
+
+                timeTrigger.tap()
+                let wheels = app.pickerWheels
+                XCTAssertTrue(wheels.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+                let minute = wheels.element(boundBy: 1)
+                minute.adjust(toPickerWheelValue: "15")
+                XCTAssertTrue((minute.value as? String ?? "").contains("15"), app.debugDescription)
+                dismissPicker()
+                XCTAssertTrue(visibleValue("12:15"), app.debugDescription)
                 app.buttons["log-food.close"].tap()
                 XCTAssertTrue(food.waitForExistence(timeout: 10))
             }
