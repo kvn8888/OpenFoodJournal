@@ -58,9 +58,9 @@ extension ScreenshotTests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.7))
         }
 
-        app.tabBars.buttons["Saved Foods"].tap()
+        app.tapGalleryTab("Saved Foods")
         waitForTap(food)
-        food.tap()
+        app.openGalleryLogFood(food)
         XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
         waitForTap(header)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))

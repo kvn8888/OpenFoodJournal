@@ -19,11 +19,11 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
            "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
-INTERACTION_SCREENS = ("settings-about", "container-list", "container-list-accent", "container-start", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
+INTERACTION_SCREENS = ("assistant-column", "settings-about", "container-list", "container-list-accent", "container-start", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
                        "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return",
                        "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast")
-DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPad Pro 13-inch (M5)")
+DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPhone Duo", "iPad Pro 13-inch (M5)")
 
 GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
 TEMPORARY_ROUTES = {"assistant-temporary-inline", "assistant-temporary-inline-reply"}
@@ -173,8 +173,8 @@ def main():
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
-    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s == "scan-add-angle") for s in selected):
-        raise ValueError("Select Settings, What’s New, or scan-add-angle routes for an iPad capture")
+    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s.startswith("log-food-") or s in ("scan-add-angle", "log-food", "assistant", "assistant-column")) for s in selected):
+        raise ValueError("Select Settings, What’s New, Assistant, Log Food or scan-add-angle routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"
     diagnostics = temporary / "screenshot-diagnostics"

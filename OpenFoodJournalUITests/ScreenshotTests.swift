@@ -13,7 +13,7 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
-        let supported = galleryScreens.union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["scan-add-angle", "container-picker", "container-list", "container-list-accent", "container-start", "assistant-serving-error",
+        let supported = galleryScreens.union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(["assistant-column", "scan-add-angle", "container-picker", "container-list", "container-list-accent", "container-start", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -54,9 +54,7 @@ final class ScreenshotTests: XCTestCase {
         }
 
         func tab(_ title: String) {
-            let button = app.tabBars.buttons[title]
-            XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing \(title) tab")
-            button.tap()
+            app.tapGalleryTab(title)
         }
 
         if screens.contains("journal") {
@@ -184,7 +182,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(food.waitForExistence(timeout: 10), "Saved Foods fixtures were not seeded")
             if screens.contains("food-bank") { capture("food-bank") }
             if screens.contains("log-food") {
-                food.tap()
+                app.openGalleryLogFood(food)
                 XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
                 capture("log-food")
                 let header = app.buttons["log-food.header"].firstMatch
@@ -229,10 +227,18 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))
             capture("history")
         }
-        if screens.contains("assistant") {
+        if screens.contains("assistant") || screens.contains("assistant-column") {
             tab("Assistant")
             XCTAssertTrue(app.navigationBars["Today's nutrition"].waitForExistence(timeout: 10))
-            capture("assistant")
+            if screens.contains("assistant") { capture("assistant") }
+            if screens.contains("assistant-column") {
+                capture("assistant-column")
+                let newChat = app.buttons["assistant.column.new"]
+                XCTAssertTrue(newChat.waitForExistence(timeout: 5), "The wide window should show its conversation column. Window: \(app.frame)")
+                XCTAssertTrue(newChat.isHittable)
+                XCTAssertTrue(app.textFields["Search chats"].exists)
+                XCTAssertFalse(app.buttons["assistant.sidebar.open"].exists)
+            }
         }
         // Opt-in evidence from the real Assistant tab. These routes are not
         // part of the default screenshot gallery and use the in-memory fixture.
@@ -546,5 +552,32 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Exit camera"].tap()
         }
         app.terminate()
+    }
+}
+
+extension XCUIApplication {
+    @MainActor
+    func tapGalleryTab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let tabBarButton = tabBars.buttons[title].firstMatch
+        if tabBarButton.waitForExistence(timeout: 2), tabBarButton.isHittable {
+            tabBarButton.tap()
+            return
+        }
+        let candidates = descendants(matching: .any).matching(NSPredicate(format: "label == %@", title))
+        for index in 0..<min(candidates.count, 6) {
+            let candidate = candidates.element(boundBy: index)
+            if candidate.isHittable {
+                candidate.tap()
+                return
+            }
+        }
+        XCTFail("Could not open the \(title) tab", file: file, line: line)
+    }
+
+    @MainActor
+    func openGalleryLogFood(_ food: XCUIElement) {
+        food.tap()
+        let log = buttons["food-bank.preview.log"].firstMatch
+        if log.exists && log.isHittable { log.tap() }
     }
 }
