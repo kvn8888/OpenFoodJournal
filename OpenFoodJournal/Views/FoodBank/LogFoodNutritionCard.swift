@@ -196,25 +196,13 @@ struct LogFoodNutritionCard: View {
             get: { isEditing || showsMicronutrients },
             set: { if !isEditing { showsMicronutrients = $0 } }
         )) {
-            ForEach(recorded, id: \.self) { key in
-                let nutrient = KnownMicronutrients.find(key)
-                let scaled = scaledMicronutrients[key]
-                LogFoodMicronutrientRow(
-                    key: key,
-                    name: nutrient?.name ?? key,
-                    scaled: scaled,
-                    dailyValue: scaled.flatMap { base in
-                        nutrient.flatMap {
-                            NutritionAnalytics.convert(goals.target(for: $0), from: NutritionAnalytics.normalizedUnit($0.unit),
-                                                       to: NutritionAnalytics.normalizedUnit(base.unit))
-                        }
-                    },
-                    accentColor: accentColor,
-                    editDraft: editDraft
-                )
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
-            }
             if let editDraft {
+                LogFoodEditableRows(count: recorded.count) {
+                    ForEach(recorded, id: \.self) { key in
+                        micronutrientRow(key)
+                            .logFoodDeleteAction { editDraft.removeMicronutrient(key) }
+                    }
+                }
                 Menu {
                     ForEach(editDraft.availableMicronutrients) { nutrient in
                         Button(nutrient.name) {
@@ -231,16 +219,22 @@ struct LogFoodNutritionCard: View {
                 .disabled(editDraft.availableMicronutrients.isEmpty)
                 .accessibilityIdentifier("log-food.edit.add-micronutrient")
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
-            } else if !missing.isEmpty {
-                DisclosureGroup("\(missing.count) not recorded") {
-                    ForEach(missing) { nutrient in
-                        HStack { Text(nutrient.name); Spacer(); Text("—") }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(nutrient.name), not recorded")
-                    }
+            } else {
+                ForEach(recorded, id: \.self) { key in
+                    micronutrientRow(key)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                 }
-                .foregroundStyle(.secondary)
-                .transition(.opacity)
+                if !missing.isEmpty {
+                    DisclosureGroup("\(missing.count) not recorded") {
+                        ForEach(missing) { nutrient in
+                            HStack { Text(nutrient.name); Spacer(); Text("—") }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(nutrient.name), not recorded")
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+                }
             }
         } label: {
             HStack {
@@ -263,6 +257,24 @@ struct LogFoodNutritionCard: View {
                 transaction.disablesAnimations = true
             }
         }
+    }
+
+    private func micronutrientRow(_ key: String) -> some View {
+        let nutrient = KnownMicronutrients.find(key)
+        let scaled = scaledMicronutrients[key]
+        return LogFoodMicronutrientRow(
+            key: key,
+            name: nutrient?.name ?? key,
+            scaled: scaled,
+            dailyValue: scaled.flatMap { base in
+                nutrient.flatMap {
+                    NutritionAnalytics.convert(goals.target(for: $0), from: NutritionAnalytics.normalizedUnit($0.unit),
+                                               to: NutritionAnalytics.normalizedUnit(base.unit))
+                }
+            },
+            accentColor: accentColor,
+            editDraft: editDraft
+        )
     }
 
     private func formattedMacro(_ value: Double) -> String {
@@ -349,7 +361,6 @@ struct LogFoodGoalSegments: Equatable {
 }
 
 private struct LogFoodMicronutrientRow: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let key: String
     let name: String
     let scaled: MicronutrientValue?
@@ -374,21 +385,6 @@ private struct LogFoodMicronutrientRow: View {
     var body: some View {
         VStack(spacing: isEditing ? 0 : OFJSpace.s8) {
             HStack(spacing: OFJSpace.s8) {
-                if let editDraft {
-                    Button(role: .destructive) {
-                        withAnimation(reduceMotion ? .easeInOut(duration: 0.16) : .smooth(duration: 0.35)) {
-                            editDraft.removeMicronutrient(key)
-                        }
-                    } label: {
-                        Image(systemName: "minus.circle")
-                            .foregroundStyle(.red)
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(name)")
-                    .accessibilityIdentifier("log-food.edit.micro.\(key).remove")
-                    .transition(.opacity)
-                }
                 Text(name)
                     .font(.subheadline)
                 Spacer(minLength: OFJSpace.s4)

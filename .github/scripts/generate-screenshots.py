@@ -22,8 +22,9 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
 INTERACTION_SCREENS = ("assistant-column", "settings-about", "container-list", "container-list-accent", "container-start", "container-weigh", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
                        "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return",
-                       "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast",
-                       "log-food-micronutrients", "log-food-discard-menu", "log-food-delete-menu")
+                       "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe",
+                       "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast", "log-food-micronutrients",
+                       "log-food-discard-menu", "log-food-delete-menu")
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPhone Duo", "iPad Pro 13-inch (M5)")
 
 GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
@@ -184,7 +185,8 @@ def main():
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
-    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s in ("scan-add-angle", "log-food", "log-food-discard-menu", "log-food-delete-menu", "assistant", "assistant-column")) for s in selected):
+    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s in ("scan-add-angle", "log-food", "log-food-discard-menu", "log-food-delete-menu", "assistant", "assistant-column",
+            "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe")) for s in selected):
         raise ValueError("Select Settings, What’s New, Assistant, Log Food or scan-add-angle routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"

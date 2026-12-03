@@ -407,6 +407,8 @@ ContentUnavailableView {
 - Apply `.ofjFieldSurface(cornerRadius:)` around an existing padded input or a compound weight-and-unit control. Preserve the one outline or system glass silhouette of the Log Food minus/value/plus control. Keep the native editing view, focus chain, numeric selection, Dynamic Type, password masking, and keyboard actions intact.
 - System search, fields inside system alerts, and the integrated Assistant and camera/lightbox composers inherit their host's presentation. Show the owner any proposed new exception. Date, time, and unit pickers are selectors with their own design review.
 
+In Log Food → Edit Food, micronutrient and unit-conversion rows use the native trailing Delete swipe action. A short drag reveals the trash action and a full swipe removes the row from the current draft. Save Changes commits removal and Discard Changes restores it.
+
 ### Numeric Text Fields
 ```swift
 // Always use text-backed fields to avoid cursor-jump artifacts
