@@ -29,7 +29,7 @@ extension ScreenshotTests {
         let submit = app.buttons["log-food.submit"].firstMatch
         let scroll = app.scrollViews["log-food.scroll"].firstMatch
         let collapsedTitle = app.descendants(matching: .any)["log-food.collapsed-title"].firstMatch
-        let name = app.textFields["log-food.edit.name"].firstMatch
+        let name = app.descendants(matching: .any)["log-food.edit.name"].firstMatch
         let calories = app.textFields["log-food.edit.calories"].firstMatch
         let toast = app.descendants(matching: .any)["ofj.toast"].firstMatch
 
@@ -58,10 +58,13 @@ extension ScreenshotTests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.7))
         }
 
-        app.tabBars.buttons["Saved Foods"].tap()
+        app.tapGalleryTab("Saved Foods")
         waitForTap(food)
-        food.tap()
-        XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
+        app.openGalleryLogFood(food)
+        waitForLabel(header, containing: "Show smaller food image")
+        // The existing comparison and inline-edit walkthrough begin compact.
+        header.tap()
+        waitForLabel(header, containing: "Show larger food image")
         waitForTap(header)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))
         let originalName = "Berry yogurt bowl"
@@ -172,7 +175,7 @@ extension ScreenshotTests {
             if keyboardDone.exists && keyboardDone.isHittable { keyboardDone.tap() }
             waitForTap(submit)
             submit.tap()
-            XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
+            XCTAssertTrue(header.waitForExistence(timeout: 10))
             waitForLabel(submit, containing: "800 kcal")
             XCTAssertTrue(name.waitForNonExistence(timeout: 5))
             let sodium = app.textFields["log-food.micro.sodium.value"]
@@ -205,7 +208,7 @@ extension ScreenshotTests {
             let discard = app.buttons["Discard Changes"].firstMatch
             waitForTap(discard)
             discard.tap()
-            XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10),
+            XCTAssertTrue(header.waitForExistence(timeout: 10),
                           "Discard returns to logging, not the parent list")
             waitForTap(pencil)
             pencil.tap()
@@ -217,7 +220,7 @@ extension ScreenshotTests {
             // A clean edit exits without prompting.
             waitForTap(close)
             close.tap()
-            XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
+            XCTAssertTrue(header.waitForExistence(timeout: 10))
             XCTAssertFalse(discard.exists)
 
             // A disclosure the user opened survives both exit paths.

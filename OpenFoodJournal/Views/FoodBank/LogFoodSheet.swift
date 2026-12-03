@@ -29,9 +29,16 @@ struct LogFoodSheet: View {
     @State private var entryDate: Date
     @State private var selectedMealType: MealType?
     @State private var didApplyLastUsedServing = false
+    // The Preview comparison opens enlarged for every kind of artwork.
+    #if PREVIEW || DEBUG
+    @State private var expanded = true
+    #else
     @State private var expanded = false
+    #endif
     @State private var fullIcon: UIImage?
     @State private var headerScroll = LogFoodHeaderScrollState()
+    @State private var scrollPosition = ScrollPosition()
+    @State private var loggingOffsetBeforeEdit: CGFloat?
     @State private var compactHeaderHeight: CGFloat = Self.compactArtSize
     @State private var expandedTitleHeight: CGFloat = 52
     @State private var pinnedControlsHeight: CGFloat = 88
@@ -304,13 +311,22 @@ struct LogFoodSheet: View {
 
                 ScrollView {
                     VStack(spacing: OFJSpace.s16) {
-                        if expanded && !isEditing {
-                            // An empty visual spacer, with a real Button hit
-                            // target for tapping the exposed pinned art/title.
-                            // Pan gestures still belong to this ScrollView.
-                            headerTapButton
-                                .frame(height: expandedHeaderHeight)
+                        if expanded {
+                            if isEditing {
+                                VStack(spacing: OFJSpace.s8) {
+                                    editableIdentity
+                                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                            if height > 0 { expandedTitleHeight = height }
+                                        }
+                                    Color.clear.frame(height: expandedArtRowHeight)
+                                        .accessibilityHidden(true)
+                                }
                                 .transition(.identity)
+                            } else {
+                                headerTapButton
+                                    .frame(height: expandedHeaderHeight)
+                                    .transition(.identity)
+                            }
                         } else {
                             headerSection
                                 .transition(.identity)
@@ -337,10 +353,11 @@ struct LogFoodSheet: View {
                     .padding(.bottom, OFJSpace.s24)
                     // On short content, still allow travel far enough for
                     // the macro card to pass over the pinned header.
-                    .frame(minHeight: expanded && !isEditing
+                    .frame(minHeight: expanded
                            ? viewport.size.height + expandedHeaderHeight
                            : nil, alignment: .top)
                 }
+                .scrollPosition($scrollPosition)
                 .accessibilityIdentifier("log-food.scroll")
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
@@ -386,7 +403,7 @@ struct LogFoodSheet: View {
     }
 
     private func headerArtwork(viewportWidth: CGFloat) -> some View {
-        let large = expanded && !isEditing
+        let large = expanded
         let art = foodArt(size: Self.expandedArtSize)
         let scale = large ? 1 : Self.compactArtSize / Self.expandedArtSize
         let top = large ? expandedTitleHeight + OFJSpace.s8 : (compactHeaderHeight - Self.compactArtSize) / 2
@@ -439,22 +456,7 @@ struct LogFoodSheet: View {
             Color.clear.frame(width: Self.compactArtSize, height: Self.compactArtSize)
             VStack(alignment: .leading, spacing: OFJSpace.s3) {
                 if isEditing {
-                    TextField("Food name", text: $draft.name)
-                        .font(.headline)
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, OFJSpace.s8)
-                        .padding(.vertical, OFJSpace.s4)
-                        .ofjFieldSurface()
-                        .accessibilityIdentifier("log-food.edit.name")
-                        .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
-                    TextField("Brand (optional)", text: $draft.brand)
-                        .font(.caption)
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, OFJSpace.s8)
-                        .padding(.vertical, OFJSpace.s4)
-                        .ofjFieldSurface()
-                        .accessibilityIdentifier("log-food.edit.brand")
-                        .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
+                    editableIdentity
                 } else {
                     Text(food.name)
                         .font(.headline)
@@ -480,6 +482,28 @@ struct LogFoodSheet: View {
         .overlay {
             if !isEditing { headerTapButton }
         }
+    }
+
+    private var editableIdentity: some View {
+        VStack(alignment: expanded ? .center : .leading, spacing: OFJSpace.s3) {
+            TextField("Food name", text: $draft.name, axis: expanded ? .vertical : .horizontal)
+                .font(expanded ? .title.weight(.bold) : .headline)
+                .lineLimit(expanded ? 2 : 1)
+                .padding(.horizontal, OFJSpace.s8)
+                .padding(.vertical, expanded ? 0 : OFJSpace.s4)
+                .ofjFieldSurface()
+                .accessibilityIdentifier("log-food.edit.name")
+                .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
+            TextField("Brand (optional)", text: $draft.brand)
+                .font(expanded ? .subheadline : .caption)
+                .padding(.horizontal, OFJSpace.s8)
+                .padding(.vertical, expanded ? 0 : OFJSpace.s4)
+                .ofjFieldSurface()
+                .accessibilityIdentifier("log-food.edit.brand")
+                .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
+        }
+        .textFieldStyle(.plain)
+        .multilineTextAlignment(expanded ? .center : .leading)
     }
 
     private var headerTapButton: some View {
@@ -600,10 +624,8 @@ struct LogFoodSheet: View {
     private func beginEditing() {
         guard food.kind == .single else { showEditFood = true; return }
         draft = LogFoodEditDraft(food: food)
-        withAnimation(editAnimation) {
-            expanded = false
-            isEditing = true
-        }
+        loggingOffsetBeforeEdit = max(0, headerScroll.offset)
+        withAnimation(editAnimation) { isEditing = true }
     }
 
     private func close() {
@@ -616,7 +638,13 @@ struct LogFoodSheet: View {
         // logging controls move into the same space draws the two rows together.
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
-        withTransaction(transaction) { isEditing = false }
+        withTransaction(transaction) {
+            isEditing = false
+            if let loggingOffsetBeforeEdit {
+                scrollPosition.scrollTo(y: loggingOffsetBeforeEdit)
+            }
+        }
+        loggingOffsetBeforeEdit = nil
     }
 
     private func refreshLoggingValues() {
