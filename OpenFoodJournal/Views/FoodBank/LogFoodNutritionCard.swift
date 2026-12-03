@@ -74,14 +74,14 @@ struct LogFoodNutritionCard: View {
                     .ofjEditableField()
                     .accessibilityLabel("Calories per serving")
                     .accessibilityIdentifier("log-food.edit.calories")
-                    .transition(.opacity)
+                    .transition(.identity)
             } else {
                 Text(calories.formatted(.number.precision(.fractionLength(0))))
                     .font(calorieFont)
                     .monospacedDigit()
                     .minimumScaleFactor(0.7)
                     .ofjNumericTextTransition(value: calories)
-                    .transition(.opacity)
+                    .transition(.identity)
             }
             Text("kcal")
                 .font(.headline)
@@ -93,14 +93,14 @@ struct LogFoodNutritionCard: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(2)
-                    .transition(.opacity)
+                    .transition(.identity)
             } else {
                 Text(daySummary)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .ofjNumericTextTransition(value: currentDayTotals.calories + calories)
-                    .transition(.opacity)
+                    .transition(.identity)
             }
         }
     }
@@ -144,16 +144,16 @@ struct LogFoodNutritionCard: View {
                     .ofjEditableField()
                     .accessibilityLabel("\(name) grams per serving")
                     .accessibilityIdentifier("log-food.edit.\(name.lowercased())")
-                    .transition(.opacity)
+                    .transition(.identity)
                     Text("g")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .transition(.opacity)
+                        .transition(.identity)
                 } else {
                     Text("\(formattedMacro(value)) g")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .ofjNumericTextTransition(value: value)
-                        .transition(.opacity)
+                        .transition(.identity)
                 }
             }
             if goal.isFinite && goal > 0 {
@@ -218,11 +218,11 @@ struct LogFoodNutritionCard: View {
                 }
                 .disabled(editDraft.availableMicronutrients.isEmpty)
                 .accessibilityIdentifier("log-food.edit.add-micronutrient")
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                .transition(.identity)
             } else {
                 ForEach(recorded, id: \.self) { key in
                     micronutrientRow(key)
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                        .transition(.identity)
                 }
                 if !missing.isEmpty {
                     DisclosureGroup("\(missing.count) not recorded") {
@@ -233,7 +233,7 @@ struct LogFoodNutritionCard: View {
                         }
                     }
                     .foregroundStyle(.secondary)
-                    .transition(.opacity)
+                    .transition(.identity)
                 }
             }
         } label: {
@@ -250,12 +250,11 @@ struct LogFoodNutritionCard: View {
         .tint(.secondary)
         .clipped()
         .transaction(value: isEditing) { transaction in
-            // The editor automatically opens this disclosure. Finish its forced
-            // close before the serving controls move into the vacated space.
-            if !showsMicronutrients {
-                transaction.animation = nil
-                transaction.disablesAnimations = true
-            }
+            // Replace the native editable list and logging rows in one update,
+            // including the editor-forced disclosure state. The enclosing
+            // card still participates in the sheet's layout animation.
+            transaction.animation = nil
+            transaction.disablesAnimations = true
         }
     }
 
@@ -325,10 +324,10 @@ private struct LogFoodCollapsingBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .opacity(isEditing ? 0 : 1)
             .frame(height: isEditing ? 0 : 4)
             .clipped()
             .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: isEditing)
-            .opacity(isEditing ? 0 : 1)
             .accessibilityHidden(isEditing)
     }
 }
@@ -421,7 +420,7 @@ private struct LogFoodMicronutrientRow: View {
                         .ofjEditableField()
                         .accessibilityLabel("\(name) unit")
                         .accessibilityIdentifier("log-food.edit.micro.\(key).unit")
-                        .transition(.opacity)
+                        .transition(.identity)
                     } else {
                         Text("\(formattedValue) \(scaled?.unit ?? "")")
                             .font(.subheadline.monospacedDigit())

@@ -163,7 +163,7 @@ struct LogFoodSheet: View {
                             Label("Edit", systemImage: "pencil").labelStyle(.iconOnly)
                         }
                         .accessibilityIdentifier("log-food.edit")
-                        .transition(.opacity)
+                        .transition(.identity)
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -261,10 +261,6 @@ struct LogFoodSheet: View {
         expandedTitleHeight + OFJSpace.s8 + expandedArtRowHeight
     }
 
-    private var cardTransition: AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
-    }
-
     private var scrollBody: some View {
         GeometryReader { viewport in
             ZStack(alignment: .top) {
@@ -300,16 +296,12 @@ struct LogFoodSheet: View {
                             VStack(spacing: OFJSpace.s16) {
                                 nutritionSection
                                     .background(LogFoodReadingMarker(position: readingPosition, editing: isEditing))
-                                if !expanded || isEditing {
-                                    servingSection
-                                        .transition(cardTransition)
-                                }
-                                if isEditing {
-                                    deleteFoodButton
-                                        .transition(cardTransition)
-                                } else {
-                                    mealPicker
-                                        .transition(cardTransition)
+                                VStack(spacing: OFJSpace.s16) {
+                                    if !expanded || isEditing {
+                                        servingSection
+                                            .transition(.identity)
+                                    }
+                                    mealOrDeleteCard
                                 }
                             }
                         }
@@ -354,7 +346,7 @@ struct LogFoodSheet: View {
                     .modifier(LogFoodPinnedControlsMotion(scroll: headerScroll))
                     .padding(.top, OFJSpace.s12 + expandedTitleHeight + OFJSpace.s8 + OFJSpace.s12)
                     .padding(.trailing, OFJSpace.s16)
-                    .transition(cardTransition)
+                    .transition(.identity)
                 }
             }
         }
@@ -435,6 +427,7 @@ struct LogFoodSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .matchedGeometryEffect(id: "name", in: headerGeometry, properties: .position)
                         .accessibilityHidden(true)
+                        .transition(.identity)
                     if let brand = foodBrand {
                         Text(brand)
                             .font(.caption)
@@ -442,6 +435,7 @@ struct LogFoodSheet: View {
                             .foregroundStyle(.secondary)
                             .matchedGeometryEffect(id: "brand", in: headerGeometry, properties: .position)
                             .accessibilityHidden(true)
+                            .transition(.identity)
                     }
                 }
             }
@@ -476,6 +470,7 @@ struct LogFoodSheet: View {
         }
         .textFieldStyle(.plain)
         .multilineTextAlignment(expanded ? .center : .leading)
+        .transition(.identity)
     }
 
     @ViewBuilder
@@ -550,6 +545,21 @@ struct LogFoodSheet: View {
 
     private var mealTypeForLog: MealType { selectedMealType ?? mealTimeSettings.mealType(for: entryDate) }
 
+    // Keep the glass surface mounted as the two mode-specific controls swap.
+    // Its position and size travel with the other cards in the shared layout.
+    private var mealOrDeleteCard: some View {
+        VStack(spacing: 0) {
+            if isEditing {
+                deleteFoodButton
+                    .transition(.identity)
+            } else {
+                mealPicker
+                    .transition(.identity)
+            }
+        }
+        .modifier(NutritionSurface())
+    }
+
     private var mealPicker: some View {
         VStack(spacing: 0) {
             Menu {
@@ -568,7 +578,6 @@ struct LogFoodSheet: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .modifier(NutritionSurface())
     }
 
     private func detailRow(_ title: String, value: String) -> some View {
@@ -592,6 +601,10 @@ struct LogFoodSheet: View {
         } label: {
             Text(isEditing ? "Save Changes" : "Add to \(mealTypeForLog.rawValue.capitalized) · \(Int(scaledCalories.rounded())) kcal")
                 .contentTransition(.opacity)
+                .transaction(value: isEditing) { transaction in
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
                 .font(.headline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, OFJSpace.s6)
@@ -611,7 +624,6 @@ struct LogFoodSheet: View {
             confirmsDelete = true
         }
         .frame(maxWidth: .infinity, minHeight: 44)
-        .modifier(NutritionSurface())
         .confirmationDialog("Delete \(food.name)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 nutritionStore.delete(food)
@@ -643,12 +655,14 @@ struct LogFoodSheet: View {
     }
 
     private func endEditing() {
-        // Replace the editor in one frame. Fading its fields while the
-        // logging controls move into the same space draws the two rows together.
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        readingPosition.willReturnToLogging()
-        withTransaction(transaction) { isEditing = false }
+        // Swap mutually exclusive controls immediately; let the shared card
+        // layout and the mounted nutrient bars animate into their new positions.
+        let returnID = readingPosition.willReturnToLogging()
+        withAnimation(editAnimation, completionCriteria: .removed) {
+            isEditing = false
+        } completion: {
+            readingPosition.finishReturnToLogging(returnID)
+        }
     }
 
     private func refreshLoggingValues() {
@@ -725,9 +739,10 @@ struct LogFoodSheet: View {
         VStack(spacing: 0) {
             if isEditing {
                 LogFoodServingEditorCard(draft: draft) { showAddMapping = true }
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                    .transition(.identity)
             } else {
                 loggingServingControls
+                    .transition(.identity)
             }
         }
         .padding(OFJSpace.s16)

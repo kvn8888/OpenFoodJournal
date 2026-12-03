@@ -1,12 +1,12 @@
+Edit Food — smooth Save and Discard transitions
+Where: Open Log Food for a single saved food with micronutrients. Tap the pencil.
+Test: Change a value and tap Save Changes. Repeat with a dirty edit and confirm Discard from X, then try a clean close. Try both artwork sizes, at the top and after scrolling, with Micronutrients initially closed and open.
+Expected: The nutrition card and controls move smoothly back into logging layout. Editing fields disappear cleanly as the read-only amounts and bars return. No lingering labels, bars or overlapping serving controls. The artwork size, disclosure choice and reading position are preserved.
+
 Food artwork in Log Food
 Where: In Saved Foods (or Pantry), choose a food with a large image, then one with an older thumbnail or emoji. On iPad, tap Log in the detail.
 Test: Compare the headers and tap each image. Turn on Tap to resize food artwork in Settings → Appearance → Log Food. Reopen a food, tap its name or image twice, then switch size and reopen the sheet. Try scrolling and reversing a tap during the animation.
 Expected: Large images open expanded. Small images and preferred emoji open compact. Tapping changes the size only when the setting is on. The same artwork travels between sizes. Reopening restores that food’s automatic layout. Expanded art stays pinned as the nutrition card moves over it.
-
-Keep your place in Edit Food
-Where: Open a single food in Log Food. Try both artwork sizes using the Appearance setting above.
-Test: Note where the nutrition card sits, tap the pencil, and edit the brand. Scroll to serving size or unit conversions and save. Repeat after scrolling partway down before entering Edit Food, then discard or close a clean edit.
-Expected: The editor keeps the header size. In the enlarged layout, name and brand stay above the image with nutrition fields below. The logging quantity and unit disappear while editing. Save, Discard and closing a clean edit return to the same header and reading position.
 
 Read and edit micronutrients
 Where: Open a saved food with recorded micronutrients, then expand Micronutrients in Log Food.
