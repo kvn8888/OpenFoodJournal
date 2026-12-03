@@ -45,14 +45,18 @@ enum OFJTabletMetrics {
     static let readableWidth: CGFloat = 720
     static let overviewColumnWidth: CGFloat = 372
     static let columnGutter: CGFloat = 20
-    /// Keep a readable chat beside the list and exclude elongated windows in either orientation.
-    static func assistantColumnWidth(for size: CGSize) -> CGFloat {
-        let shortSide = min(size.width, size.height)
-        let longSide = max(size.width, size.height)
-        guard size.width >= 600, shortSide > 0, longSide.isFinite,
-              shortSide / longSide >= 0.63 else { return 0 }
-        return min(300, (size.width / 3).rounded(.down))
+    static func usesColumnHistory(in window: CGSize) -> Bool {
+        let shortSide = min(window.width, window.height)
+        let longSide = max(window.width, window.height)
+        return shortSide > 0 && longSide.isFinite && shortSide / longSide >= 0.63
     }
+
+    /// Leave at least 400 points for the transcript when the column is pinned.
+    static func assistantColumnWidth(availableWidth: CGFloat) -> CGFloat {
+        guard availableWidth >= 600 else { return 0 }
+        return min(300, (availableWidth / 3).rounded(.down))
+    }
+
     static let foodBankPreviewWidth: CGFloat = 400
     static let historySideWidth: CGFloat = 430
     static let onboardingRailWidth: CGFloat = 280

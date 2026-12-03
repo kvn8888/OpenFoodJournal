@@ -9,6 +9,8 @@ on:
 permissions:
   contents: write
   models: read
+  # Read the unsigned Preview archive that PR validation prebuilt.
+  actions: read
 
 concurrency:
   group: openfoodjournal-preview-testflight-upload
@@ -261,8 +263,53 @@ jobs:
           plutil -lint "${export_options}"
           printf 'OFJ_EXPORT_OPTIONS=%s\n' "${export_options}" >> "${GITHUB_ENV}"
 
-      - name: Create signed Preview archive
+      # Fast path: PR validation already compiled this exact tree into an
+      # unsigned Preview archive. PREVIEW_PREBUILT_ARCHIVE selects the mode:
+      #   shadow (default) clean archive ships; the prebuilt one is signed,
+      #                    exported and compared with it, never uploaded.
+      #   on               the prebuilt archive ships; any failure before
+      #                    upload falls back to the clean archive.
+      #   off              clean archive only.
+      - name: Find prebuilt Preview archive from PR validation
+        id: prebuilt
+        if: vars.PREVIEW_PREBUILT_ARCHIVE != 'off'
+        continue-on-error: true
+        env:
+          MODE: ${{ vars.PREVIEW_PREBUILT_ARCHIVE || 'shadow' }}
         run: |
+          bash .github/scripts/fetch-prebuilt-preview.sh "${RUNNER_TEMP}/prebuilt"
+          echo "mode=${MODE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Sign and export prebuilt Preview archive
+        id: prebuilt_export
+        if: steps.prebuilt.outputs.found == 'true' && steps.prebuilt.outputs.mode == 'on'
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          bash .github/scripts/sign-prebuilt-preview.sh \
+            "${{ steps.prebuilt.outputs.archive }}" \
+            "${{ steps.release.outputs.build_number }}" \
+            "$(jq -r '.teamID' ci/release-config.json)" \
+            "$(jq -r '.signingCertificateName' ci/release-config.json)" \
+            "${RUNNER_TEMP}/openfoodjournal-signing/distribution.mobileprovision"
+          asc xcode export \
+            --archive-path "${{ steps.prebuilt.outputs.archive }}" \
+            --export-options "${OFJ_EXPORT_OPTIONS}" \
+            --ipa-path "${RUNNER_TEMP}/OFJPreview.ipa" \
+            --timeout 20m \
+            --output json
+          bash .github/scripts/verify-signed-ipa.sh \
+            "${RUNNER_TEMP}/OFJPreview.ipa" \
+            "${{ steps.preview_config.outputs.bundle_id }}" \
+            "$(jq -r '.teamID' ci/release-config.json)" \
+            "${{ steps.preview_config.outputs.cloudkit }}" \
+            "${{ steps.preview_config.outputs.display_name }}"
+          echo "- Shipped the prebuilt Preview archive: signed and exported in $(( $(date +%s) - start ))s." >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Create signed Preview archive
+        if: steps.prebuilt_export.outcome != 'success'
+        run: |
+          rm -f "${RUNNER_TEMP}/OFJPreview.ipa"
           team_id="$(jq -r '.teamID' ci/release-config.json)"
           signing_certificate="$(jq -r '.signingCertificateName' ci/release-config.json)"
           asc xcode archive \
@@ -281,6 +328,7 @@ jobs:
             --output json
 
       - name: Export signed Preview IPA
+        if: steps.prebuilt_export.outcome != 'success'
         run: |
           asc xcode export \
             --archive-path "${RUNNER_TEMP}/OFJPreview.xcarchive" \
@@ -298,6 +346,32 @@ jobs:
             "${team_id}" \
             "${{ steps.preview_config.outputs.cloudkit }}" \
             "${{ steps.preview_config.outputs.display_name }}"
+
+      - name: Shadow-check the prebuilt Preview archive against the clean archive
+        if: steps.prebuilt.outputs.found == 'true' && steps.prebuilt.outputs.mode == 'shadow'
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          mkdir -p "${RUNNER_TEMP}/shadow"
+          bash .github/scripts/sign-prebuilt-preview.sh \
+            "${{ steps.prebuilt.outputs.archive }}" \
+            "${{ steps.release.outputs.build_number }}" \
+            "$(jq -r '.teamID' ci/release-config.json)" \
+            "$(jq -r '.signingCertificateName' ci/release-config.json)" \
+            "${RUNNER_TEMP}/openfoodjournal-signing/distribution.mobileprovision"
+          asc xcode export \
+            --archive-path "${{ steps.prebuilt.outputs.archive }}" \
+            --export-options "${OFJ_EXPORT_OPTIONS}" \
+            --ipa-path "${RUNNER_TEMP}/shadow/OFJPreview.ipa" \
+            --timeout 20m \
+            --output json
+          seconds=$(( $(date +%s) - start ))
+          if bash .github/scripts/compare-preview-ipas.sh "${RUNNER_TEMP}/OFJPreview.ipa" "${RUNNER_TEMP}/shadow/OFJPreview.ipa"; then
+            echo "- Prebuilt shadow check passed: matches the clean archive; signing and export took ${seconds}s. Set PREVIEW_PREBUILT_ARCHIVE=on to ship it." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "- Prebuilt shadow check FAILED; see this step's log. The clean archive shipped." >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          fi
 
       - name: Upload and distribute to OFJ Preview internal TestFlight
         run: |

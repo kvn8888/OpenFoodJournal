@@ -23,8 +23,17 @@ struct ContentView: View {
     // Tracks the last version the user saw What's New for.
     // When the app version changes, the sheet is shown again.
     @AppStorage("lastSeenVersion") private var lastSeenVersion: String = ""
+    @State private var usesColumnHistory = false
     @State private var showWhatsNew = false
-    @State private var selectedTab: AppTab = .journal
+    @State private var selectedTab: AppTab = Self.initialTab
+
+    private static var initialTab: AppTab {
+        #if DEBUG
+        ScreenshotConfiguration.launchTab(in: ProcessInfo.processInfo.environment) ?? .journal
+        #else
+        .journal
+        #endif
+    }
 
     /// The current app version from Info.plist (e.g. "1.1")
     private var currentVersion: String {
@@ -43,13 +52,21 @@ struct ContentView: View {
                 HistoryView()
             }
             Tab("Assistant", image: "AssistantTab", value: .assistant) {
-                ChatView(isSelected: selectedTab == .assistant)
+                ChatView(isSelected: selectedTab == .assistant, usesColumnHistory: usesColumnHistory)
             }
             .badge(chatService.isStreaming ? Text("Active") : nil)
         }
         // iPad: the four roots read as a top tab bar that can expand into a
         // sidebar. iPhone keeps its bottom tab bar; nothing moves into a fifth root.
         .tabViewStyle(.sidebarAdaptable)
+        .background {
+            // Measure the full tab window before system navigation reserves a rail or the keyboard moves.
+            Color.clear
+                .onGeometryChange(for: Bool.self) { proxy in
+                    OFJTabletMetrics.usesColumnHistory(in: proxy.size)
+                } action: { usesColumnHistory = $0 }
+                .ignoresSafeArea()
+        }
         .onChange(of: navigation.pendingAssistantHandoff, initial: true) { _, handoff in
             if handoff != nil {
                 showWhatsNew = false
