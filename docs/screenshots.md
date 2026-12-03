@@ -170,4 +170,4 @@ gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
 
-Select `assistant-column` to capture and verify the persistent conversation list on a wide window. The `assistant` route also works on compact windows.
+Select `assistant-column` to capture and search the conversation list, pinned on a wide canvas or opened as a drawer on a tablet-shaped cover display. The `assistant` route also works on compact windows.

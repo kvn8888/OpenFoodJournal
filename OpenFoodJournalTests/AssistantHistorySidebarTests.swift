@@ -27,16 +27,16 @@ struct AssistantHistorySidebarTests {
 
     @Test("The conversation column follows the shape and usable width of the window")
     func conversationColumn() {
-        for size in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390),
-                     CGSize(width: 500, height: 700), .zero] {
-            #expect(OFJTabletMetrics.assistantColumnWidth(for: size) == 0)
+        for size in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390), .zero] {
+            #expect(!OFJTabletMetrics.usesColumnHistory(in: size))
         }
-        for size in [CGSize(width: 890, height: 626), CGSize(width: 626, height: 890),
-                     CGSize(width: 1024, height: 1366), CGSize(width: 1366, height: 1024)] {
-            let column = OFJTabletMetrics.assistantColumnWidth(for: size)
-            #expect(column >= 200 && column <= 300)
-            #expect(size.width - column >= 400)
+        for size in [CGSize(width: 466, height: 678), CGSize(width: 890, height: 626),
+                     CGSize(width: 626, height: 890), CGSize(width: 1024, height: 1366)] {
+            #expect(OFJTabletMetrics.usesColumnHistory(in: size))
         }
+        #expect(OFJTabletMetrics.assistantColumnWidth(availableWidth: 466) == 0)
+        #expect(OFJTabletMetrics.assistantColumnWidth(availableWidth: 600) == 200)
+        #expect(OFJTabletMetrics.assistantColumnWidth(availableWidth: 1024) == 300)
     }
 
     // MARK: Feature gate

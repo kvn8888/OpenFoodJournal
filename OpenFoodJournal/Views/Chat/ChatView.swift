@@ -16,6 +16,8 @@ struct ChatView: View {
     private static let maximumImageAttachments = AssistantPhotoHandoff.maximumImages
 
     let isSelected: Bool
+    let usesColumnHistory: Bool
+    @Environment(\.layoutDirection) private var layoutDirection
 
     @Environment(ChatService.self) private var chatService
     @Environment(AppNavigationRouter.self) private var navigation
@@ -142,7 +144,7 @@ struct ChatView: View {
     }
 
     @State private var threadColumnWidth: CGFloat = 0
-    private var showsThreadColumn: Bool { threadColumnWidth > 0 }
+    private var showsThreadColumn: Bool { usesColumnHistory && threadColumnWidth > 0 }
 
     /// The thread on screen: explicitly selected, else the most recent.
     private var currentThread: ChatThread? {
@@ -160,12 +162,8 @@ struct ChatView: View {
     var body: some View {
         HStack(spacing: 0) {
             if showsThreadColumn {
-                AssistantThreadColumn(
-                    activeThread: Binding(get: { activeThread }, set: selectThread),
-                    currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
-                    onNewThread: startNewThread
-                )
-                .frame(width: threadColumnWidth)
+                threadColumn
+                    .frame(width: threadColumnWidth)
                 Divider().ignoresSafeArea()
             }
             chatBody
@@ -177,12 +175,14 @@ struct ChatView: View {
         .background {
             Color.clear
                 .onGeometryChange(for: CGFloat.self) { proxy in
-                    OFJTabletMetrics.assistantColumnWidth(for: proxy.size)
+                    OFJTabletMetrics.assistantColumnWidth(availableWidth: proxy.size.width)
                 } action: { width in
-                    if width > 0 { closeSidebarInstantly() }
                     threadColumnWidth = width
                 }
                 .ignoresSafeArea(.keyboard)
+        }
+        .onChange(of: showsThreadColumn) { _, pinned in
+            if pinned { closeSidebarInstantly() }
         }
         .onDisappear { closeSidebarInstantly() }
         .onChange(of: isSelected) { _, selected in
@@ -595,7 +595,7 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
-                    // iPad: keep line length readable; phones are narrower than this.
+                    // Bound line length even when a large window has a single chat pane.
                     .frame(maxWidth: OFJTabletMetrics.readableWidth)
                     .frame(maxWidth: .infinity)
                     .environment(\.assistantTimestampReveal, timestampReveal)
@@ -2190,9 +2190,39 @@ struct ChatView: View {
         AssistantSidebarMotion.travel(forWidth: stageSize.width)
     }
 
+    private var threadColumn: some View {
+        AssistantThreadColumn(
+            activeThread: Binding(get: { activeThread }, set: { thread in
+                selectThread(thread)
+                closeSidebar()
+            }),
+            currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
+            onNewThread: {
+                startNewThread()
+                closeSidebar()
+            }
+        )
+    }
+
     @ViewBuilder
     private var historySidebar: some View {
-        if sidebarMounted {
+        if sidebarMounted && usesColumnHistory {
+            ZStack(alignment: .leading) {
+                Button(action: closeSidebar) {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close chat history")
+                threadColumn
+                    .frame(width: sidebarTravel)
+                    .background(.background)
+                    .offset(x: (layoutDirection == .rightToLeft ? 1 : -1) * (1 - sidebarProgress) * sidebarTravel)
+                    .gesture(sidebarClosePan)
+            }
+            .accessibilityAction(.escape, closeSidebar)
+            .allowsHitTesting(sidebarTarget == 1 || sidebarDragOrigin != nil)
+            .accessibilityHidden(sidebarTarget == 0)
+        } else if sidebarMounted {
             AssistantHistorySidebar(
                 progress: sidebarProgress,
                 currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,

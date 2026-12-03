@@ -224,12 +224,17 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Today's nutrition"].waitForExistence(timeout: 10))
             if screens.contains("assistant") { capture("assistant") }
             if screens.contains("assistant-column") {
-                capture("assistant-column")
                 let newChat = app.buttons["assistant.column.new"]
-                XCTAssertTrue(newChat.waitForExistence(timeout: 5), "The wide window should show its conversation column. Window: \(app.frame)")
+                if !newChat.exists {
+                    let history = app.buttons["assistant.sidebar.open"]
+                    XCTAssertTrue(history.isHittable)
+                    history.tap()
+                }
+                XCTAssertTrue(newChat.waitForExistence(timeout: 5), "Expected iPad-style chat history. Window: \(app.frame)")
                 XCTAssertTrue(newChat.isHittable)
                 let search = app.textFields["Search chats"]
                 XCTAssertTrue(search.isHittable)
+                capture("assistant-column")
                 XCTAssertFalse(app.buttons["assistant.sidebar.open"].exists)
                 search.tap()
                 search.typeText("Today")
