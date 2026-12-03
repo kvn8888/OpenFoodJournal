@@ -16,6 +16,36 @@ extension ScreenshotTests {
         in app: XCUIApplication,
         capture: (String) -> Void
     ) {
+        if screens == ["log-food-delete-menu"] {
+            app.tapGalleryTab("Saved Foods")
+            let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
+            XCTAssertTrue(food.waitForExistence(timeout: 12))
+            app.openGalleryLogFood(food)
+            let edit = app.buttons["log-food.edit"].firstMatch
+            XCTAssertTrue(edit.waitForExistence(timeout: 10))
+            edit.tap()
+            let hint = app.buttons["ofj.toast.dismiss"].firstMatch
+            if hint.waitForExistence(timeout: 3) && hint.isHittable { hint.tap() }
+            let row = app.buttons["Delete Food"].firstMatch
+            let submit = app.buttons["log-food.submit"].firstMatch
+            let scroll = app.scrollViews["log-food.scroll"].firstMatch
+            let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.25))
+            let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.75))
+            for _ in 0..<6 {
+                if row.exists && row.isHittable && row.frame.maxY < submit.frame.minY { break }
+                lower.press(forDuration: 0.10, thenDragTo: upper)
+            }
+            XCTAssertTrue(scroll.frame.contains(row.frame))
+            XCTAssertLessThan(row.frame.maxY, submit.frame.minY)
+            let source = row.frame
+            row.tap()
+            let delete = app.buttons["Delete"].firstMatch
+            XCTAssertTrue(delete.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.frame.contains(delete.frame))
+            XCTAssertLessThan(abs(delete.frame.midY - source.midY), 250)
+            capture("log-food-delete-menu")
+            return
+        }
         app.terminate()
         app.launchEnvironment.removeValue(forKey: "OFJ_FIXTURE_ACCENT_THEME")
         app.launchEnvironment["OFJ_FIXTURE_LOG_FOOD_PASS2"] = "1"

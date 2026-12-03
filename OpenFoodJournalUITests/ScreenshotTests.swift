@@ -30,6 +30,10 @@ final class ScreenshotTests: XCTestCase {
             app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
         }
         app.launchEnvironment["TZ"] = "UTC"
+        if screens == ["log-food-delete-menu"] {
+            app.launchEnvironment["OFJ_FIXTURE_LOG_FOOD_PASS2"] = "1"
+            app.launchEnvironment["OFJ_RECORD_MOTION"] = "1"
+        }
         if screens.contains("container-picker") || !screens.isDisjoint(with: containerForms) {
             app.launchEnvironment["OFJ_FIXTURE_CONTAINER_PICKER"] = "1"
         }
