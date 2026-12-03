@@ -301,19 +301,7 @@ struct LogFoodSheet: View {
                                         servingSection
                                             .transition(.identity)
                                     }
-                                    if isEditing {
-                                        deleteFoodButton
-                                            .transition(.identity)
-                                    } else {
-                                        mealPicker
-                                            .transition(.identity)
-                                    }
-                                }
-                                .transaction(value: isEditing) { transaction in
-                                    // Keep the two lower cards separated as this
-                                    // stack moves with the nutrition card.
-                                    transaction.animation = nil
-                                    transaction.disablesAnimations = true
+                                    mealOrDeleteCard
                                 }
                             }
                         }
@@ -557,6 +545,21 @@ struct LogFoodSheet: View {
 
     private var mealTypeForLog: MealType { selectedMealType ?? mealTimeSettings.mealType(for: entryDate) }
 
+    // Keep the glass surface mounted as the two mode-specific controls swap.
+    // Its position and size travel with the other cards in the shared layout.
+    private var mealOrDeleteCard: some View {
+        VStack(spacing: 0) {
+            if isEditing {
+                deleteFoodButton
+                    .transition(.identity)
+            } else {
+                mealPicker
+                    .transition(.identity)
+            }
+        }
+        .modifier(NutritionSurface())
+    }
+
     private var mealPicker: some View {
         VStack(spacing: 0) {
             Menu {
@@ -575,7 +578,6 @@ struct LogFoodSheet: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .modifier(NutritionSurface())
     }
 
     private func detailRow(_ title: String, value: String) -> some View {
@@ -622,7 +624,6 @@ struct LogFoodSheet: View {
             confirmsDelete = true
         }
         .frame(maxWidth: .infinity, minHeight: 44)
-        .modifier(NutritionSurface())
         .confirmationDialog("Delete \(food.name)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 nutritionStore.delete(food)
