@@ -291,24 +291,6 @@ private struct OFJToastCard: View {
     let onAction: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
-    private var backgroundColor: Color {
-        guard colorScheme == .dark else { return Color(uiColor: .systemBackground) }
-        let traits = UITraitCollection { traits in
-            traits.userInterfaceStyle = .dark
-            traits.userInterfaceLevel = .elevated
-        }
-        return Color(uiColor: UIColor.secondarySystemBackground.resolvedColor(with: traits))
-    }
-
-    private var titleColor: Color {
-        colorScheme == .dark ? .white : .primary
-    }
-
-    private var messageColor: Color {
-        colorScheme == .dark ? .white.opacity(0.72) : .secondary
-    }
-
-    // Keep even lighter user-selected accents readable on the white HUD.
     private var iconColor: Color {
         colorScheme == .dark ? accent : accent.mix(with: .black, by: 0.4)
     }
@@ -336,10 +318,10 @@ private struct OFJToastCard: View {
                 VStack(alignment: .leading, spacing: OFJSpace.s4) {
                     Text(toast.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(titleColor)
+                        .foregroundStyle(.primary)
                     Text(toast.message)
                         .font(.body)
-                        .foregroundStyle(messageColor)
+                        .foregroundStyle(.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
@@ -357,7 +339,7 @@ private struct OFJToastCard: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(titleColor)
+                        .foregroundStyle(.primary)
                         .frame(width: 36, height: 36)
                         .background(dismissFill, in: .rect(cornerRadius: OFJRadius.control))
                         .frame(width: OFJLayout.minimumHitTarget, height: OFJLayout.minimumHitTarget)
@@ -369,12 +351,7 @@ private struct OFJToastCard: View {
             }
         }
         .padding(OFJSpace.s12)
-        .background(backgroundColor, in: .rect(cornerRadius: OFJRadius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: OFJRadius.card)
-                .strokeBorder(Color(.separator), lineWidth: 1 / max(1, displayScale))
-                .allowsHitTesting(false)
-        }
+        .modifier(NutritionSurface())
         .contentShape(.rect(cornerRadius: OFJRadius.card))
         .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
             if toast.dismissible, value.translation.height > 36,
@@ -385,8 +362,6 @@ private struct OFJToastCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ofj.toast")
     }
-
-    @Environment(\.displayScale) private var displayScale
 }
 
 // MARK: - Window and placement bridge
