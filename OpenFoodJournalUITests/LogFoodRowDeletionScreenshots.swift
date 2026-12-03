@@ -20,10 +20,10 @@ extension ScreenshotTests {
             }
         }
         app.launch()
-        app.tabBars.buttons["Saved Foods"].tap()
+        app.tapGalleryTab("Saved Foods")
         let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
         XCTAssertTrue(food.waitForExistence(timeout: 10))
-        food.tap()
+        app.openGalleryLogFood(food)
 
         let scroll = app.scrollViews["log-food.scroll"].firstMatch
         let pencil = app.buttons["log-food.edit"].firstMatch
@@ -103,7 +103,7 @@ extension ScreenshotTests {
                 XCTAssertTrue(discard.waitForExistence(timeout: 5))
                 discard.tap()
             }
-            XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 8))
+            XCTAssertTrue(pencil.waitForExistence(timeout: 8))
             openEditor()
             reveal(fiber)
             XCTAssertEqual(fiber.value as? String, save ? "8" : "5")
