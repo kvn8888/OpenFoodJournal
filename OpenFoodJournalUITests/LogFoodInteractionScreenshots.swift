@@ -290,19 +290,34 @@ extension ScreenshotTests {
 
             if screens.contains("log-food-delete-menu") {
                 let editedName = editName()
+                let dismissHint = app.buttons["ofj.toast.dismiss"].firstMatch
+                if dismissHint.exists && dismissHint.isHittable {
+                    dismissHint.tap()
+                    XCTAssertTrue(toast.waitForNonExistence(timeout: 5))
+                }
+
                 let row = app.buttons["Delete Food"].firstMatch
+                let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.27))
+                let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.74))
                 func scrollToDelete() {
                     for _ in 0..<7 {
-                        if row.exists && row.isHittable && row.frame.midY < submit.frame.minY { break }
-                        scroll.swipeUp()
+                        if row.exists && row.isHittable && row.frame.maxY <= submit.frame.minY { break }
+                        let priorY = row.exists ? row.frame.midY : nil
+                        lower.press(forDuration: 0.10, thenDragTo: upper)
+                        if let priorY, row.exists {
+                            XCTAssertLessThan(row.frame.midY, priorY, "Drag must scroll the Delete Food row into view")
+                        }
                     }
                     waitForTap(row)
+                    XCTAssertTrue(scroll.frame.contains(row.frame))
+                    XCTAssertLessThanOrEqual(row.frame.maxY, submit.frame.minY)
                 }
                 scrollToDelete()
                 let source = row.frame
                 row.tap()
                 let delete = app.buttons["Delete"].firstMatch
                 waitForTap(delete)
+                XCTAssertTrue(app.frame.contains(delete.frame))
                 XCTAssertLessThan(abs(delete.frame.midY - source.midY), 250)
                 settle()
                 capture("log-food-delete-menu")
@@ -310,7 +325,7 @@ extension ScreenshotTests {
                 XCTAssertTrue(delete.waitForNonExistence(timeout: 5))
                 for _ in 0..<7 {
                     if name.exists && name.isHittable { break }
-                    scroll.swipeDown()
+                    upper.press(forDuration: 0.10, thenDragTo: lower)
                 }
                 waitForTap(name)
                 XCTAssertEqual(name.value as? String, editedName, "Cancelling Delete must keep the unsaved draft")
