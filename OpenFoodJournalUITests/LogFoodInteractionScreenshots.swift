@@ -7,7 +7,7 @@ import XCTest
 extension ScreenshotTests {
     static let logFoodInteractionScreens: Set<String> = [
         "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast",
-        "log-food-discard-menu", "log-food-delete-menu"
+        "log-food-micronutrients", "log-food-discard-menu", "log-food-delete-menu"
     ]
 
     @MainActor
@@ -66,6 +66,35 @@ extension ScreenshotTests {
         waitForTap(header)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))
         let originalName = "Berry yogurt bowl"
+
+        if screens.contains("log-food-micronutrients") {
+            let disclosure = app.descendants(matching: .any)["log-food.micronutrients"].firstMatch
+            let sodium = app.staticTexts["log-food.micro.sodium.value"]
+            let fiber = app.staticTexts["log-food.micro.fiber.value"]
+            disclosure.tap()
+            waitForLabel(sodium, containing: "180 mg")
+            waitForLabel(fiber, containing: "5 g")
+            sodium.tap()
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            XCTAssertFalse(app.textFields["log-food.micro.sodium.value"].exists)
+            capture("log-food-micronutrients")
+            disclosure.tap()
+            let increment = app.buttons["log-food.quantity.increment"].firstMatch
+            waitForTap(increment)
+            increment.tap()
+            disclosure.tap()
+            waitForLabel(sodium, containing: "360 mg")
+            waitForLabel(fiber, containing: "10 g")
+            disclosure.tap()
+            let decrement = app.buttons["log-food.quantity.decrement"].firstMatch
+            waitForTap(decrement)
+            decrement.tap()
+            pencil.tap()
+            let editable = app.textFields["log-food.edit.micro.sodium.value"]
+            XCTAssertTrue(editable.waitForExistence(timeout: 5))
+            XCTAssertEqual(editable.value as? String, "180")
+            close.tap()
+        }
 
         if screens.contains("log-food-expanded") || screens.contains("log-food-scrolled") {
             header.tap()
@@ -176,7 +205,7 @@ extension ScreenshotTests {
             XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
             waitForLabel(submit, containing: "800 kcal")
             XCTAssertTrue(name.waitForNonExistence(timeout: 5))
-            let sodium = app.textFields["log-food.micro.sodium.value"]
+            let sodium = app.staticTexts["log-food.micro.sodium.value"]
             XCTAssertFalse(sodium.isHittable, "Saving must return to the collapsed micronutrient list.")
             let micros = app.descendants(matching: .any)["log-food.micronutrients"].firstMatch
             micros.tap()
