@@ -427,9 +427,9 @@ private struct LogFoodMicronutrientRow: View {
                         .accessibilityIdentifier("log-food.edit.micro.\(key).unit")
                         .transition(.opacity)
                     } else {
-                        Text(scaled?.unit ?? "")
-                            .font(.subheadline)
-                            .transition(.opacity)
+                        Text("\(formattedValue) \(scaled?.unit ?? "")")
+                            .font(.subheadline.monospacedDigit())
+                            .accessibilityIdentifier("log-food.micro.\(key).value")
                     }
                 }
             }
