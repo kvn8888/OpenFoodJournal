@@ -162,6 +162,16 @@ figcaption{{padding:12px 0;font-size:14px}}code{{overflow-wrap:anywhere}}</style
     (output / "index.html").write_text(page)
 
 
+def installed_destination(devices_by_runtime, sdk_runtime, name):
+    # Some devices ship in a hardware-specific runtime for the same iOS SDK.
+    variants = sorted(key for key in devices_by_runtime if key.startswith(sdk_runtime + "-"))
+    for runtime in [sdk_runtime, *variants]:
+        for device in devices_by_runtime.get(runtime, []):
+            if device["name"] == name:
+                return runtime, device
+    return sdk_runtime, None
+
+
 def main():
     selected = screen_selections(os.environ.get("SCREENSHOT_SCREENS", "all"))
     appearance = os.environ.get("SCREENSHOT_APPEARANCE", "both")
@@ -208,8 +218,7 @@ def main():
         _, sdk_version = run("simulator-sdk", ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"])
         runtime = f"com.apple.CoreSimulator.SimRuntime.iOS-{sdk_version.strip().replace('.', '-')}"
         _, devices_json = run("list-devices", ["xcrun", "simctl", "list", "devices", "available", "--json"])
-        devices = json.loads(devices_json)["devices"].get(runtime, [])
-        device = next((device for device in devices if device["name"] == device_name), None)
+        runtime, device = installed_destination(json.loads(devices_json)["devices"], runtime, device_name)
         if device is None:
             # Device-type names gain a chip suffix over time; fall back to the
             # newest type sharing the requested family prefix.
