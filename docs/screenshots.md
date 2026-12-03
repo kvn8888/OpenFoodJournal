@@ -27,7 +27,7 @@ Inputs are:
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient,whats-new,whats-new-previous` | `all` |
 | Opt-in Settings | `settings-about` (verify About without the retired Widget Gallery) | Off |
 | Opt-in Journal interactions | `container-list,container-list-accent,container-start,container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
-| Opt-in Log Food interactions | `log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast` (iPhone; not part of `all`) | Off |
+| Opt-in Log Food interactions | `log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast,log-food-expanded-editor` (opt-in; the expanded editor also supports the iPad and Duo gallery routes) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
 | Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPhone 18 Pro`, `iPhone Duo`, `iPad Pro 13-inch (M5)` (Settings, What’s New, Log Food, Assistant and scan-add-angle routes) | `iPhone 17 Pro` |
