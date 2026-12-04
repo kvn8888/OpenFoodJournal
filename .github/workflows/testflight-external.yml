@@ -138,6 +138,20 @@ jobs:
             "${{ needs.prepare.outputs.tag }}" \
             "${RUNNER_TEMP}/external-testflight-plan/release-manifest.json"
 
+      - name: Verify live CloudKit Production for the exact candidate
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+          SOURCE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: python3 ci/cloudkit/schema_gate.py live --lane production --source-tag "$SOURCE_TAG" --output "${RUNNER_TEMP}/cloudkit-evidence.json"
+
+      - name: Retain live schema verification
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: external-cloudkit-schema-${{ github.run_id }}
+          path: ${{ runner.temp }}/cloudkit-evidence.json
+          retention-days: 14
+
       - name: Install pinned App Store Connect CLI
         run: bash .github/scripts/install-asc.sh
 
