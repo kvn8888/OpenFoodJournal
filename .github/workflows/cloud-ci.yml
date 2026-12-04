@@ -27,7 +27,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            ci/cloudkit
+            OpenFoodJournal
+      - name: Verify CloudKit schema contract
+        run: |
+          python3 ci/cloudkit/schema_gate.py check --base HEAD^1
+          python3 -m unittest discover -s ci/cloudkit -p 'test_*.py'
       - name: Check changed app and test paths
         id: scope
         env:

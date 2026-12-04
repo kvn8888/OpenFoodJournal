@@ -52,6 +52,18 @@ A push to `testflight` or `app-store` starts a Linux path check. The automatic b
 
 PRs that change only tests also run validation, as do PRs that change the validation and release machinery (`ci/`, `ci_scripts/`, `.github/scripts/` other than screenshot and recording tooling, and the `cloud-ci`, `testflight` and `app-store` workflows). Documentation, agent skills, screenshot tooling and other repository-only edits can satisfy the GitHub required check without a macOS job or validation receipt. App Store Connect manages the two Xcode Cloud PR triggers separately.
 
+## CloudKit schema gate (#60)
+
+The version-controlled schema and reviewed model inventory live in
+[`ci/cloudkit/`](../ci/cloudkit/README.md). In protected release jobs, an
+Apple management token validates the target Production schema before any
+build-number allocation or upload, or rechecks a reused production build before
+promotion. Only additive Development imports can occur automatically. The
+owner reviews and deploys schema additions in CloudKit Console. Missing tokens
+and schema mismatches fail closed. The immutable manifest records the live
+verification receipt. A separate signed-device compatibility probe checks real
+SwiftData synchronization; the management-token gate does not inspect user data.
+
 ## Implemented workflows
 
 ### Prebuilt Preview archive

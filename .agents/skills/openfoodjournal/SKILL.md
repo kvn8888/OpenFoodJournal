@@ -61,6 +61,10 @@ Food icon generation and generated image display default on, preserving explicit
 ### Temporary Chat and native menu comparison (Preview 1.6.1)
 The Preview/Debug eye-slash button changes the current Assistant conversation’s storage mode in place. Explicit toggles carry unsent composer text and attachments in memory. Accepted sends consume them. Navigating away or backgrounding ends the temporary session and clears its input. The shared composer supports attachments, per-send model choice and explicit insertion of an existing saved prompt. The prompt picker is read-only in temporary mode. The temporary session sends the selected provider the current conversation, including supported attachments, over an ephemeral URLSession. Its transcript and attachment bytes remain in memory and stay outside SwiftData, photo storage, iCloud, saved prompts, diagnostics and usage totals. No journal/HealthKit reads, app write tools or web research run in this mode. The provider’s own retention and billing terms apply. Normal New Chat remains in history. See [Assistant Preview experiments](../../../docs/assistant-preview-experiments.md).
 
+## CloudKit schema release compatibility (#60)
+
+The reviewed schema is `ci/cloudkit/schema.ckdb`. Changes to persisted model files require a recorded deployment decision in `model-contract.json`; refresh only after reviewing the schema against the model. Protected release preflights verify the actual target Production schema before allocation/upload, safely prepare additive Development changes, and seal schema evidence into the release manifest. Production deployment stays owner-approved; no user token, record reads, resets or deletes are permitted in the release gate. See [schema contract and signed-device probe](../../../ci/cloudkit/README.md).
+
 ## Data Models
 
 See [references/models.md](references/models.md) for full property lists.
