@@ -439,6 +439,36 @@ if (
   exit 1
 fi
 
+# New immutable release tags must carry their exact CloudKit schema receipt.
+(
+  cd "${promotion_repo}"
+  mkdir -p ci/cloudkit
+  printf '%s\n' 'schema fixture' > ci/cloudkit/schema.ckdb
+  git add ci/cloudkit/schema.ckdb
+  git commit -qm 'schema evidence fixture'
+  git tag release-rc/1.6-2
+  commit="$(git rev-parse HEAD)"
+  schema_sha="$(shasum -a 256 ci/cloudkit/schema.ckdb | awk '{print $1}')"
+  jq --arg commit "$commit" --arg sha "$schema_sha" '
+    .commitSHA = $commit | .buildNumber = "2" |
+    .cloudKitSchema = {schemaSHA256: $sha, exportSHA256: $sha,
+      container: .cloudKitContainerIdentifier, environment: "production",
+      commitSHA: $commit, verifiedAt: "2026-12-04T00:00:00Z", result: "compatible"}
+  ' "${prod_rc_manifest}" > "${prod_rc_manifest}.receipt"
+  bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.receipt" "${fixture_whats_new}"
+  jq 'del(.cloudKitSchema)' "${prod_rc_manifest}.receipt" > "${prod_rc_manifest}.no-receipt"
+  if bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.no-receipt" "${fixture_whats_new}"; then
+    echo "New RC without schema receipt unexpectedly passed." >&2; exit 1
+  fi
+  jq '.cloudKitSchema.container = "wrong-container"' "${prod_rc_manifest}.receipt" > "${prod_rc_manifest}.wrong-receipt"
+  if bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.wrong-receipt" "${fixture_whats_new}"; then
+    echo "Wrong-container receipt unexpectedly passed." >&2; exit 1
+  fi
+)
+
 # Verify verify-signed-ipa.sh with a real ad-hoc signed .app fixture.
 ipa_stage="${fixture_root}/ipa-fixture"
 app_dir="${ipa_stage}/Payload/OFJPreview.app"

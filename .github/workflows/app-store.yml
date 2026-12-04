@@ -353,6 +353,12 @@ jobs:
       - name: Verify pinned Xcode toolchain
         run: bash .github/scripts/verify-xcode.sh
 
+      - name: Verify CloudKit Production schema and prepare Development
+        env:
+          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+          SOURCE_TAG: ${{ needs.prepare.outputs.reuse_existing_rc == 'true' && needs.prepare.outputs.rc_tag || needs.prepare.outputs.preview_tag }}
+        run: python3 ci/cloudkit/schema_gate.py live --lane production --prepare-development --source-tag "$SOURCE_TAG" --output "${RUNNER_TEMP}/cloudkit-evidence.json"
+
       - name: Install pinned App Store Connect CLI
         run: bash .github/scripts/install-asc.sh
 
@@ -494,9 +500,11 @@ jobs:
             --arg ipaSHA256 "${ipa_sha}" \
             --arg xcodeBuild "$(jq -r '.requiredXcodeBuild' ci/release-config.json)" \
             --slurpfile preview "${preview_manifest}" \
+            --slurpfile cloudKitSchema "${RUNNER_TEMP}/cloudkit-evidence.json" \
             '{
               schemaVersion: 3,
               manifestKind: "production-rc",
+              cloudKitSchema: $cloudKitSchema[0],
               sourcePreviewTag: $sourcePreviewTag,
               appStoreAppID: $appStoreAppID,
               bundleIdentifier: $bundleIdentifier,
@@ -664,6 +672,13 @@ jobs:
             --confirm \
             --output json \
             --pretty > "${RUNNER_TEMP}/app-review-submission.json"
+
+      - name: Retain live CloudKit schema verification
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: production-cloudkit-schema-${{ github.run_id }}
+          path: ${{ runner.temp }}/cloudkit-evidence.json
+          retention-days: 14
 
       - name: Write promotion summary
         run: |
