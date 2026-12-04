@@ -109,7 +109,28 @@ actual arrival and, in Preview, observed successful matched import/export
 events if available (see docs/preview-icloud-event-probe.md). Device testing
 must not erase or reinstall an existing production or Preview app.
 
-This probe remains a human-authenticated integration test. CI does not claim
-it has executed the production CRUD/relationship probe merely because the
-schema check passed. Automated authenticated production CRUD is still blocked
-on a dedicated account and an approved signed-device harness (#60).
+### Optional automated server-field canary
+
+The existing Release Credential Check also accepts `schema_only=true` and
+`run_synthetic_probe=true`. Use only with an explicitly authorized dedicated
+test Apple Account: put the short-lived CloudKit user token in the protected
+environment secret `CLOUDKIT_CANARY_USER_TOKEN` and that account's verified
+CloudKit user record name in `CLOUDKIT_CANARY_USER_ID`. The script checks the
+session identity before writing anything. Remove the short-lived token once
+done; ordinary releases never receive either secret.
+
+The pinned Apple CKTool JS SDK runs a bounded server CRUD probe after successful
+schema verification. It creates one UUID-named private custom zone outside
+Core Data's mirror, creates a synthetic day, linked entry and saved food,
+reads only its own fields, verifies the optional fields and binary references,
+updates the food, and removes only its own generated records and zone. Operation
+timeouts or failed cleanup block the probe; its logs identify only the generated
+zone for owner inspection, never credentials or user data. The probe writes a
+separate hash-bound evidence artifact. Offline tests exercise cleanup and wrong
+account refusal with a fake API.
+
+This server-field canary is not a substitute for the signed-device SwiftData
+round trip described above: it checks server field compatibility, not SwiftData
+default-value assignment, relationship encoding, or asset hydration. A live run
+still requires the dedicated account and explicit workflow dispatch; do not
+claim a live pass from offline fixtures.
