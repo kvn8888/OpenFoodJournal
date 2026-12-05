@@ -14,6 +14,9 @@ struct MacrosApp: App {
     private let runtimeModelCatalog: RuntimeModelCatalog
     private let isTestMode: Bool
     private let iCloudSyncStore: ICloudSyncStore
+    #if PREVIEW
+    private let previewICloudEventProbe: PreviewICloudEventProbe?
+    #endif
     @State private var nutritionStore: NutritionStore
     @State private var scanService: ScanService
     @State private var tursoMirrorService: TursoMirrorService
@@ -59,7 +62,9 @@ struct MacrosApp: App {
                 Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
                 forKey: "lastSeenVersion"
             )
-            defaults.set(AssistantProvider.gemini.rawValue, forKey: AIProviderSettings.assistantProviderKey)
+            let fixtureProvider: AssistantProvider =
+                environment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] == "1" ? .openAI : .gemini
+            defaults.set(fixtureProvider.rawValue, forKey: AIProviderSettings.assistantProviderKey)
             defaults.set(ChatContextBudget.efficient.rawValue, forKey: AIProviderSettings.chatContextBudgetKey)
             defaults.set("https://uitest.openai.azure.com", forKey: AIProviderSettings.azureEndpointKey)
             defaults.set("ui-sol-deployment", forKey: AIProviderSettings.azureSolDeploymentKey)
@@ -89,6 +94,9 @@ struct MacrosApp: App {
             )
             selectedSyncStore = .privateCloud(Self.cloudKitContainerIdentifier)
         }
+        #if PREVIEW
+        let eventProbe = PreviewICloudEventProbe(configuration: config, store: selectedSyncStore)
+        #endif
         let container: ModelContainer
         do {
             container = try ModelContainer(
@@ -116,6 +124,10 @@ struct MacrosApp: App {
         }
         modelContainer = container
         iCloudSyncStore = selectedSyncStore
+        #if PREVIEW
+        previewICloudEventProbe = eventProbe
+        eventProbe?.attach(to: container)
+        #endif
         let modelCatalog = RuntimeModelCatalog()
         runtimeModelCatalog = modelCatalog
         isTestMode = isTest
@@ -227,7 +239,8 @@ struct MacrosApp: App {
             let root = URL.cachesDirectory.appendingPathComponent("AssistantPhotos", isDirectory: true)
             _chatService.wrappedValue.photoStore = AssistantPhotoStore(
                 context: container.mainContext, cache: AssistantPhotoCache(root: root),
-                remote: AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier)
+                remote: AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier),
+                iconStagingDirectory: URL.applicationSupportDirectory.appendingPathComponent("PendingFoodIcons")
             )
         }
 
@@ -244,6 +257,9 @@ struct MacrosApp: App {
             }
         }
         #endif
+
+        store.iconStore = _chatService.wrappedValue.photoStore
+        scanService.iconStore = store.iconStore
 
         // Ensure the Preferences singleton exists in SwiftData
         _ = Preferences.current(in: container.mainContext)
@@ -277,8 +293,8 @@ struct MacrosApp: App {
         OFJAccentTheme.resolved(from: accentThemeRawValue)
     }
 
-    var body: some Scene {
-        WindowGroup {
+    private var rootView: some View {
+        Group {
             if hasCompletedOnboarding {
                 ContentView()
                     .cursorAtEnd()
@@ -287,6 +303,9 @@ struct MacrosApp: App {
                     .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .environment(\.foodCollectionName, FoodCollectionName(usePantry: usePantry))
                     .environment(\.iCloudSyncStore, iCloudSyncStore)
+                    #if PREVIEW
+                    .environment(\.previewICloudEventProbe, previewICloudEventProbe)
+                    #endif
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -345,6 +364,9 @@ struct MacrosApp: App {
                     .environment(\.journalPalette, JournalPalette.read(journalPaletteData))
                     .environment(\.foodCollectionName, FoodCollectionName(usePantry: usePantry))
                     .environment(\.iCloudSyncStore, iCloudSyncStore)
+                    #if PREVIEW
+                    .environment(\.previewICloudEventProbe, previewICloudEventProbe)
+                    #endif
                     .modelContainer(modelContainer)
                     .environment(nutritionStore)
                     .environment(scanService)
@@ -357,8 +379,17 @@ struct MacrosApp: App {
                     .environment(savedPrompts)
             }
         }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            rootView.ofjToastHost(accentTheme: accentTheme)
+        }
         .onChange(of: scenePhase) { _, phase in
             if !isTestMode && phase == .active {
+                #if PREVIEW
+                previewICloudEventProbe?.refreshAccount()
+                #endif
                 SiriAppRuntime.refreshShortcutParameters()
             }
         }

@@ -96,6 +96,7 @@ struct ServingMappingSection: View {
                 ),
                 textAlignment: .right
             )
+            .ofjEditableField()
             .frame(width: 50)
             .onChange(of: servingQuantity, initial: true) { _, value in
                 if OFJNumericInput.parse(servingQuantityText) != value {
@@ -110,6 +111,7 @@ struct ServingMappingSection: View {
                 get: { servingUnit ?? "" },
                 set: { servingUnit = $0.isEmpty ? nil : $0 }
             ))
+            .ofjEditableField()
             .frame(width: 60)
             .multilineTextAlignment(.trailing)
         }

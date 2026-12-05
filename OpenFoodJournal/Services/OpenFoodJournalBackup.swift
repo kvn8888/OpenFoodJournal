@@ -197,6 +197,7 @@ struct SavedFoodRecord: Codable {
     var name: String
     var brand: String?
     var emoji: String?
+    var iconReferenceData: Data?
     var generatedIconImageData: Data?
     var generatedIconImageMimeType: String?
     var generatedIconImageUpdatedAt: Date?
@@ -228,6 +229,7 @@ struct SavedFoodRecord: Codable {
         name = food.name
         brand = food.brand
         emoji = food.emoji
+        iconReferenceData = food.iconReferenceData
         generatedIconImageData = food.generatedIconImageData
         generatedIconImageMimeType = food.generatedIconImageMimeType
         generatedIconImageUpdatedAt = food.generatedIconImageUpdatedAt
@@ -260,6 +262,7 @@ struct SavedFoodRecord: Codable {
         case name
         case brand
         case emoji
+        case iconReferenceData
         case generatedIconImageData
         case generatedIconImageMimeType
         case generatedIconImageUpdatedAt
@@ -293,6 +296,7 @@ struct SavedFoodRecord: Codable {
         name = try container.decode(String.self, forKey: .name)
         brand = try container.decodeIfPresent(String.self, forKey: .brand)
         emoji = try container.decodeIfPresent(String.self, forKey: .emoji)
+        iconReferenceData = try container.decodeIfPresent(Data.self, forKey: .iconReferenceData)
         generatedIconImageData = try container.decodeIfPresent(Data.self, forKey: .generatedIconImageData)
         generatedIconImageMimeType = try container.decodeIfPresent(String.self, forKey: .generatedIconImageMimeType)
         generatedIconImageUpdatedAt = try container.decodeIfPresent(Date.self, forKey: .generatedIconImageUpdatedAt)
@@ -347,6 +351,7 @@ struct SavedFoodRecord: Codable {
         try container.encode(name, forKey: .name)
         try container.encodeIfPresent(brand, forKey: .brand)
         try container.encodeIfPresent(emoji, forKey: .emoji)
+        try container.encodeIfPresent(iconReferenceData, forKey: .iconReferenceData)
         try container.encodeIfPresent(generatedIconImageData, forKey: .generatedIconImageData)
         try container.encodeIfPresent(generatedIconImageMimeType, forKey: .generatedIconImageMimeType)
         try container.encodeIfPresent(generatedIconImageUpdatedAt, forKey: .generatedIconImageUpdatedAt)
@@ -408,6 +413,8 @@ struct SavedFoodRecord: Codable {
         food.lastUsedAt = lastUsedAt
         food.refreshCompositeNutrition()
         food.refreshCalculatorNutrition()
+        food.iconReferenceData = iconReferenceData
+        food.iconGenerationID = food.iconReference?.id
         return food
     }
 
@@ -415,6 +422,8 @@ struct SavedFoodRecord: Codable {
         food.name = name
         food.brand = brand
         food.emoji = emoji
+        food.iconReferenceData = iconReferenceData
+        food.iconGenerationID = food.iconReference?.id
         food.generatedIconImageData = generatedIconImageData
         food.generatedIconImageMimeType = generatedIconImageMimeType
         food.generatedIconImageUpdatedAt = generatedIconImageUpdatedAt
@@ -740,9 +749,9 @@ struct AppSettingsRecord: Codable {
         openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAIImageModel: String = AIProviderSettings.defaultOpenAIImageModel,
         openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel,
-        foodIconImageProvider: String = FoodIconImageProvider.gemini.rawValue,
+        foodIconImageProvider: String = FoodIconImageProvider.automaticSelection,
         chatContextBudget: String = ChatContextBudget.balanced.rawValue,
-        useGeneratedFoodIconImages: Bool = false,
+        useGeneratedFoodIconImages: Bool = FoodBankEmojiSettings.defaultEnabled,
         showJournalFoodImages: Bool = JournalAppearanceSettings.defaultShowFoodImages,
         journalPalette: JournalPalette? = nil,
         pinnedMicronutrientIDs: [String] = [],
@@ -883,9 +892,9 @@ struct AppSettingsRecord: Codable {
         openAICompatibleSmartModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleSmartModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAIImageModel = try container.decodeIfPresent(String.self, forKey: .openAIImageModel) ?? AIProviderSettings.defaultOpenAIImageModel
         openAICompatibleImageModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleImageModel) ?? AIProviderSettings.defaultOpenAICompatibleImageModel
-        foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.gemini.rawValue
+        foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.automaticSelection
         chatContextBudget = try container.decodeIfPresent(String.self, forKey: .chatContextBudget) ?? ChatContextBudget.balanced.rawValue
-        useGeneratedFoodIconImages = try container.decodeIfPresent(Bool.self, forKey: .useGeneratedFoodIconImages) ?? false
+        useGeneratedFoodIconImages = try container.decodeIfPresent(Bool.self, forKey: .useGeneratedFoodIconImages) ?? FoodBankEmojiSettings.defaultEnabled
         journalPalette = try container.decodeIfPresent(JournalPalette.self, forKey: .journalPalette)
         showJournalFoodImages = try container.decodeIfPresent(Bool.self, forKey: .showJournalFoodImages) ?? JournalAppearanceSettings.defaultShowFoodImages
         pinnedMicronutrientIDs = PinnedMicronutrientSettings.normalized(

@@ -1,9 +1,11 @@
 #!/bin/bash
 
 set -euo pipefail
+bash .github/scripts/test-app-change-scope.sh
 
 python3 .github/scripts/test-preview-validation-reuse.py
-python3 .github/scripts/test-widget-signing.py
+python3 .github/scripts/test-xcode-cloud-checks.py
+python3 .github/scripts/test-preview-uat-notes.py
 
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "${fixture_root}"' EXIT
@@ -39,18 +41,26 @@ do
   fi
 done
 
-# Signed widget profiles cannot be silently reused from the host app, and only
-# trusted Preview may resolve/create the exact Preview extension App ID.
+# GitHub validates permissions for every job in a called workflow at startup,
+# including the Apple check reader when its PR-only condition is false.
+for workflow in .github/workflows/{testflight,app-store}.yml; do
+  awk '
+    /^  cloud-ci:$/ { caller = 1; next }
+    /^  [^ ]/ { caller = 0 }
+    caller && /^      checks: read$/ { checks = 1 }
+    caller && /^      contents: read$/ { contents = 1 }
+    END { exit !(checks && contents) }
+  ' "$workflow" || { echo "Missing validation caller permissions in $workflow" >&2; exit 1; }
+done
+
+# Host-only signing must not restore widget profiles or provisioning.
 for workflow in .github/workflows/testflight.yml .github/workflows/app-store.yml; do
   grep -Fq 'OFJ_APP_PROFILE_NAME=${OFJ_PROFILE_NAME}' "${workflow}"
-  grep -Fq 'OFJ_WIDGET_PROFILE_NAME=${OFJ_WIDGET_PROFILE_NAME}' "${workflow}"
-  grep -Fq 'provisioningProfiles:${bundle_id}.widgets' "${workflow}"
+  if grep -Eq 'OFJ_WIDGET_|APPLE_WIDGET_|\.widgets' "${workflow}"; then
+    echo "${workflow} unexpectedly uses widget signing." >&2
+    exit 1
+  fi
 done
-grep -Fq 'OFJ_ALLOW_PREVIEW_WIDGET_PROVISIONING: "1"' .github/workflows/testflight.yml
-if grep -Fq 'OFJ_ALLOW_PREVIEW_WIDGET_PROVISIONING' .github/workflows/app-store.yml; then
-  echo "Production must not auto-provision widget resources." >&2
-  exit 1
-fi
 
 # Ensure Preview UAT and Production workflows both enforce signed IPA isolation.
 for workflow in .github/workflows/testflight.yml .github/workflows/app-store.yml; do
@@ -319,6 +329,36 @@ if (
   exit 1
 fi
 
+# New immutable release tags must carry their exact CloudKit schema receipt.
+(
+  cd "${promotion_repo}"
+  mkdir -p ci/cloudkit
+  printf '%s\n' 'schema fixture' > ci/cloudkit/schema.ckdb
+  git add ci/cloudkit/schema.ckdb
+  git commit -qm 'schema evidence fixture'
+  git tag release-rc/1.6-2
+  commit="$(git rev-parse HEAD)"
+  schema_sha="$(shasum -a 256 ci/cloudkit/schema.ckdb | awk '{print $1}')"
+  jq --arg commit "$commit" --arg sha "$schema_sha" '
+    .commitSHA = $commit | .buildNumber = "2" |
+    .cloudKitSchema = {schemaSHA256: $sha, exportSHA256: $sha,
+      container: .cloudKitContainerIdentifier, environment: "production",
+      commitSHA: $commit, verifiedAt: "2026-12-04T00:00:00Z", result: "compatible"}
+  ' "${prod_rc_manifest}" > "${prod_rc_manifest}.receipt"
+  bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.receipt" "${fixture_whats_new}"
+  jq 'del(.cloudKitSchema)' "${prod_rc_manifest}.receipt" > "${prod_rc_manifest}.no-receipt"
+  if bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.no-receipt" "${fixture_whats_new}"; then
+    echo "New RC without schema receipt unexpectedly passed." >&2; exit 1
+  fi
+  jq '.cloudKitSchema.container = "wrong-container"' "${prod_rc_manifest}.receipt" > "${prod_rc_manifest}.wrong-receipt"
+  if bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.wrong-receipt" "${fixture_whats_new}"; then
+    echo "Wrong-container receipt unexpectedly passed." >&2; exit 1
+  fi
+)
+
 # Verify verify-signed-ipa.sh with a real ad-hoc signed .app fixture.
 ipa_stage="${fixture_root}/ipa-fixture"
 app_dir="${ipa_stage}/Payload/OFJPreview.app"
@@ -397,8 +437,7 @@ then
 fi
 
 
-# A signed nested widget must be present for the widget-aware deployment. It
-# must belong to the same lane, use WidgetKit and match both bundle versions.
+# A previously embedded widget must not survive removal.
 widget_dir="${app_dir}/PlugIns/OpenFoodJournalWidgets.appex"
 mkdir -p "${widget_dir}"
 cp /bin/echo "${widget_dir}/OpenFoodJournalWidgets"
@@ -417,42 +456,15 @@ cat > "${widget_dir}/Info.plist" <<'EOF'
 </dict>
 </plist>
 EOF
-cat > "${ipa_stage}/widget-entitlements.plist" <<'EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>application-identifier</key>
-  <string>83B48K23H4.k3vnc.OpenFoodJournal.preview.widgets</string>
-</dict>
-</plist>
-EOF
-codesign --force --sign - --entitlements "${ipa_stage}/widget-entitlements.plist" "${widget_dir}" >/dev/null 2>&1
+codesign --force --sign - "${widget_dir}" >/dev/null 2>&1
 codesign --force --sign - --entitlements "${ipa_stage}/entitlements.plist" "${app_dir}" >/dev/null 2>&1
-widget_ipa="${fixture_root}/OFJPreviewWidgets.ipa"
-(cd "${ipa_stage}" && zip -qr "${widget_ipa}" Payload)
-widget_verify() {
-  local ipa="$1"
-  shift
-  bash .github/scripts/verify-signed-ipa.sh "${ipa}" \
-    k3vnc.OpenFoodJournal.preview 83B48K23H4 iCloud.k3vnc.OpenFoodJournal.preview "OFJ Preview" "$@"
-}
-widget_verify "${widget_ipa}" k3vnc.OpenFoodJournal.preview.widgets >/dev/null
-if widget_verify "${widget_ipa}" k3vnc.OpenFoodJournal.widgets >/dev/null 2>&1 ||
-   widget_verify "${widget_ipa}" >/dev/null 2>&1 ||
-   widget_verify "${fixture_root}/OFJPreview.ipa" k3vnc.OpenFoodJournal.preview.widgets >/dev/null 2>&1; then
-  echo "Widget verification accepted wrong lane, missing or unverified extension." >&2
+stale_ipa="${fixture_root}/OFJPreviewWithStaleExtension.ipa"
+(cd "${ipa_stage}" && zip -qr "${stale_ipa}" Payload)
+if bash .github/scripts/verify-signed-ipa.sh "${stale_ipa}" \
+  k3vnc.OpenFoodJournal.preview 83B48K23H4 iCloud.k3vnc.OpenFoodJournal.preview "OFJ Preview" > "${fixture_root}/extension-verification.log" 2>&1; then
+  echo "IPA unexpectedly accepted a stale embedded extension." >&2
   exit 1
 fi
-/usr/libexec/PlistBuddy -c 'Add :com.apple.security.application-groups array' "${ipa_stage}/widget-entitlements.plist"
-/usr/libexec/PlistBuddy -c 'Add :com.apple.security.application-groups:0 string group.synthetic' "${ipa_stage}/widget-entitlements.plist"
-codesign --force --sign - --entitlements "${ipa_stage}/widget-entitlements.plist" "${widget_dir}" >/dev/null 2>&1
-codesign --force --sign - --entitlements "${ipa_stage}/entitlements.plist" "${app_dir}" >/dev/null 2>&1
-sensitive_ipa="${fixture_root}/OFJPreviewWidgetsShared.ipa"
-(cd "${ipa_stage}" && zip -qr "${sensitive_ipa}" Payload)
-if widget_verify "${sensitive_ipa}" k3vnc.OpenFoodJournal.preview.widgets >/dev/null 2>&1; then
-  echo "Widget unexpectedly passed despite shared application group." >&2
-  exit 1
-fi
+grep -Fq "IPA contains an unexpected, unverified extension." "${fixture_root}/extension-verification.log"
 
 echo "Release workflow contract tests passed."

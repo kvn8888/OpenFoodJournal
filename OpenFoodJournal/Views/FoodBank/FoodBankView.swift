@@ -9,6 +9,7 @@ import SwiftData
 import UIKit
 
 struct FoodBankView: View {
+    @Environment(\.closeFoodBrowsersForAssistant) private var closeFoodBrowsersForAssistant
     @Environment(\.foodCollectionName) private var foodCollectionName
     // ── Environment ───────────────────────────────────────────────
     @Environment(\.modelContext) private var modelContext
@@ -35,8 +36,8 @@ struct FoodBankView: View {
     @State private var areShelfSuggestionsExpanded = true
     /// iPad wide layout only: the food shown in the adjacent preview pane.
     @State private var previewFoodID: UUID?
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = false
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = FoodBankEmojiSettings.defaultEnabled
 
     // ── Computed: filter + sort the foods based on search text ────
     // Filters by name and brand (case-insensitive) so users can quickly find a food.
@@ -159,7 +160,7 @@ struct FoodBankView: View {
                 } else if food.kind == .composite {
                     CompositeFoodBuilderView(food: food)
                 } else {
-                    EditFoodSheet(food: food)
+                    LogFoodSheet(food: food, logDate: logDate, startsEditing: true)
                 }
             }
             // Sheets launched from the "+" menu.
@@ -175,6 +176,10 @@ struct FoodBankView: View {
                     ManualEntryView(defaultDate: logDate)
                 case .archive:
                     FoodBankArchiveView(logDate: logDate)
+                        .environment(\.closeFoodBrowsersForAssistant, {
+                            addSheet = nil
+                            closeFoodBrowsersForAssistant()
+                        })
                 case .brandManager:
                     FoodBankBrandManagerView(foods: allFoods) { source, target in
                         if selectedBrandFilter == .brand(source) {
@@ -346,7 +351,7 @@ struct FoodBankView: View {
                 }
             }
         }
-        // Trailing swipe (left) — archive/unarchive plus edit; delete lives inside EditFoodSheet.
+        // Trailing swipe (left) — archive/unarchive plus edit; delete lives inside the inline Log Food editor.
         .swipeActions(edge: .trailing) {
             if food.isArchivedInFoodBank {
                 Button {
@@ -632,7 +637,7 @@ private enum FoodBankLogSelection: Identifiable {
 private struct ShelfSuggestionRow: View {
     let food: SavedFood
     let recommendation: ShelfRecommendation
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = false
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = FoodBankEmojiSettings.defaultEnabled
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -958,6 +963,7 @@ private struct FoodBankBrandManagerView: View {
                         }
 
                         TextField("Target brand", text: $targetBrand)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.words)
                     }
 

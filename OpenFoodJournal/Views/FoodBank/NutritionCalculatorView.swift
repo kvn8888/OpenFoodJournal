@@ -124,6 +124,7 @@ struct NutritionCalculatorEditorView: View {
     @State private var brand: String
     @State private var ingredients: [CalculatorIngredient]
     @State private var editingIngredient: CalculatorIngredient?
+    @State private var mappings: [ServingMapping]
     @State private var showDeleteConfirm = false
 
     /// Prefill parameters let the Assistant open this editor with an
@@ -137,6 +138,7 @@ struct NutritionCalculatorEditorView: View {
         onSaved: ((SavedFood) -> Void)? = nil
     ) {
         self.calculator = calculator
+        _mappings = State(initialValue: calculator?.servingMappings ?? [])
         self.onSaved = onSaved
         _name = State(initialValue: prefillName ?? calculator?.name ?? "")
         _brand = State(initialValue: prefillBrand ?? calculator?.brand ?? "")
@@ -155,6 +157,7 @@ struct NutritionCalculatorEditorView: View {
                 identitySection
                 ingredientsSection
                 if isEditing {
+                    FoodMappingEditorSection(mappings: $mappings)
                     deleteSection
                 }
             }
@@ -188,9 +191,7 @@ struct NutritionCalculatorEditorView: View {
             ) {
                 Button("Delete", role: .destructive) {
                     if let calculator {
-                        modelContext.delete(calculator)
-                        try? modelContext.save()
-                        tursoMirror.scheduleMirror(reason: "nutrition_calculator_deleted")
+                        nutritionStore.delete(calculator)
                     }
                     dismiss()
                 }
@@ -204,7 +205,9 @@ struct NutritionCalculatorEditorView: View {
     private var identitySection: some View {
         Section("Identity") {
             TextField("Restaurant or brand", text: $name)
+                .ofjEditableField()
             TextField("Brand note (optional)", text: $brand)
+                .ofjEditableField()
         }
     }
 
@@ -260,6 +263,7 @@ struct NutritionCalculatorEditorView: View {
             calculator.kind = .calculator
             calculator.calculatorIngredients = ingredients
             calculator.refreshCalculatorNutrition()
+            if calculator.servingMappings != mappings { nutritionStore.updateMappings(on: calculator, to: mappings) }
             saved = calculator
         } else {
             let calculator = SavedFood(
@@ -359,6 +363,7 @@ struct NutritionCalculatorBuildView: View {
     private var summarySection: some View {
         Section("Build") {
             TextField("Logged meal name", text: $buildName)
+                .ofjEditableField()
 
             Picker("Meal", selection: mealTypeBinding) {
                 ForEach(MealType.allCases) { meal in
@@ -668,7 +673,9 @@ private struct CalculatorIngredientEditorSheet: View {
             Form {
                 Section("Ingredient") {
                     TextField("Ingredient name", text: $name)
+                        .ofjEditableField()
                     TextField("Note (optional)", text: $note)
+                        .ofjEditableField()
                 }
 
                 nutritionImportSection
@@ -1034,6 +1041,7 @@ private struct CalculatorPortionEditorSheet: View {
             Form {
                 Section("Portion") {
                     TextField("Portion name", text: $label)
+                        .ofjEditableField()
                     macroField("Calories", text: $caloriesText, unit: "cal")
                     macroField("Protein", text: $proteinText, unit: "g")
                     macroField("Carbs", text: $carbsText, unit: "g")
@@ -1044,13 +1052,16 @@ private struct CalculatorPortionEditorSheet: View {
                     ForEach($micronutrients) { $micro in
                         HStack {
                             TextField("Name", text: $micro.name)
+                                .ofjEditableField()
                             OFJNumericTextField(
                                 placeholder: "Value",
                                 text: $micro.valueText,
                                 textAlignment: .right
                             )
+                                .ofjEditableField()
                                 .frame(width: 72)
                             TextField("Unit", text: $micro.unit)
+                                .ofjEditableField()
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 52)
                         }
@@ -1113,6 +1124,7 @@ private struct CalculatorPortionEditorSheet: View {
                 text: text,
                 textAlignment: .right
             )
+                .ofjEditableField()
                 .frame(width: 90)
             Text(unit)
                 .foregroundStyle(.secondary)

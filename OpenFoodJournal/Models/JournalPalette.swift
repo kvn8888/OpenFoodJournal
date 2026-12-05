@@ -87,10 +87,11 @@ extension EnvironmentValues {
 
 /// Simple appearance choices reuse the existing Codable palette, rather than
 /// adding a second preference that could disagree with the advanced editor or
-/// older backups. The new colored choices are uniform across progress states:
-/// their hues (and rendered opacity) carry no message about intake.
+/// older backups. Mint, Ocean and Lavender are uniform; Weight Loss is an
+/// explicit goal-relative appearance choice.
 enum JournalGradientPreset: String, CaseIterable, Identifiable {
     case appDefault
+    case weightLoss
     case mint
     case ocean
     case lavender
@@ -101,6 +102,7 @@ enum JournalGradientPreset: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .appDefault: "Default"
+        case .weightLoss: "Weight Loss"
         case .mint: "Mint"
         case .ocean: "Ocean"
         case .lavender: "Lavender"
@@ -111,6 +113,7 @@ enum JournalGradientPreset: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .appDefault: "Original appearance"
+        case .weightLoss: "Green below goal, red above"
         case .mint: "Soft mint and teal tones"
         case .ocean: "Blue and indigo tones"
         case .lavender: "Lavender and violet tones"
@@ -118,9 +121,15 @@ enum JournalGradientPreset: String, CaseIterable, Identifiable {
         }
     }
 
-    private var colors: (inner: UInt32?, outer: UInt32?) {
+    private func colors(for state: JournalPalette.State) -> (inner: UInt32?, outer: UInt32?) {
         switch self {
         case .appDefault, .off: (nil, nil)
+        case .weightLoss:
+            switch state {
+            case .belowGoal, .approachingGoal: (0x55C982, 0x258E62)
+            case .goalMet: (0xBEC3CB, 0xA5A9B2)
+            case .overGoal: (0xE78285, 0xC95055)
+            }
         case .mint: (0x74D3BE, 0x349D91)
         case .ocean: (0x80C5F6, 0x5376CB)
         case .lavender: (0xBAA8F3, 0x9278C8)
@@ -133,8 +142,8 @@ enum JournalGradientPreset: String, CaseIterable, Identifiable {
         allCases.first { preset in
             guard preset != .off else { return false }
             return JournalPalette.State.allCases.allSatisfy { state in
-                palette.value(.inner, for: state) == preset.colors.inner
-                    && palette.value(.outer, for: state) == preset.colors.outer
+                palette.value(.inner, for: state) == preset.colors(for: state).inner
+                    && palette.value(.outer, for: state) == preset.colors(for: state).outer
             }
         }
     }
@@ -149,7 +158,17 @@ enum JournalGradientPreset: String, CaseIterable, Identifiable {
 
     static func usesUniformGlow(_ palette: JournalPalette) -> Bool {
         guard let preset = colorPreset(for: palette) else { return false }
-        return preset != .appDefault
+        return preset != .appDefault && preset != .weightLoss
+    }
+
+    /// The optional goal-relative gradient uses the exact target boundary.
+    /// Calendar ring thresholds and the standard gradients retain their behavior.
+    static func backgroundState(for progress: Double, palette: JournalPalette) -> JournalPalette.State {
+        guard selected(in: palette) == .weightLoss else {
+            return OFJColor.journalCalorieState(for: progress)
+        }
+        if !progress.isFinite || progress == 1 { return .goalMet }
+        return progress < 1 ? .belowGoal : .overGoal
     }
 
     func replacesCustomGradient(in palette: JournalPalette) -> Bool {
@@ -167,6 +186,7 @@ enum JournalGradientPreset: String, CaseIterable, Identifiable {
             return next
         }
         for state in JournalPalette.State.allCases {
+            let colors = colors(for: state)
             next.set(.inner, for: state, to: colors.inner)
             next.set(.outer, for: state, to: colors.outer)
         }

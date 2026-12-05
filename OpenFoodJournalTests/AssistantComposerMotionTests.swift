@@ -70,24 +70,18 @@ struct AssistantComposerMotionTests {
         #expect(state.overlay == .none)
     }
 
-    @Test("text-only composer bypasses gated overlays without altering draft focus")
-    func textOnlyCapabilities() {
-        let capabilities = AssistantComposerCapabilities.textOnly
-        var state = AssistantComposerState(isFocused: true, hasDraftText: true)
-        #expect(!capabilities.attachments)
-        #expect(!capabilities.modelSelection)
+    @Test("temporary mode keeps the attachment and model controls without enabling persistence")
+    func temporaryComposerControls() {
+        let capabilities = AssistantComposerCapabilities.temporary
         #expect(!capabilities.savedPrompts)
         #expect(!capabilities.persistentContext)
+        var state = AssistantComposerState(isFocused: true, hasDraftText: true)
         for overlay in [AssistantComposerOverlay.attachments, .modelMode] {
-            state.toggleOverlay(overlay, capabilities: capabilities)
-            #expect(state.overlay == .none)
+            state.toggleOverlay(overlay)
+            #expect(state.overlay == overlay)
             #expect(state.hasDraftText)
             #expect(state.isFocused)
         }
-        state.toggleOverlay(.attachments, capabilities: .regular)
-        #expect(state.overlay == .attachments)
-        state.toggleOverlay(.modelMode, capabilities: capabilities)
-        #expect(state.overlay == .none)
     }
 
     // MARK: Focus & keyboard coordination

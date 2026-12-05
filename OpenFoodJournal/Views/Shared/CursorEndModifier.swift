@@ -83,6 +83,9 @@ private final class KeyboardDismissCoordinator: NSObject, UIGestureRecognizerDel
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // The keyboard can move a field between touch-down and recognition.
+        // A tap that began in a text input must never count as an outside tap.
+        if touch.view?.isInsideTextInput == true { return false }
         guard let window = touch.window else { return true }
         // Resolve at touch-down. By touch-up the composer may have installed
         // a menu and the original trigger is no longer the hit-tested view.

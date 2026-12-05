@@ -6,6 +6,15 @@ import Foundation
 enum FoodBankEmojiSettings {
     static let autoGenerateKey = "foodBank.autoGenerateEmojis"
     static let useGeneratedIconImagesKey = "foodBank.useGeneratedIconImages"
+    static let defaultEnabled = true
+
+    static func generationEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: autoGenerateKey) as? Bool ?? defaultEnabled
+    }
+
+    static func usesGeneratedImages(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: useGeneratedIconImagesKey) as? Bool ?? defaultEnabled
+    }
 }
 
 /// Domain boundary used by Food Bank mutations to request image generation

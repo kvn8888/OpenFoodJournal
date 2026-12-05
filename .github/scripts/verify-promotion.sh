@@ -126,6 +126,22 @@ if [[ "${manifest_xcode_config}" != "${configured_xcode_config}" ]]; then
   exit 1
 fi
 
+# New release tags must bind evidence to their exact schema and signed lane.
+# Legacy tags predate the schema gate and are rechecked live during promotion.
+if git cat-file -e "${release_tag}:ci/cloudkit/schema.ckdb" 2>/dev/null; then
+  schema_sha="$(git show "${release_tag}:ci/cloudkit/schema.ckdb" | shasum -a 256 | awk '{print $1}')"
+  if ! jq -e --arg sha "${schema_sha}" --arg container "${configured_cloudkit}" --arg commit "${manifest_commit}" '
+    .cloudKitSchema | .schemaSHA256 == $sha and .container == $container
+      and .commitSHA == $commit and .environment == "production"
+      and .result == "compatible"
+      and (.exportSHA256 | type == "string" and test("^[a-f0-9]{64}$"))
+      and (.verifiedAt | type == "string" and length > 0)
+  ' "${manifest_path}" >/dev/null; then
+    echo "CloudKit schema receipt missing or does not match immutable release tag." >&2
+    exit 1
+  fi
+fi
+
 if [[ "$(jq -r '.releaseNotes.requiresHumanApproval // false' "${manifest_path}")" != "true" ]]; then
   echo "Release manifest does not require human approval." >&2
   exit 1

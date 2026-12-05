@@ -51,14 +51,12 @@ struct DailyLogView: View {
         let log = logsByDate[selectedDay]
         let totals = totalsByDate[selectedDay] ?? .zero
         let progressByDate = totalsByDate.mapValues { $0.calorieProgress(goal: goals.dailyCalories) }
-        let selectedCalorieState = OFJColor.journalCalorieState(
-            for: totals.calorieProgress(goal: goals.dailyCalories)
-        )
+        let selectedCalorieProgress = totals.calorieProgress(goal: goals.dailyCalories)
 
         NavigationStack {
             OFJTabletLayoutReader { layout, _ in
                 ZStack(alignment: .bottom) {
-                    JournalCalorieBackground(state: selectedCalorieState)
+                    JournalCalorieBackground(progress: selectedCalorieProgress)
 
                     switch layout {
                     case .compact:
@@ -138,6 +136,7 @@ struct DailyLogView: View {
                 EditEntryView(entry: entry)
             case .foodBank:
                 FoodBankView(logDate: selectedDate)
+                    .environment(\.closeFoodBrowsersForAssistant, { presentedSheet = nil })
             case .containers:
                 ContainerListView(logDate: selectedDate)
             case .logSuggestion(let food, let recommendation):
@@ -460,10 +459,24 @@ struct DailyLogView: View {
 struct JournalCalorieBackground: View {
     @Environment(\.journalPalette) private var palette
     var radiusScale: CGFloat = 1
-    let state: OFJColor.JournalCalorieState
+    private let state: OFJColor.JournalCalorieState
+    private let progress: Double?
     @Environment(\.colorScheme) private var colorScheme
 
+    init(radiusScale: CGFloat = 1, state: OFJColor.JournalCalorieState) {
+        self.radiusScale = radiusScale
+        self.state = state
+        self.progress = nil
+    }
+
+    init(radiusScale: CGFloat = 1, progress: Double) {
+        self.radiusScale = radiusScale
+        self.state = OFJColor.journalCalorieState(for: progress)
+        self.progress = progress
+    }
+
     var body: some View {
+        let state = progress.map { JournalGradientPreset.backgroundState(for: $0, palette: palette) } ?? self.state
         ZStack {
             colorScheme == .dark
                 ? Color(red: 0.035, green: 0.035, blue: 0.04)

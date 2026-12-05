@@ -52,7 +52,7 @@ enum NutritionFormat {
 
 struct NutritionSurface: ViewModifier {
     func body(content: Content) -> some View {
-        content.glassEffect(.regular, in: .rect(cornerRadius: 20))
+        content.glassEffect(.regular, in: .rect(cornerRadius: OFJRadius.card))
     }
 }
 

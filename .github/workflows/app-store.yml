@@ -25,8 +25,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: Check release inputs
+    runs-on: ubuntu-latest
+    outputs:
+      app_changed: ${{ steps.scope.outputs.app_changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: .github/scripts
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
+
   cloud-ci:
+    needs: changes
+    if: needs.changes.outputs.app_changed == 'true'
     name: Validate branch
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/cloud-ci.yml
 
   prepare:
@@ -288,7 +310,6 @@ jobs:
       APPLE_DISTRIBUTION_CERTIFICATE_B64: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_B64 }}
       APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD }}
       APPLE_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_B64 }}
-      APPLE_WIDGET_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_WIDGET_PROVISIONING_PROFILE_B64 }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -332,14 +353,18 @@ jobs:
       - name: Verify pinned Xcode toolchain
         run: bash .github/scripts/verify-xcode.sh
 
+      - name: Verify CloudKit Production schema and prepare Development
+        env:
+          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN || secrets.AMT }}
+          SOURCE_TAG: ${{ needs.prepare.outputs.reuse_existing_rc == 'true' && needs.prepare.outputs.rc_tag || needs.prepare.outputs.preview_tag }}
+        run: python3 ci/cloudkit/schema_gate.py live --lane production --prepare-development --source-tag "$SOURCE_TAG" --output "${RUNNER_TEMP}/cloudkit-evidence.json"
+
       - name: Install pinned App Store Connect CLI
         run: bash .github/scripts/install-asc.sh
 
       - name: Install production distribution signing assets
         if: needs.prepare.outputs.reuse_existing_rc != 'true'
-        run: |
-          export OFJ_EXPECTED_WIDGET_BUNDLE_ID="$(jq -er '.bundleIdentifier' ci/release-config.json).widgets"
-          bash .github/scripts/install-signing-assets.sh
+        run: bash .github/scripts/install-signing-assets.sh
 
       - name: Build, verify, and upload production Release binary once
         id: build_rc
@@ -392,9 +417,6 @@ jobs:
             -c "Add :provisioningProfiles:${bundle_id} string ${OFJ_PROFILE_NAME}" \
             "${export_options}"
           /usr/libexec/PlistBuddy \
-            -c "Add :provisioningProfiles:${bundle_id}.widgets string ${OFJ_WIDGET_PROFILE_NAME}" \
-            "${export_options}"
-          /usr/libexec/PlistBuddy \
             -c "Set :signingCertificate ${signing_certificate}" \
             "${export_options}"
           plutil -lint "${export_options}"
@@ -411,7 +433,6 @@ jobs:
             --xcodebuild-flag="DEVELOPMENT_TEAM=${team_id}" \
             --xcodebuild-flag="CURRENT_PROJECT_VERSION=${build_number}" \
             --xcodebuild-flag="OFJ_APP_PROFILE_NAME=${OFJ_PROFILE_NAME}" \
-            --xcodebuild-flag="OFJ_WIDGET_PROFILE_NAME=${OFJ_WIDGET_PROFILE_NAME}" \
             --xcodebuild-flag="CODE_SIGN_IDENTITY=${signing_certificate}" \
             --output json
 
@@ -427,8 +448,7 @@ jobs:
             "${bundle_id}" \
             "${team_id}" \
             "${cloudkit}" \
-            "${display_name}" \
-            "${bundle_id}.widgets"
+            "${display_name}"
 
           if [[ "${{ inputs.distribute_prod_testflight }}" == "true" ]]; then
             prod_group="$(jq -r '.testFlightGroupID' ci/release-config.json)"
@@ -480,9 +500,11 @@ jobs:
             --arg ipaSHA256 "${ipa_sha}" \
             --arg xcodeBuild "$(jq -r '.requiredXcodeBuild' ci/release-config.json)" \
             --slurpfile preview "${preview_manifest}" \
+            --slurpfile cloudKitSchema "${RUNNER_TEMP}/cloudkit-evidence.json" \
             '{
               schemaVersion: 3,
               manifestKind: "production-rc",
+              cloudKitSchema: $cloudKitSchema[0],
               sourcePreviewTag: $sourcePreviewTag,
               appStoreAppID: $appStoreAppID,
               bundleIdentifier: $bundleIdentifier,
@@ -640,6 +662,13 @@ jobs:
             --confirm \
             --output json \
             --pretty > "${RUNNER_TEMP}/app-review-submission.json"
+
+      - name: Retain live CloudKit schema verification
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: production-cloudkit-schema-${{ github.run_id }}
+          path: ${{ runner.temp }}/cloudkit-evidence.json
+          retention-days: 14
 
       - name: Write promotion summary
         run: |

@@ -25,7 +25,6 @@ nonisolated enum ScanLightboxMetrics {
     static let stripSpacing: CGFloat = 8
     static let tileWidth: CGFloat = 72
     static let fieldHeight: CGFloat = 50
-    static let primaryHeight: CGFloat = 54
     static let pillHeight: CGFloat = 44
     static let gripSize = CGSize(width: 36, height: 5)
     static let gripHitSize = CGSize(width: 96, height: 26)

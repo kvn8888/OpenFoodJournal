@@ -341,7 +341,7 @@ struct ScanLightboxReview: View {
                 hideUndo()
                 onAskAssistant()
             }
-            .buttonStyle(ScanLightboxPrimaryButtonStyle())
+            .buttonStyle(OFJPrimaryPillButtonStyle())
             .disabled(isPreparingHandoff || isLoadingLibrary)
             .padding(.top, mode == .foodPhoto ? 10 : 20)
             .accessibilityHint("Adds these photos to a new Assistant message for review. Nothing is sent automatically.")
@@ -640,28 +640,6 @@ struct ScanLightboxReview: View {
 }
 
 // MARK: - Pieces
-
-/// Solid accent capsule with a plain text label — no icon, emoji, or glyph.
-private struct ScanLightboxPrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: ScanLightboxMetrics.primaryHeight)
-            .background {
-                Capsule()
-                    .fill(Color.accentColor)
-                    .overlay { Capsule().fill(.black.opacity(configuration.isPressed ? 0.12 : 0)) }
-                    .shadow(color: Color.accentColor.opacity(0.22), radius: 9, y: 6)
-            }
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(isEnabled ? 1 : 0.6)
-            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14), value: configuration.isPressed)
-    }
-}
 
 /// Fades a copy of the hero out (remove) or in (undo) over the card.
 private struct ScanLightboxCardGhost: View {

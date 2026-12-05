@@ -1,0 +1,84 @@
+name: "Experiment · Turbo warm runner"
+
+# Experimental and inert until the repository variable EXP_TURBO_WARM_RUNNER
+# names a runner label whose disk survives between jobs (a dedicated
+# self-hosted Mac or a provider with persistent cache volumes). It keeps an
+# unsigned simulator DerivedData tree and a booted simulator warm between runs
+# so a one-file edit compiles incrementally and tests start immediately.
+#
+# Safety: simulator only, CODE_SIGNING_ALLOWED=NO, no secrets, no device
+# destinations. The DerivedData directory is dedicated to this workflow and
+# never shared with signed archives. Do not point this at a personal Mac that
+# has the user's iPhone attached (see build-safety.md).
+
+on:
+  pull_request:
+    branches:
+      - testflight
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exp-turbo-warm-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm-validate:
+    name: Incremental compile and unit tests on a warm runner
+    if: >-
+      vars.EXP_TURBO_WARM_RUNNER != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'exp-turbo'))
+    runs-on: ${{ vars.EXP_TURBO_WARM_RUNNER }}
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      WARM_ROOT: ${{ vars.EXP_TURBO_WARM_ROOT || '~/ofj-exp-turbo' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          clean: false
+
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+
+      - name: Ensure the warm simulator is booted
+        run: |
+          root="${WARM_ROOT/#\~/$HOME}"
+          mkdir -p "${root}"
+          udid="$(cat "${root}/simulator-udid" 2>/dev/null || true)"
+          if [[ -z "${udid}" ]] || ! xcrun simctl list devices | grep -q "${udid}"; then
+            runtime="$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable)] | last | .identifier')"
+            udid="$(xcrun simctl create ofj-exp-turbo com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "${runtime}")"
+            echo "${udid}" > "${root}/simulator-udid"
+          fi
+          xcrun simctl boot "${udid}" 2>/dev/null || true
+          echo "SIM_UDID=${udid}" >> "$GITHUB_ENV"
+          echo "DERIVED=${root}/DerivedData" >> "$GITHUB_ENV"
+
+      - name: Incremental build for testing
+        run: |
+          start=$(date +%s)
+          xcodebuild -project OpenFoodJournal.xcodeproj \
+            -scheme OpenFoodJournalUnitTests \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath "${DERIVED}" \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO \
+            build-for-testing
+          echo "- Incremental build-for-testing: $(( $(date +%s) - start ))s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run unit tests on the already-booted simulator
+        run: |
+          start=$(date +%s)
+          xcrun simctl bootstatus "${SIM_UDID}" -b
+          xcodebuild -project OpenFoodJournal.xcodeproj \
+            -scheme OpenFoodJournalUnitTests \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath "${DERIVED}" \
+            -parallel-testing-enabled NO \
+            test-without-building
+          echo "- Unit tests (warm simulator): $(( $(date +%s) - start ))s" >> "$GITHUB_STEP_SUMMARY"
