@@ -2,6 +2,7 @@
 
 import Foundation
 import Testing
+import UIKit
 @testable import OpenFoodJournal
 
 @MainActor
@@ -51,6 +52,47 @@ struct GeminiFoodIconContractTests {
         #expect(json["item"] as? String == "Steamed White Rice")
         #expect(json["background_policy"] as? String == "automatic opposite luminance")
         #expect(json["Brand"] == nil)
+    }
+
+    @Test(arguments: ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"])
+    func nativeTransparentRequestUsesCustomStyleAndFoodIdentity(model: String) throws {
+        let transparent = FoodIconInstructions.supportsTransparency(provider: .openAI, model: model)
+        let subject = ScanService.foodIconImagePrompt(name: "Pears", brand: "Orchard", transparent: transparent)
+        let request = ScanService.openAICompatibleFoodIconImageRequest(model: model, prompt: subject,
+                                                                      directOpenAI: true, style: "Watercolor")
+        let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        #expect(json["background"] as? String == "transparent")
+        #expect(json["output_format"] as? String == "png")
+        #expect(request.prompt.contains("Watercolor"))
+        #expect(request.prompt.contains("Pears") && request.prompt.contains("Orchard"))
+        #expect(!request.prompt.contains("background_policy"))
+        #expect(!request.prompt.contains("charcoal") && !request.prompt.contains("3D emoji"))
+        #expect(!FoodIconInstructions.supportsTransparency(provider: .openAICompatible, model: model))
+    }
+
+    @Test func opaqueModelsKeepContrastWithCustomStyle() {
+        let gemini = ScanService.foodIconImageRequest(prompt: "Rice", style: "Woodcut")
+        #expect(gemini.systemInstruction.contains("Woodcut"))
+        #expect(gemini.systemInstruction.contains("charcoal"))
+        let custom = ScanService.openAICompatibleFoodIconImageRequest(model: "unknown", prompt: "Rice",
+                                                                      directOpenAI: true, style: "Woodcut")
+        #expect(custom.background == nil && custom.outputFormat == nil)
+        #expect(custom.prompt.contains("warm off-white") && custom.prompt.contains("Woodcut"))
+    }
+
+    @Test func distinguishesCutoutsFromOpaqueAndEmptyPNGs() {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let render = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format)
+        for width in [0, 32, 64] {
+            let png = render.pngData { canvas in
+                UIColor.white.setFill()
+                canvas.fill(CGRect(x: 0, y: 0, width: width, height: 64))
+            }
+            let original = ScanService.transparentProviderPNG(from: .init(data: png, mimeType: "image/png"))
+            #expect(original == (width == 32 ? png : nil))
+        }
     }
 
     @Test func interactionsStringErrorCodePreservesActionableMessage() throws {

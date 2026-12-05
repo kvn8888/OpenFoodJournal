@@ -19,7 +19,7 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
            "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient", "settings-onboarding-weight-loss", "settings-food-icons",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
-INTERACTION_SCREENS = ("log-food-art-high", "log-food-art-high-edit", "log-food-art-legacy", "log-food-art-emoji", "settings-food-artwork",
+INTERACTION_SCREENS = ("food-icon-default", "food-icon-editor", "log-food-art-high", "log-food-art-high-edit", "log-food-art-legacy", "log-food-art-emoji", "settings-food-artwork",
                        "assistant-column", "settings-about", "container-list", "container-list-accent", "container-start", "container-weigh", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
                        "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return",
