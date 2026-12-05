@@ -63,7 +63,7 @@ The Preview/Debug eye-slash button changes the current Assistant conversation’
 
 ## CloudKit schema release compatibility (#60)
 
-The reviewed schema is `ci/cloudkit/schema.ckdb`. Changes to persisted model files require a recorded deployment decision in `model-contract.json`; refresh only after reviewing the schema against the model. Protected release preflights verify the actual target Production schema before allocation/upload, safely prepare additive Development changes, and seal schema evidence into the release manifest. Production deployment stays owner-approved; no user token, record reads, resets or deletes are permitted in the release gate. See [schema contract and signed-device probe](../../../ci/cloudkit/README.md).
+The reviewed schema is `ci/cloudkit/schema.ckdb`. Changes to persisted model files require a recorded deployment decision in `model-contract.json`; refresh only after reviewing the schema against the model. Protected release preflights use the CLOUDKIT_MANAGEMENT_TOKEN environment secret (AMT alias accepted) and verify the actual target Production schema before allocation/upload, safely prepare additive Development changes, and seal schema evidence into the release manifest. Production deployment stays owner-approved; no user token, record reads, resets or deletes are permitted in the release gate. See [schema contract and signed-device probe](../../../ci/cloudkit/README.md).
 
 ## Data Models
 

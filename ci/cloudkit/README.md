@@ -33,7 +33,7 @@ definition only; it contains no journal records or credentials.
 
 Create an Apple CloudKit **Management Token** in CloudKit Console > account
 Settings, and set it directly as the `CLOUDKIT_MANAGEMENT_TOKEN` secret in both
-GitHub environments `testflight-internal` and `app-store-production`. Do not
+GitHub environments `testflight-internal` and `app-store-production`. The existing `AMT` secret is accepted as an alias; the full name takes precedence when both exist. Do not
 commit or print it; rotate when revoked or expired. The official [Apple CLI
 sample](https://github.com/apple/sample-cloudkit-tooling/tree/main/cktool-cli)
 documents the environment-variable authentication. No user token is used by CI.

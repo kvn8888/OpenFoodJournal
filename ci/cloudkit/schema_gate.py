@@ -143,7 +143,7 @@ def run_cktool(command, team, container, environment, file):
     ):
         raise GateError("Only read-only Production operations are permitted")
     if not os.environ.get("CLOUDKIT_MANAGEMENT_TOKEN"):
-        raise GateError("AUTH: missing protected CLOUDKIT_MANAGEMENT_TOKEN secret")
+        raise GateError("AUTH: missing protected CLOUDKIT_MANAGEMENT_TOKEN or AMT secret")
     env = os.environ.copy()
     env.pop("CLOUDKIT_USER_TOKEN", None)
     flags = ["--output-file" if command == "export-schema" else "--file", str(file)]
