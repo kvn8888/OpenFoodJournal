@@ -28,9 +28,7 @@ final class OpenFoodJournalUITests: XCTestCase {
         let aiModule = app.descendants(matching: .any)["settings.hub.ai"]
         XCTAssertTrue(scrollToElement(aiModule))
         aiModule.tap()
-
         XCTAssertFalse(app.descendants(matching: .any)["settings.hub.scanning"].exists)
-
         let assistant = app.descendants(matching: .any)["settings.hub.assistant"]
         XCTAssertTrue(assistant.waitForExistence(timeout: 5))
         assistant.tap()
