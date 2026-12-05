@@ -127,7 +127,7 @@ if ! grep -Fq 'if: inputs.submit_for_review != true' .github/workflows/app-store
   exit 1
 fi
 stage_line="$(grep -n 'asc release stage' .github/workflows/app-store.yml | head -n 1 | cut -d: -f1)"
-metadata_line="$(grep -n 'asc metadata push' .github/workflows/app-store.yml | head -n 1 | cut -d: -f1)"
+metadata_line="$(grep -n 'bash .github/scripts/apply-store-notes.sh' .github/workflows/app-store.yml | head -n 1 | cut -d: -f1)"
 strict_line="$(grep -n 'asc validate' .github/workflows/app-store.yml | head -n 1 | cut -d: -f1)"
 if [[ -z "${stage_line}" || -z "${metadata_line}" || -z "${strict_line}" ]] ||
   (( stage_line >= metadata_line || metadata_line >= strict_line )); then
@@ -576,5 +576,7 @@ if bash .github/scripts/verify-signed-ipa.sh "${stale_ipa}" \
   exit 1
 fi
 grep -Fq "IPA contains an unexpected, unverified extension." "${fixture_root}/extension-verification.log"
+
+bash .github/scripts/test-apply-store-notes.sh
 
 echo "Release workflow contract tests passed."
