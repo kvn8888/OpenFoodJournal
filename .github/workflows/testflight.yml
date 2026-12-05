@@ -131,7 +131,7 @@ jobs:
 
       - name: Verify CloudKit Production schema and prepare Development
         env:
-          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN || secrets.AMT }}
         run: python3 ci/cloudkit/schema_gate.py live --lane preview --prepare-development --output "${RUNNER_TEMP}/cloudkit-evidence.json"
 
       - name: Resolve marketing version and Preview build number
