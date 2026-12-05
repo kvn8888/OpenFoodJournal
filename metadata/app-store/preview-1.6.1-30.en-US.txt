@@ -1,0 +1,31 @@
+What's New in OpenFoodJournal 1.6.1
+
+Logging and editing foods
+• Log Food has been redesigned to put food artwork, quantity, nutrition and meal details together. High-resolution food images appear in an expanded header; older images and emojis use a compact layout.
+• See how a serving contributes to your daily nutrition totals, change the amount or unit, and inspect recorded micronutrients without accidentally editing them.
+• Edit a food inline, with clearer fields and native swipe-to-delete actions for individual nutrient and unit-mapping rows. Save or discard changes and return to the same reading position with a smoother transition.
+• Destructive confirmations appear near the control that opened them.
+
+Container tracking
+• The Containers sheet uses familiar food rows, shows consumed amounts and has a Start Tracking button in your chosen accent color.
+• Pick a food to start tracking; close the weight sheet to return to the picker and choose something else. All Foods uses your overall Last Used order, so recently saved or logged foods are easier to find.
+
+Food images and AI
+• Scan Food and the Assistant now accept up to ten photos. Review, remove, replace and scroll through them before sending, without losing the rest of your draft.
+• Food icon generation and display are enabled by default for new setups. Connect your own OpenAI or Gemini API key and Automatic image selection uses the configured supported provider. You can still select a provider yourself or turn generation off.
+• Customize your food icon style under Settings > AI & Models > Assistant > Instructions. Supported OpenAI image models can generate transparent icons; other providers use a contrasting background and subject isolation.
+• New high-resolution food artwork can sync across your Apple devices. Existing artwork stays intact.
+• OpenAI is offered first for new Assistant setups, and missing-key messages now refer to your selected AI provider rather than assuming Gemini.
+• Assistant food writes check serving and unit mappings before requesting approval, and report failed saves accurately.
+
+Journal and appearance
+• Choose Pantry as an alternative name for Saved Foods in Settings.
+• Foods leave your Shelf after seven days without being used or newly shelved. They remain saved and searchable, and you can add them to Shelf again.
+• New background gradient presets and an Other Options onboarding page let you personalize appearance and choose whether to generate food images.
+• Journal swipe actions use your accent color for editing and red for deletion. Long-press food entries for native previews, and swipe back from the Nutrition screen.
+• Food-row macro amounts now use lowercase g. Adding another photo angle has improved edge-to-edge camera presentation.
+
+iCloud and larger screens
+• Check iCloud account availability in Settings > Data & Backup.
+• The Assistant adapts its conversation sidebar to wider windows, including iPad.
+• Refined input fields, native interactions, and visual transitions throughout the app.

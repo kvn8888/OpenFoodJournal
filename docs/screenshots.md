@@ -113,7 +113,12 @@ This route relaunches the Debug fixture with `OFJ_SCAN_REVIEW_DEMO=interactive`
 and real motion. The app opens the actual Journal scan sheet on a generated meal;
 the UI test captures the first photo, opens Add angle, waits for the reveal to
 settle and saves the native Angle 2 view. It then verifies that cancelling leaves
-one photo, reopening and capturing appends a second, and Angle 3 can open. No
+one photo, reopening and capturing appends a second, and Angle 3 can open.
+The test then fills the review to ten using generated library images, captures
+Angle 10, checks that Add angle and Library disappear, removes/refills a photo,
+and stages all ten in the Assistant with the final tile reachable by scrolling.
+The named PNG still shows Angle 2 of 10; request native recording for evidence
+of the complete ten-photo journey. No
 camera hardware, Photos access, provider calls, or personal records are involved.
 Inspect the screenshot for full-bleed camera content beneath the shutter and
 around the home-indicator area; real camera verification still belongs to
@@ -194,5 +199,9 @@ provider calls, production records, or durable fixture writes are made.
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
+
+### Shelf expiry
+
+`screens=shelf-expiry,shelf-expiry-archive` exercises the real Shelf expiry behavior with the isolated Debug screenshot store. One synthetic food has a pin and last-use date eight days ago; another has a fifteen-day-old pin/last use; the others have fresh pins. The Saved Foods capture verifies that the eight-day-old food remains visible without its “(on shelf)” suffix and that a fresh pin keeps its suffix. The Archive capture demonstrates that the fifteen-day-old food remains saved, but is hidden from active browsing by the independent 14-day cosmetic archive rule. It does not change the default gallery or the real persistence clock.
 
 Select `assistant-column` to capture and search the conversation list, pinned on a wide canvas or opened as a drawer on a tablet-shaped cover display. The `assistant` route also works on compact windows.

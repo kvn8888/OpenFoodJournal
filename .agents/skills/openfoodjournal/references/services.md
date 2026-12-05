@@ -24,7 +24,7 @@
 | `importBackup` | `func importBackup(_ backup: OpenFoodJournalBackup, goals: UserGoals) throws -> BackupImportSummary` | Idempotent restore path. Upserts by UUID and relinks entries to DailyLogs without duplicating repeated imports. |
 | `saveChanges` | `func saveChanges()` | Public save for edit flows |
 
-Global food recency is `SavedFood.lastUsedAt` (new foods start at createdAt, linked successful logs update to now, archive restoration updates to now). A failed linked log restores the previous timestamp and archive state. Explicit Last Used views and search consumers share a deterministic UUID tie-break; container-specific activity and calculator customization recency are separate. Container picker search remains name-based and keeps its existing eligibility; All Foods is not a second Recent section.
+Global food recency is `SavedFood.lastUsedAt` (new foods start at createdAt, linked successful logs update to now, archive restoration updates to now). A failed linked log restores the previous timestamp, archive state and Shelf state. Shelf pin/unpin uses the model helper without moving Last Used; `NutritionStore.expireUnusedShelfFoods(now:)` fetches only stored pins, batches inactive memberships into one save/mirror update, and skips saving on no-op. The root active-scene task checks at startup, foreground and every minute while active (including incoming CloudKit changes). Backup import expires stale pins in the import save. An older backup without lastUsedAt uses createdAt. Readers and Siri use effective membership even before cleanup. Wall-clock use is independent of selected journal or screenshot dates. Explicit Last Used views and search consumers share a deterministic UUID tie-break; container-specific activity and calculator customization recency are separate. Container picker search remains name-based and keeps its existing eligibility; All Foods is not a second Recent section.
 
 Assistant serving writes pass `AssistantServingValidation` before permission and again before mutation. Validated complete-label/structured quantities establish standard mass or volume; require actual identified evidence for new food-specific grams, and never infer density. Unknown weights are allowed. A failed validation result carries an error and field; no approval card or mutation is created for that invalid draft. Existing saved-food conversions require a connected, consistent graph and a supported finite conversion path, never the legacy 1:1 fallback. Review displays the actual basis/mappings; save/log returns success only after the persistence result succeeds.
 
@@ -37,7 +37,7 @@ Versioned JSON backup DTOs. Current `schemaVersion` is `1`.
 Included:
 - `DailyLog` rows with IDs, dates, notes
 - `NutritionEntry` rows with IDs, timestamps, full serving data, micronutrients, mappings, savedFoodID, scanDurationMs, selectionSummary, and dailyLogID relationship
-- `SavedFood` rows with IDs, nutrition template fields, serving data, mappings, lastUsedAt, archivedAt, kind, composite ingredient snapshots, and calculator ingredient snapshots
+- `SavedFood` rows with IDs, nutrition template fields, serving data, mappings, lastUsedAt, archivedAt, isOnShelf, optional shelfAddedAt, kind, composite ingredient snapshots, and calculator ingredient snapshots
 - `TrackedContainer` rows with IDs, food snapshots, weights, dates, savedFoodID
 - `Preferences`, `UserGoals`, and non-sensitive app settings (`scan.useProModel`, `off.contributeEnabled`)
 
@@ -135,7 +135,7 @@ func scan(images: [UIImage], mode: ScanMode, prompt: String? = nil, useProModel:
 func searchNutrition(query: String, useProModel: Bool = false) async throws -> NutritionEntry
 func extractCalculatorIngredient(named name: String, from images: [UIImage], useProModel: Bool = false) async throws -> CalculatorIngredientDraft
 ```
-- Encodes 1-4 resized JPEG photos as Gemini `inline_data` parts for label/food scans
+- Encodes 1-10 resized JPEG photos as Gemini `inline_data` parts for label/food scans
 - Retains legacy Food Bank AI Search request/diagnostic decoding only for backward compatibility; no user-facing view or menu entry remains
 - Extracts portions for one user-named restaurant/brand calculator ingredient from images; the typed ingredient name anchors Gemini so it does not invent a whole calculator structure
 - Generated Food Bank images request an opposite-luminance matte, then `VisionFoodIconForegroundMasker` performs on-device semantic subject lifting and stores a 160 px transparent PNG; Vision failures retain the compact opaque contrast JPEG without another provider call

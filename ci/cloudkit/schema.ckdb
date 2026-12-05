@@ -709,6 +709,7 @@ DEFINE SCHEMA
         CD_servingUnit                        STRING QUERYABLE SEARCHABLE SORTABLE,
         CD_servingUnit_ckAsset                ASSET,
         CD_servingsPerContainer               DOUBLE QUERYABLE SORTABLE,
+        CD_shelfAddedAt                      TIMESTAMP QUERYABLE SORTABLE,
         CD_sourceImage_ckAsset                ASSET,
         CD_sourceJournalEntryID               STRING QUERYABLE SEARCHABLE SORTABLE,
         "___createTime"                       TIMESTAMP,

@@ -43,7 +43,7 @@ enum ShelfSuggestionProvider {
                     fat: food.fat,
                     sodium: normalizedMicronutrient("sodium", in: food.micronutrients)
                 ),
-                isOnShelf: food.isOnShelf,
+                isOnShelf: food.isAvailableOnShelf(),
                 isManuallyArchived: food.archivedAt != nil
             )
         }

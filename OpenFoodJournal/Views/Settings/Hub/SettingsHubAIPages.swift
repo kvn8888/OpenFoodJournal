@@ -148,6 +148,7 @@ struct SettingsHubAssistantPage: View {
     @Environment(AssistantSavedPromptStore.self) private var savedPrompts
     @AppStorage(AssistantCustomInstructions.enabledKey) private var customInstructionsEnabled = false
     @AppStorage(AssistantCustomInstructions.textKey) private var customInstructionsText = ""
+    @AppStorage(FoodIconInstructions.textKey) private var foodIconStyle = ""
 
     var body: some View {
         SettingsHubPage(title: "Assistant") {
@@ -236,7 +237,7 @@ struct SettingsHubAssistantPage: View {
                     SettingsHubNavigationRow(
                         icon: .code,
                         title: "Instructions",
-                        value: customInstructionsEnabled && AssistantCustomInstructions.resolved(customInstructionsText) != nil
+                        value: customInstructionsEnabled && [customInstructionsText, foodIconStyle].contains { AssistantCustomInstructions.resolved($0) != nil }
                             ? "Custom" : "Default",
                         route: .assistantInstructions,
                         identifier: "settings.assistant.instructions"

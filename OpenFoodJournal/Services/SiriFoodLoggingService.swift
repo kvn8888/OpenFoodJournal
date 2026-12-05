@@ -144,8 +144,9 @@ final class SiriFoodLoggingService {
             sortBy: [SortDescriptor(\.lastUsedAt, order: .reverse), SortDescriptor(\.id)]
         )
         let foods = try modelContext.fetch(descriptor)
-        let cutoff = SavedFood.foodBankArchiveCutoff(now: now(), calendar: calendar)
-        return Array(foods.lazy.filter { $0.isOnShelf || $0.lastUsedAt >= cutoff }.prefix(limit ?? foods.count))
+        let reference = now()
+        let cutoff = SavedFood.foodBankArchiveCutoff(now: reference, calendar: calendar)
+        return Array(foods.lazy.filter { $0.isAvailableOnShelf(at: reference) || $0.lastUsedAt >= cutoff }.prefix(limit ?? foods.count))
     }
 
     func activeFoods(ids: [UUID]) throws -> [SavedFood] {
@@ -153,8 +154,9 @@ final class SiriFoodLoggingService {
         let descriptor = FetchDescriptor<SavedFood>(
             predicate: #Predicate { ids.contains($0.id) && $0.archivedAt == nil }
         )
-        let cutoff = SavedFood.foodBankArchiveCutoff(now: now(), calendar: calendar)
-        let foods = try modelContext.fetch(descriptor).filter { $0.isOnShelf || $0.lastUsedAt >= cutoff }
+        let reference = now()
+        let cutoff = SavedFood.foodBankArchiveCutoff(now: reference, calendar: calendar)
+        let foods = try modelContext.fetch(descriptor).filter { $0.isAvailableOnShelf(at: reference) || $0.lastUsedAt >= cutoff }
         return ids.compactMap { id in foods.first { $0.id == id } }
     }
 

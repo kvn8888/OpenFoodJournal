@@ -73,7 +73,7 @@ struct MacrosApp: App {
             // outlives each launch. Start clean unless a test checks persistence.
             if !ProcessInfo.processInfo.arguments.contains("-ofj-keep-assistant-prompts") {
                 for key in [AssistantSavedPromptStore.promptsKey, AssistantSavedPromptStore.startersHiddenKey,
-                            AssistantCustomInstructions.enabledKey, AssistantCustomInstructions.textKey] {
+                            AssistantCustomInstructions.enabledKey, AssistantCustomInstructions.textKey, FoodIconInstructions.textKey] {
                     defaults.removeObject(forKey: key)
                 }
             }
@@ -333,6 +333,20 @@ struct MacrosApp: App {
                         await tursoMirrorService.migrateLegacyDiagnostics()
                         if !isTestMode {
                             _ = await runtimeModelCatalog.refreshIfNeeded()
+                        }
+                    }
+                    // Recheck immediately on launch/foreground and while active
+                    // so remote CloudKit arrivals and an open app also expire.
+                    // SwiftUI cancels this single task when the scene is inactive.
+                    .task(id: scenePhase) {
+                        guard scenePhase == .active else { return }
+                        while !Task.isCancelled {
+                            nutritionStore.expireUnusedShelfFoods()
+                            do {
+                                try await Task.sleep(for: .seconds(60))
+                            } catch {
+                                return
+                            }
                         }
                     }
                     .onReceive(foodBankSaveNotifications) { notification in
