@@ -16,6 +16,8 @@ struct ChatView: View {
     private static let maximumImageAttachments = AssistantPhotoHandoff.maximumImages
 
     let isSelected: Bool
+    let usesColumnHistory: Bool
+    @Environment(\.layoutDirection) private var layoutDirection
 
     @Environment(ChatService.self) private var chatService
     @Environment(AppNavigationRouter.self) private var navigation
@@ -30,8 +32,44 @@ struct ChatView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var showHealthSources = false
     @State private var dismissedKeyProvider: String?
-    @State private var draft = ""
+    @State private var regularComposer = AssistantComposerDraft()
+
+    // Both modes edit the same kind of in-memory input. Only an explicit
+    // toggle transfers its value; service-driven expiry simply drops it.
+    private var composer: AssistantComposerDraft {
+        get { chatService.temporarySession?.composer ?? regularComposer }
+        nonmutating set {
+            if let session = chatService.temporarySession { session.composer = newValue }
+            else { regularComposer = newValue }
+        }
+    }
+    private var draft: String {
+        get { composer.text }
+        nonmutating set { composer.text = newValue }
+    }
+    private var pendingAttachments: [ChatDraftAttachment] {
+        get { composer.attachments }
+        nonmutating set { composer.attachments = newValue }
+    }
     @State private var showThreadList = false
+    @State private var temporaryStartFailed = false
+    @AppStorage(AssistantComposerMenuExperiment.storageKey) private var menuExperimentRawValue = AssistantComposerMenuExperiment.custom.rawValue
+
+    private var menuExperiment: AssistantComposerMenuExperiment {
+        AssistantComposerMenuExperiment.resolved(stored: menuExperimentRawValue)
+    }
+
+    private var temporaryChatAvailable: Bool {
+        OFJBuildEnvironment.current != .release && usesMotionComposer
+    }
+
+    private var temporarySessionID: UUID? { chatService.temporarySession?.id }
+    private var composerCapabilities: AssistantComposerCapabilities {
+        temporarySessionID == nil ? .regular : .temporary
+    }
+    private var isComposerStreaming: Bool { chatService.temporarySession?.isStreaming ?? chatService.isStreaming }
+    private var displayedMessageCount: Int { chatService.temporarySession?.messages.count ?? messages.count }
+
     @State private var editingMessageID: UUID?
     /// Composer focus. The motion composer's UITextView binds to it directly;
     /// the Release composer's TextField mirrors it through `legacyInputFocused`.
@@ -43,10 +81,13 @@ struct ChatView: View {
     @Namespace private var composerGlassNamespace
 
     // Attachment staging
-    @State private var pendingAttachments: [ChatDraftAttachment] = []
+    private struct AttachmentRequest: Equatable {
+        let id = UUID()
+        let sessionID: UUID?
+    }
+    @State private var pickerRequest: AttachmentRequest?
     @State private var showPhotoPicker = false
     @State private var showCameraPicker = false
-    @State private var photoPickerItems: [PhotosPickerItem] = []
     @State private var showFileImporter = false
     /// Where staged photos came from when they arrived from a Journal scan;
     /// drives the contextual suggestion tray. Cleared on send.
@@ -120,22 +161,9 @@ struct ChatView: View {
         let draft: CalculatorReviewDraft
     }
 
-    // iPad layout (Design A). Width is the Assistant tab's own measured
-    // width, so the tab sidebar, Split View and Stage Manager all count.
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var assistantWidth: CGFloat = 0
-
-    private var isTabletCanvas: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
-    }
-
-    private var showsThreadColumn: Bool {
-        isTabletCanvas && assistantWidth >= OFJTabletMetrics.assistantThreadColumnMinimumWindow
-    }
-
-    private var transcriptMaxWidth: CGFloat {
-        isTabletCanvas ? OFJTabletMetrics.readableWidth : .infinity
-    }
+    @State private var threadColumnWidth: CGFloat = 0
+    private var showsThreadColumn: Bool { usesColumnHistory && threadColumnWidth > 0 }
+    private var drawerIsOpen: Bool { usesColumnHistory && sidebarTarget == 1 }
 
     /// The thread on screen: explicitly selected, else the most recent.
     private var currentThread: ChatThread? {
@@ -151,39 +179,46 @@ struct ChatView: View {
     }
 
     var body: some View {
-        Group {
+        HStack(spacing: 0) {
             if showsThreadColumn {
-                // iPad wide: conversations stay listed beside a readable
-                // transcript; the phone's swipe-in history surface is unused.
-                HStack(spacing: 0) {
-                    AssistantThreadColumn(
-                        activeThread: $activeThread,
-                        currentThreadID: currentThread?.id,
-                        onNewThread: startNewThread
-                    )
-                    .frame(width: OFJTabletMetrics.assistantThreadColumnWidth)
-                    Divider().ignoresSafeArea()
-                    chatBody
+                threadColumn
+                    .frame(width: threadColumnWidth)
+                Divider().ignoresSafeArea()
+            }
+            chatBody
+                .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
+                .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
+                .accessibilityHidden(sidebarMounted && sidebarTarget > 0)
+                .overlay { if usesHistorySidebar && !showsThreadColumn { historySidebar } }
+        }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    OFJTabletMetrics.assistantColumnWidth(availableWidth: proxy.size.width)
+                } action: { width in
+                    threadColumnWidth = width
                 }
-                .onAppear { closeSidebarInstantly() }
-            } else if usesHistorySidebar {
-                chatBody
-                    .blur(radius: AssistantSidebarMotion.chatBlur(sidebarProgress))
-                    .opacity(AssistantSidebarMotion.chatOpacity(sidebarProgress))
-                    .accessibilityHidden(sidebarMounted && sidebarTarget > 0)
-                    .overlay { historySidebar }
-                    .onDisappear { closeSidebarInstantly() }
-                    .onChange(of: isSelected) { _, selected in
-                        if !selected { closeSidebarInstantly() }
-                    }
-            } else {
-                chatBody
+                .ignoresSafeArea(.keyboard)
+        }
+        .onChange(of: showsThreadColumn) { _, pinned in
+            if pinned { closeSidebarInstantly() }
+        }
+        .onDisappear { closeSidebarInstantly() }
+        .onChange(of: isSelected) { _, selected in
+            if !selected { closeSidebarInstantly() }
+        }
+        .onChange(of: temporarySessionID) { _, sessionID in
+            // Also handles service-driven background cancellation.
+            resetComposerForMode()
+            if sessionID == nil, isSelected, scenePhase == .active {
+                acceptAssistantHandoff()
+                acceptAssistantPhotoHandoff()
             }
         }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { width in
-            if abs(width - assistantWidth) > 0.5 { assistantWidth = width }
+        .alert("Unable to start Temporary Chat", isPresented: $temporaryStartFailed) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Check your Assistant model and API key in Settings, then try again.")
         }
         .onChange(of: navigation.attachmentTransition.phase) {
             focusComposerAfterCaptureIfReady()
@@ -231,9 +266,10 @@ struct ChatView: View {
     }
 
     private var chatBody: some View {
-        NavigationStack {
+        let request = pickerRequest
+        return NavigationStack {
             conversation
-            .navigationTitle(currentThread?.displayTitle ?? "Assistant")
+            .navigationTitle(composerCapabilities.persistentContext ? (currentThread?.displayTitle ?? "Assistant") : "Assistant")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -241,11 +277,12 @@ struct ChatView: View {
                         EmptyView()
                     } else if usesHistorySidebar {
                         Button {
-                            openSidebar()
+                            if drawerIsOpen { closeSidebar() } else { openSidebar() }
                         } label: {
-                            Label("Show Chats", systemImage: "line.3.horizontal")
+                            Label(drawerIsOpen ? "Hide Chats" : "Show Chats",
+                                  systemImage: usesColumnHistory ? "sidebar.leading" : "line.3.horizontal")
                         }
-                        .accessibilityIdentifier("assistant.sidebar.open")
+                        .accessibilityIdentifier(drawerIsOpen ? "assistant.sidebar.close" : "assistant.sidebar.open")
                     } else {
                         Button {
                             showThreadList = true
@@ -255,15 +292,19 @@ struct ChatView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        startNewThread()
-                    } label: {
-                        Label("New Conversation", systemImage: "square.and.pencil")
+                    if temporaryChatAvailable {
+                        temporaryModeButton
+                    } else {
+                        Button {
+                            startNewThread()
+                        } label: {
+                            Label("New Conversation", systemImage: "square.and.pencil")
+                        }
+                        .disabled(chatService.isStreaming || messages.isEmpty)
                     }
-                    .disabled(chatService.isStreaming || messages.isEmpty)
                 }
                 #if DEBUG
-                if AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
+                if composerCapabilities.persistentContext && AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             isPlayingComposerDemo = true
@@ -307,16 +348,16 @@ struct ChatView: View {
             }
             .photosPicker(
                 isPresented: $showPhotoPicker,
-                selection: $photoPickerItems,
+                selection: Binding(get: { [] }, set: { items in loadPickedPhotos(items, request: request) }),
                 maxSelectionCount: max(1, remainingImageAttachmentSlots),
                 matching: .images
             )
-            .onChange(of: photoPickerItems) {
-                loadPickedPhotos()
-            }
             .fullScreenCover(isPresented: $showCameraPicker) {
                 AssistantCameraPicker(
-                    onCapture: attachCapturedPhoto,
+                    onCapture: { image in
+                        guard acceptsAttachment(request) else { return }
+                        attachCapturedPhoto(image)
+                    },
                     onCancel: { showCameraPicker = false }
                 )
                 .ignoresSafeArea()
@@ -325,14 +366,17 @@ struct ChatView: View {
                 isPresented: $showFileImporter,
                 allowedContentTypes: [.pdf]
             ) { result in
-                importPDF(result)
+                if acceptsAttachment(request) { importPDF(result) }
             }
-            .fullScreenCover(item: $cameraRequest) { request in
+            .fullScreenCover(item: $cameraRequest) { camera in
                 AssistantComposerCameraSurface(
-                    request: request,
+                    request: camera,
                     transition: navigation.attachmentTransition,
                     shutterSignal: cameraShutterSignal,
-                    onCapture: attachComposerCameraCapture,
+                    onCapture: { capture in
+                        guard acceptsAttachment(request), camera.id == cameraRequest?.id else { return }
+                        attachComposerCameraCapture(capture)
+                    },
                     onDismiss: { dismissComposerCamera() }
                 )
                 .presentationBackground(.clear)
@@ -342,6 +386,7 @@ struct ChatView: View {
                     refocusAfterPicker = false
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(250))
+                        guard acceptsAttachment(request) else { return }
                         inputFocused = true
                     }
                 }
@@ -361,11 +406,7 @@ struct ChatView: View {
             acceptAssistantHandoff()
             acceptAssistantPhotoHandoff()
             if !isSelected {
-                // Leaving mid-flight: drop the decoration, keep the photos,
-                // and dismiss any transient composer overlay.
-                navigation.attachmentTransition.cancel()
-                sendFlight.cancel()
-                composerState.handleContextReset()
+                leaveConversationContext()
             }
         }
         .onChange(of: navigation.pendingAssistantHandoff) {
@@ -378,11 +419,8 @@ struct ChatView: View {
             navigation.updateAssistantImageSlots(slots)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active {
-                focusAfterCapture = nil
-                navigation.attachmentTransition.cancel()
-                sendFlight.cancel()
-                composerState.handleContextReset()
+            if phase == .background {
+                leaveConversationContext()
             }
         }
         .onChange(of: inputFocused) { _, focused in
@@ -407,7 +445,7 @@ struct ChatView: View {
         .onChange(of: scanHandoffContext?.handoffID) {
             syncComposerAttachmentsState()
         }
-        .onChange(of: chatService.isStreaming, initial: true) { _, streaming in
+        .onChange(of: isComposerStreaming, initial: true) { _, streaming in
             withAnimation(composerSurfaceAnimation) {
                 composerState.updateStreaming(streaming)
             }
@@ -442,6 +480,104 @@ struct ChatView: View {
         }
     }
 
+    // MARK: - Temporary conversation (same transcript and composer)
+
+    private var temporaryModeButton: some View {
+        let active = temporarySessionID != nil
+        return Button(action: toggleTemporaryMode) {
+            Image(systemName: active ? "eye.slash.fill" : "eye.slash")
+                .foregroundStyle(active ? Color.accentColor : Color.primary)
+        }
+        .disabled(!active && (chatService.hasActiveRun || chatService.isStreaming
+                  || !chatService.titleGenerationThreadIDs.isEmpty))
+        .ofjPreservesKeyboardFocus()
+        .accessibilityLabel(active ? "End Temporary Chat" : "Temporary Chat")
+        .accessibilityHint(active ? "Discard this session and return to your previous chat." : "Start a private in-app session without saving history.")
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier("assistant.temporary.toggle")
+    }
+
+    private func toggleTemporaryMode() {
+        if let session = chatService.temporarySession {
+            regularComposer = session.composer
+            setTemporaryMode(false)
+        } else {
+            setTemporaryMode(true)
+        }
+    }
+
+    /// Single entry/exit transition; the session identity observer is the
+    /// one place that resets the shared composer's presentation state.
+    private func setTemporaryMode(_ enabled: Bool) {
+        guard enabled != (temporarySessionID != nil) else { return }
+        if enabled {
+            // Pin the displayed normal thread independently of CloudKit reorder.
+            if activeThread == nil { activeThread = currentThread }
+            guard chatService.beginTemporaryChat(), let session = chatService.temporarySession else {
+                temporaryStartFailed = true
+                return
+            }
+            session.composer = regularComposer
+            regularComposer = AssistantComposerDraft()
+            editingMessageID = nil
+        } else {
+            chatService.endTemporaryChat()
+        }
+    }
+
+    private func leaveConversationContext() {
+        pickerRequest = nil
+        inputFocused = false
+        if chatService.temporarySession != nil {
+            setTemporaryMode(false) // observed identity change performs the mode reset
+        } else {
+            // Ordinary transient presentation reset; keep the draft/attachments.
+            focusAfterCapture = nil
+            navigation.attachmentTransition.cancel()
+            sendFlight.cancel()
+            composerState.handleContextReset()
+        }
+    }
+
+    private func resetComposerForMode() {
+        editLoadID = UUID()
+        focusAfterCapture = nil
+        sendFlight.cancel()
+        navigation.attachmentTransition.cancel()
+        awayFromLatest = false
+        timestampReveal = 0
+        sendFlight = AssistantSendFlightCoordinator()
+        pickerRequest = nil
+        showPhotoPicker = false
+        showCameraPicker = false
+        showFileImporter = false
+        dismissComposerCamera()
+        if pendingAttachments.isEmpty { scanHandoffContext = nil }
+        var state = AssistantComposerState()
+        state.updateFocus(inputFocused)
+        state.updateDraftText(draft)
+        state.updateAttachments(
+            count: pendingAttachments.count,
+            hasScanSuggestions: scanHandoffContext?.isVisible(with: pendingAttachments) ?? false
+        )
+        state.isEditing = composerCapabilities.persistentContext && editingMessageID != nil
+        state.updateStreaming(isComposerStreaming)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            composerState = state
+            menuProgress = 0
+            menuSurfaceVisible = false
+            modeProgress = 0
+            modeSurfaceVisible = false
+        }
+    }
+
+    private func stopComposerRun() {
+        if let session = chatService.temporarySession { session.stop() }
+        else { chatService.cancelCurrentRun() }
+    }
+
     // MARK: - Conversation
 
     private var conversation: some View {
@@ -449,45 +585,51 @@ struct ChatView: View {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        if showsMissingKeyNotice {
-                            missingKeyBanner
-                        }
+                        if let session = chatService.temporarySession {
+                            AssistantTemporaryTranscript(session: session)
+                                .id(session.id)
+                        } else {
+                            if showsMissingKeyNotice {
+                                missingKeyBanner
+                            }
 
-                        if messages.isEmpty && !chatService.isStreaming {
-                            emptyState
-                        }
+                            if messages.isEmpty && !chatService.isStreaming {
+                                emptyState
+                            }
 
-                        if let thread = currentThread {
-                            ScopedChatTranscript(
-                                thread: thread,
-                                now: transcriptNow,
-                                onEdit: beginEditing
-                            )
-                        }
+                            if let thread = currentThread {
+                                ScopedChatTranscript(
+                                    thread: thread,
+                                    now: transcriptNow,
+                                    onEdit: beginEditing
+                                )
+                            }
 
-                        if chatService.activeThreadID == currentThread?.id,
-                           chatService.activeRunID != nil {
-                            liveRunCard
-                                // Reserve the run's layout, but don't put its
-                                // status surface behind the travelling message.
-                                .opacity(usesMotionComposer && sendFlight.flight != nil ? 0 : 1)
-                                .id("active-run")
-                        }
+                            if chatService.activeThreadID == currentThread?.id,
+                               chatService.activeRunID != nil {
+                                liveRunCard
+                                    // Reserve the run's layout, but don't put its
+                                    // status surface behind the travelling message.
+                                    .opacity(usesMotionComposer && sendFlight.flight != nil ? 0 : 1)
+                                    .id("active-run")
+                            }
 
-                        if let permission = chatService.pendingPermission {
-                            permissionCard(permission)
-                                .id("permission")
-                        }
+                            if let permission = chatService.pendingPermission {
+                                permissionCard(permission)
+                                    .id("permission")
+                            }
 
-                        if let thread = currentThread,
-                           chatService.interruptedThreadIDs.contains(thread.id),
-                           !chatService.isStreaming {
-                            interruptedRunCard(thread)
-                                .id("interrupted-run")
-                        }
+                            if let thread = currentThread,
+                               chatService.interruptedThreadIDs.contains(thread.id),
+                               !chatService.isStreaming {
+                                interruptedRunCard(thread)
+                                    .id("interrupted-run")
+                            }
 
-                        if let error = chatService.lastError {
-                            errorBanner(error)
+                            if let error = chatService.lastError {
+                                errorBanner(error)
+                            }
+
                         }
 
                         Color.clear.frame(height: 1)
@@ -496,8 +638,8 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
-                    // iPad: keep line length readable; phones are narrower than this.
-                    .frame(maxWidth: transcriptMaxWidth)
+                    // Bound line length even when a large window has a single chat pane.
+                    .frame(maxWidth: OFJTabletMetrics.readableWidth)
                     .frame(maxWidth: .infinity)
                     .environment(\.assistantTimestampReveal, timestampReveal)
                 }
@@ -524,8 +666,14 @@ struct ChatView: View {
                         scrollToBottom(proxy)
                     }
                 }
-                .onChange(of: messages.count) {
+                .onChange(of: displayedMessageCount) {
                     scrollToBottom(proxy)
+                }
+                .onChange(of: temporarySessionID) {
+                    scrollToBottom(proxy)
+                }
+                .onChange(of: chatService.temporarySession?.streamingText) {
+                    if !awayFromLatest { scrollToBottom(proxy) }
                 }
                 .onChange(of: chatService.streamingText) {
                     if !awayFromLatest { scrollToBottom(proxy) }
@@ -539,13 +687,14 @@ struct ChatView: View {
                     }
                 }
                 .onChange(of: currentThread?.id) {
+                    guard composerCapabilities.persistentContext else { return }
                     focusAfterCapture = nil
                     sendFlight.cancel()
                     cancelEditing()
                     dismissComposerOverlay()
                 }
 
-                if awayFromLatest && !messages.isEmpty && composerState.overlay == .none {
+                if awayFromLatest && displayedMessageCount > 0 && composerState.overlay == .none {
                     Button {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) {
                             proxy.scrollTo("assistant.transcript.end", anchor: .bottom)
@@ -592,7 +741,7 @@ struct ChatView: View {
                         }
                     }
                 }
-                .frame(maxWidth: transcriptMaxWidth)
+                .frame(maxWidth: OFJTabletMetrics.readableWidth)
                 .frame(maxWidth: .infinity)
                 .zIndex(2)
 
@@ -667,16 +816,24 @@ struct ChatView: View {
     private var modelModePanel: some View {
         AssistantModelModePanel(
             selection: selectedModelPreference,
-            onSelect: { preference in
-                chatModelPreferenceRawValue = preference.rawValue
-                dismissComposerOverlay()
-            }
+            onSelect: selectModelPreference
         )
+    }
+
+    private func selectModelPreference(_ preference: ChatModelPreference) {
+        chatModelPreferenceRawValue = preference.rawValue
+        dismissComposerOverlay()
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
         withAnimation(.easeInOut(duration: 0.2)) {
-            if chatService.pendingPermission != nil {
+            if let session = chatService.temporarySession {
+                if !session.messages.isEmpty {
+                    proxy.scrollTo("assistant.transcript.end", anchor: .bottom)
+                } else {
+                    proxy.scrollTo("assistant.temporary.empty", anchor: .top)
+                }
+            } else if chatService.pendingPermission != nil {
                 proxy.scrollTo("permission", anchor: .bottom)
             } else if chatService.isStreaming {
                 proxy.scrollTo("active-run", anchor: .bottom)
@@ -988,6 +1145,7 @@ struct ChatView: View {
     }
 
     private func applyStarter(_ starter: AssistantStarterPrompt) {
+        guard composerCapabilities.persistentContext else { return }
         draft = starter.text
         inputFocused = true
     }
@@ -1002,7 +1160,7 @@ struct ChatView: View {
 
     private var missingKeyBanner: some View {
         HStack {
-            Label("Add your \(chatService.providerDisplayName) API key in Settings to use the Assistant.", systemImage: "key.fill")
+            Label("Add your AI provider’s API key in Settings to use the Assistant.", systemImage: "key.fill")
                 .font(.caption)
             Spacer()
             dismissNoticeButton { dismissedKeyProvider = chatService.providerDisplayName }
@@ -1035,18 +1193,9 @@ struct ChatView: View {
                     && UIImagePickerController.isSourceTypeAvailable(.camera),
                 canAttachPhoto: remainingImageAttachmentSlots > 0,
                 remainingImageSlots: remainingImageAttachmentSlots,
-                onTakePhoto: {
-                    dismissComposerOverlay()
-                    showCameraPicker = true
-                },
-                onPhotoLibrary: {
-                    dismissComposerOverlay()
-                    showPhotoPicker = true
-                },
-                onAttachPDF: {
-                    dismissComposerOverlay()
-                    showFileImporter = true
-                },
+                onTakePhoto: { handleAttachmentMenuAction(.camera) },
+                onPhotoLibrary: { handleAttachmentMenuAction(.library) },
+                onAttachPDF: { handleAttachmentMenuAction(.pdf) },
                 onDismiss: dismissComposerOverlay
             )
         case .modelMode:
@@ -1223,7 +1372,8 @@ struct ChatView: View {
     // MARK: - Motion composer (Preview/Debug)
 
     private var motionInputBar: some View {
-        VStack(spacing: 6) {
+        let scope = temporarySessionID
+        return VStack(spacing: 6) {
             if composerState.showsScanSuggestionTray,
                let scanHandoffContext,
                scanHandoffContext.isVisible(with: pendingAttachments) {
@@ -1246,6 +1396,7 @@ struct ChatView: View {
 
             if showsSavedPromptsBar {
                 AssistantSavedPromptsBar(
+                    allowsManagement: composerCapabilities.savedPrompts,
                     onUse: useSavedPrompt,
                     onEdit: { savedPromptSheet = .edit($0) },
                     onManage: { savedPromptSheet = .manage }
@@ -1263,8 +1414,9 @@ struct ChatView: View {
                 attachments: pendingAttachments,
                 scanContext: scanHandoffContext,
                 isExpanded: composerState.surfaceMode == .expanded,
-                isEditing: editingMessageID != nil,
-                isStreaming: chatService.isStreaming,
+                isEditing: composerCapabilities.persistentContext && editingMessageID != nil,
+                isStreaming: isComposerStreaming,
+                conversationIdentity: temporarySessionID,
                 canSend: !sendDisabled,
                 hidesAddControl: menuSurfaceVisible,
                 isMenuOpen: composerState.overlay == .attachments,
@@ -1281,10 +1433,23 @@ struct ChatView: View {
                 },
                 onToggleMenu: { toggleComposerOverlay(.attachments) },
                 onToggleModelMode: { toggleComposerOverlay(.modelMode) },
+                menuExperiment: menuExperiment,
+                attachmentOptions: attachmentMenuOptions,
+                onNativeAttachment: handleAttachmentMenuAction,
+                onNativeMode: selectModelPreference,
                 onRemove: removePendingAttachment,
-                onSend: sendMotionDraft,
-                onStop: { chatService.cancelCurrentRun() },
-                onCancelEdit: cancelEditing
+                onSend: {
+                    guard temporarySessionID == scope else { return }
+                    sendMotionDraft()
+                },
+                onStop: {
+                    guard temporarySessionID == scope else { return }
+                    stopComposerRun()
+                },
+                onCancelEdit: {
+                    guard composerCapabilities.persistentContext, scope == nil else { return }
+                    cancelEditing()
+                }
             )
             .sensoryFeedback(.impact(flexibility: .soft), trigger: composerState.overlay)
 
@@ -1301,7 +1466,7 @@ struct ChatView: View {
     }
 
     private var savePromptAction: ((String) -> Void)? {
-        guard usesSavedPrompts else { return nil }
+        guard usesSavedPrompts, composerCapabilities.savedPrompts else { return nil }
         return { text in saveSelectionAsPrompt(text) }
     }
 
@@ -1314,6 +1479,7 @@ struct ChatView: View {
 
     /// Saves the exact selected text without touching the draft.
     private func saveSelectionAsPrompt(_ text: String) {
+        guard composerCapabilities.savedPrompts else { return }
         guard let result = withAnimation(composerSurfaceAnimation, { savedPrompts.add(text: text) }) else { return }
         UIAccessibility.post(
             notification: .announcement,
@@ -1426,15 +1592,27 @@ struct ChatView: View {
         }
     }
 
+    private func acceptsAttachment(_ request: AttachmentRequest?) -> Bool {
+        guard let request else { return false }
+        return request == pickerRequest && request.sessionID == temporarySessionID
+            && isSelected && scenePhase != .background
+    }
+
     private func handleAttachmentMenuAction(_ action: AssistantAttachmentMenuOption.Action) {
+        let request = AttachmentRequest(sessionID: temporarySessionID)
+        pickerRequest = request
         switch action {
         case .camera:
-            openComposerCamera()
+            if usesMotionComposer { openComposerCamera() }
+            else {
+                dismissComposerOverlay()
+                showCameraPicker = true
+            }
         case .library:
             #if DEBUG
             if AssistantComposerDemo.isActive {
                 dismissComposerOverlay()
-                attachDemoSamplePhoto()
+                attachDemoSamplePhoto(request: request)
                 return
             }
             #endif
@@ -1450,7 +1628,9 @@ struct ChatView: View {
 
     private func openComposerCamera() {
         guard remainingImageAttachmentSlots > 0, composerCameraAvailable else { return }
-        let panel = menuGeometry.map { $0.rect(at: menuProgress) }
+        let panel = menuExperiment == .custom
+            ? menuGeometry.map { $0.rect(at: menuProgress) }
+            : (AssistantAttachmentFlightPlan.isUsable(composerFrames.addButton) ? composerFrames.addButton : nil)
         let origin = panel.map {
             $0.offsetBy(dx: composerFrames.stageGlobalOrigin.x, dy: composerFrames.stageGlobalOrigin.y)
         }
@@ -1461,7 +1641,9 @@ struct ChatView: View {
         withTransaction(transaction) {
             cameraRequest = AssistantComposerCameraRequest(
                 origin: origin,
-                originRadius: menuGeometry?.cornerRadius(at: menuProgress) ?? AssistantMotionComposerMetrics.panelRadius,
+                originRadius: menuExperiment == .custom
+                    ? (menuGeometry?.cornerRadius(at: menuProgress) ?? AssistantMotionComposerMetrics.panelRadius)
+                    : (panel?.height ?? 0) / 2,
                 usesSample: AssistantComposerDemo.isActive
             )
         }
@@ -1555,6 +1737,18 @@ struct ChatView: View {
     /// frames to their transcript destinations while the composer and the
     /// keyboard contract. A streaming run turns the control into Stop.
     private func sendMotionDraft() {
+        if let session = chatService.temporarySession {
+            if session.isStreaming {
+                session.stop()
+            } else if session.send(draft, attachments: pendingAttachments, modelPreference: selectedModelPreference) {
+                pickerRequest = nil
+                session.composer = AssistantComposerDraft()
+                scanHandoffContext = nil
+                composerState.handleMessageSubmitted()
+                inputFocused = false
+            }
+            return
+        }
         if chatService.isStreaming {
             chatService.cancelCurrentRun()
             return
@@ -1727,12 +1921,16 @@ struct ChatView: View {
     /// Keyboard input comes from a separate system surface. Treat its first
     /// draft edit like an outside tap while the composer menu owns input.
     private var composerDraft: Binding<String> {
-        Binding(get: { draft }, set: { value in
-            if composerState.overlay == .none {
-                draft = value
-            } else {
+        let session = chatService.temporarySession
+        return Binding(get: { session?.composer.text ?? regularComposer.text }, set: { value in
+            // Reject callbacks scoped to an earlier conversation identity.
+            // Temporary text is owned by its session, never the normal draft.
+            guard temporarySessionID == session?.id else { return }
+            guard composerState.overlay == .none else {
                 dismissComposerOverlay()
+                return
             }
+            draft = value
         })
     }
 
@@ -1764,12 +1962,12 @@ struct ChatView: View {
     }
 
     private var sendDisabled: Bool {
-        chatService.isStreaming
+        isComposerStreaming
             || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingAttachments.isEmpty)
     }
 
     private var remainingImageAttachmentSlots: Int {
-        max(
+        return max(
             0,
             Self.maximumImageAttachments
                 - pendingAttachments.lazy.filter(\.isImage).count
@@ -1778,17 +1976,15 @@ struct ChatView: View {
 
     // MARK: - Attachment Loading
 
-    private func loadPickedPhotos() {
-        let items = photoPickerItems
-        guard !items.isEmpty else { return }
-        photoPickerItems = []
+    private func loadPickedPhotos(_ items: [PhotosPickerItem], request: AttachmentRequest?) {
+        guard !items.isEmpty, acceptsAttachment(request) else { return }
         Task {
             for item in items {
-                guard remainingImageAttachmentSlots > 0 else { break }
+                guard acceptsAttachment(request), remainingImageAttachmentSlots > 0 else { break }
                 guard let data = try? await item.loadTransferable(type: Data.self),
                       let jpeg = ChatService.downscaledJPEG(from: data)
                 else { continue }
-                guard remainingImageAttachmentSlots > 0 else { break }
+                guard acceptsAttachment(request), remainingImageAttachmentSlots > 0 else { break }
                 withAnimation(composerSurfaceAnimation) {
                     pendingAttachments.append(ChatDraftAttachment(
                         data: jpeg,
@@ -1838,7 +2034,7 @@ struct ChatView: View {
     /// Stages scan photos in the composer. Never submits, never cancels or
     /// replaces an active run, and never discards an unsent draft.
     private func acceptAssistantPhotoHandoff() {
-        guard isSelected, let handoff = navigation.takeAssistantPhotoHandoff() else { return }
+        guard isSelected, composerCapabilities.persistentContext, let handoff = navigation.takeAssistantPhotoHandoff() else { return }
 
         // An in-progress edit would turn the scan photos into a rewrite of an
         // old message. Leave edit mode without discarding the draft or photos.
@@ -1916,7 +2112,7 @@ struct ChatView: View {
     }
 
     private func acceptAssistantHandoff() {
-        guard isSelected, let prompt = navigation.takeAssistantPrompt() else { return }
+        guard isSelected, composerCapabilities.persistentContext, let prompt = navigation.takeAssistantPrompt() else { return }
         if chatService.isStreaming {
             cancelEditing()
             draft = prompt
@@ -1939,6 +2135,7 @@ struct ChatView: View {
     /// the composer and returns the new user message's ID.
     @discardableResult
     private func submitDraft(_ text: String) -> UUID? {
+        guard composerCapabilities.persistentContext else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !pendingAttachments.isEmpty, !chatService.isStreaming else { return nil }
 
@@ -1966,6 +2163,7 @@ struct ChatView: View {
         }
 
         guard case .accepted(_, let messageID) = result else { return nil }
+        pickerRequest = nil
         withAnimation(composerSurfaceAnimation) {
             pendingAttachments = []
             draft = ""
@@ -1977,7 +2175,7 @@ struct ChatView: View {
     }
 
     private func beginEditing(_ message: ChatMessage) {
-        guard message.role == .user, !chatService.isStreaming else { return }
+        guard composerCapabilities.persistentContext, message.role == .user, !chatService.isStreaming else { return }
         let snapshot = draft
         let attachmentIDs = pendingAttachments.map(\.id)
         let request = UUID()
@@ -1991,7 +2189,7 @@ struct ChatView: View {
                     sendFlight.images.alias(attachment.id, to: item.id)
                     staged.append(item)
                 }
-                guard editLoadID == request, !chatService.isStreaming, !message.isDeleted,
+                guard composerCapabilities.persistentContext, editLoadID == request, !chatService.isStreaming, !message.isDeleted,
                       currentThread?.id == message.thread?.id, draft == snapshot,
                       pendingAttachments.map(\.id) == attachmentIDs else { return }
                 stageEdit(message, attachments: staged)
@@ -2032,20 +2230,50 @@ struct ChatView: View {
         AssistantSidebarMotion.travel(forWidth: stageSize.width)
     }
 
+    private var threadColumn: some View {
+        AssistantThreadColumn(
+            activeThread: Binding(get: { activeThread }, set: { thread in
+                selectThread(thread)
+                closeSidebar()
+            }),
+            currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
+            onNewThread: {
+                startNewThread()
+                closeSidebar()
+            }
+        )
+    }
+
     @ViewBuilder
     private var historySidebar: some View {
-        if sidebarMounted {
+        if sidebarMounted && usesColumnHistory {
+            ZStack(alignment: .leading) {
+                Button(action: closeSidebar) {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close chat history")
+                threadColumn
+                    .frame(width: sidebarTravel)
+                    .background(.background)
+                    .offset(x: (layoutDirection == .rightToLeft ? 1 : -1) * (1 - sidebarProgress) * sidebarTravel)
+                    .gesture(sidebarClosePan)
+            }
+            .accessibilityAction(.escape, closeSidebar)
+            .allowsHitTesting(sidebarTarget == 1 || sidebarDragOrigin != nil)
+            .accessibilityHidden(sidebarTarget == 0)
+        } else if sidebarMounted {
             AssistantHistorySidebar(
                 progress: sidebarProgress,
-                currentThreadID: currentThread?.id,
+                currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
                 canStartNewChat: !chatService.isStreaming,
                 closeGesture: sidebarClosePan,
                 onSelect: { thread in
-                    activeThread = thread
+                    selectThread(thread)
                     closeSidebar()
                 },
                 onNewChat: {
-                    if !messages.isEmpty { startNewThread() }
+                    if temporarySessionID != nil || !messages.isEmpty { startNewThread() }
                     closeSidebar()
                 },
                 onClose: closeSidebar,
@@ -2068,14 +2296,14 @@ struct ChatView: View {
                 return AssistantTranscriptGesture.resolve(
                     towardTrailing: towardTrailing,
                     leadingInset: inset,
-                    timestampsAvailable: !messages.isEmpty
+                    timestampsAvailable: composerCapabilities.persistentContext && !messages.isEmpty
                 ) != nil
             },
             onBegan: { towardTrailing, inset in
                 transcriptGesture = AssistantTranscriptGesture.resolve(
                     towardTrailing: towardTrailing,
                     leadingInset: inset,
-                    timestampsAvailable: !messages.isEmpty
+                    timestampsAvailable: composerCapabilities.persistentContext && !messages.isEmpty
                 )
                 if transcriptGesture == .sidebar { beginSidebarDrag() }
             },
@@ -2202,14 +2430,18 @@ struct ChatView: View {
         }
     }
 
+    private func selectThread(_ thread: ChatThread?) {
+        setTemporaryMode(false)
+        activeThread = thread
+    }
+
     private func deleteThread(_ thread: ChatThread) {
-        if activeThread == thread {
-            activeThread = nil
-        }
+        if activeThread == thread { selectThread(nil) }
         chatService.deleteConversation(thread)
     }
 
     private func startNewThread() {
+        setTemporaryMode(false)
         cancelEditing()
         let thread = ChatThread()
         modelContext.insert(thread)
@@ -2249,13 +2481,13 @@ extension ChatView {
         }
     }
 
-    fileprivate func attachDemoSamplePhoto() {
+    private func attachDemoSamplePhoto(request: AttachmentRequest) {
         guard remainingImageAttachmentSlots > 0 else { return }
         let index = pendingAttachments.count + 1
         let image = AssistantComposerDemo.sampleImage(index: index)
         Task { @MainActor in
             guard let capture = await AssistantComposerCaptureEncoder.prepare(image),
-                  remainingImageAttachmentSlots > 0 else { return }
+                  acceptsAttachment(request), remainingImageAttachmentSlots > 0 else { return }
             let attachment = ChatDraftAttachment(data: capture.jpeg, mimeType: "image/jpeg", filename: "sample-photo-\(index).jpg")
             sendFlight.images.store(
                 AssistantComposerImageCache.Entry(thumbnail: capture.snapshot, pixelSize: capture.snapshot.size),
@@ -2419,20 +2651,10 @@ private struct ScopedChatTranscript: View {
         HStack {
             if message.role == .user { Spacer(minLength: 40) }
 
-            ChatBubble(message: message)
-                // Attach the menu to the visible bubble, not the full-width
-                // alignment row. The latter made iOS preview an invisible
-                // spacer as a large blank rectangle on long press.
-                .contextMenu {
-                    bubbleMenu(for: message)
-                } preview: {
-                    // The system measures this bubble in a separate preview host.
-                    // Its photo views need the same service as the live transcript.
-                    ChatBubble(message: message)
-                        .environment(chatService)
-                        .frame(maxWidth: 320)
-                }
-                .modifier(AssistantTimestampAccessibility(date: message.timestamp))
+            ChatBubble(message: message) {
+                AnyView(bubbleMenu(for: message))
+            }
+            .modifier(AssistantTimestampAccessibility(date: message.timestamp))
 
             if message.role == .model { Spacer(minLength: 40) }
         }
@@ -2627,6 +2849,7 @@ private struct ChatResponseInfoView: View {
 
 struct ChatBubble: View {
     let message: ChatMessage
+    var menu: (() -> AnyView)? = nil
 
     /// Present while the motion composer is active; destinations report
     /// their frames to it and stay hidden until their copy lands.
@@ -2637,14 +2860,8 @@ struct ChatBubble: View {
             motionUserBody
         } else {
             bubbleContent
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .glassEffect(
-                    message.role == .user
-                        ? .regular.tint(.blue.opacity(0.35))
-                        : .regular,
-                    in: .rect(cornerRadius: 20)
-                )
+                .assistantGlassBubble(isUser: message.role == .user)
+                .modifier(ChatBubbleMenu(cornerRadius: AssistantBubbleStyle.radius, menu: menu))
         }
     }
 
@@ -2662,8 +2879,10 @@ struct ChatBubble: View {
             if !photos.isEmpty {
                 AssistantTrailingFlowLayout(spacing: 8) {
                     ForEach(photos, id: \.id) { photo in
-                        AssistantSentPhoto(attachment: photo, images: sendFlight?.images)
+                        AssistantSentPhoto(source: .stored(photo), images: sendFlight?.images)
                             .assistantSendDestination(.attachment(photo.id), coordinator: sendFlight)
+                            .modifier(ChatBubbleMenu(cornerRadius: AssistantMotionComposerMetrics.sentPhotoRadius,
+                                                     style: .continuous, menu: menu))
                     }
                 }
             }
@@ -2673,21 +2892,19 @@ struct ChatBubble: View {
                         attachmentView(attachment)
                     }
                     if !message.text.isEmpty {
-                        Text(message.text)
-                            .font(.body)
-                            .textSelection(.enabled)
+                        AssistantBubbleText(text: message.text, isUser: true)
                             .assistantSendDestination(.text(messageID: message.id), coordinator: sendFlight)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .assistantBubbleInsets()
                 .background {
                     if showsFill {
                         Color.clear
-                            .glassEffect(.regular.tint(.blue.opacity(0.35)), in: .rect(cornerRadius: 20))
+                            .glassEffect(.regular.tint(.blue.opacity(0.35)), in: .rect(cornerRadius: AssistantBubbleStyle.radius))
                             .transition(.opacity)
                     }
                 }
+                .modifier(ChatBubbleMenu(cornerRadius: AssistantBubbleStyle.radius, menu: menu))
                 .animation(.easeOut(duration: AssistantSendPath.duration * 0.3), value: showsFill)
             }
         }
@@ -2699,15 +2916,7 @@ struct ChatBubble: View {
                 attachmentView(attachment)
             }
             if !message.text.isEmpty {
-                if message.role == .user {
-                    Text(message.text)
-                        .font(.body)
-                        .textSelection(.enabled)
-                } else {
-                    Text(Self.markdown(message.text))
-                        .font(.body)
-                        .textSelection(.enabled)
-                }
+                AssistantBubbleText(text: message.text, isUser: message.role == .user)
             }
             if message.role == .model, !message.sourceCitations.isEmpty {
                 citationLinks

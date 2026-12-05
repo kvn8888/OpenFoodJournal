@@ -16,7 +16,7 @@ struct SettingsHubDestination: View {
         switch route {
         case .environment: SettingsHubEnvironmentPage()
         case .appearance: SettingsHubAppearancePage()
-        case .journalBackground: JournalBackgroundEditor()
+        case .journalBackground: JournalBackgroundPresetsPage()
         case .goalsMeals: SettingsHubGoalsMealsPage()
         case .micronutrientGoals: MicronutrientGoalsPage()
         case .ai: SettingsHubAIPage()
@@ -43,6 +43,7 @@ struct SettingsHubDestination: View {
 
 #if PREVIEW
 private struct PreviewSampleJournalModule: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(\.modelContext) private var context
     @State private var available = false
     @State private var message: String?
@@ -53,7 +54,7 @@ private struct PreviewSampleJournalModule: View {
                 do {
                     let added = try PreviewSampleJournal.addIfEmpty(to: context)
                     available = false
-                    message = added ? "Sample meals are ready in Journal, History, and Saved Foods." : "This Preview app already contains data."
+                    message = added ? "Sample meals are ready in Journal, History, and \(foodCollectionName.title)." : "This Preview app already contains data."
                 } catch {
                     message = "Couldn’t add the sample journal. Try again."
                 }
@@ -93,6 +94,7 @@ struct SettingsHubEnvironmentPage: View {
                 identifierField("iCloud container", MacrosApp.cloudKitContainerIdentifier)
             }
             #if PREVIEW
+            PreviewICloudEventModule()
             PreviewSampleJournalModule()
             #endif
             if environment == .preview {
@@ -119,7 +121,10 @@ struct SettingsHubEnvironmentPage: View {
                 .font(.system(.subheadline, design: .monospaced))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .settingsHubFieldStyle()
+                .padding(.horizontal, OFJSpace.s14)
+                .padding(.vertical, 11)
+                .frame(minHeight: 44)
+                .background(SettingsHubColor.fill, in: .rect(cornerRadius: SettingsHubMetrics.fieldRadius))
         }
         .padding(.horizontal, SettingsHubMetrics.rowHorizontalPadding)
         .padding(.top, 12)
@@ -131,9 +136,12 @@ struct SettingsHubEnvironmentPage: View {
 // MARK: - Appearance
 
 struct SettingsHubAppearancePage: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Environment(\.journalPalette) private var palette
     @AppStorage(OFJAccentTheme.storageKey) private var accentThemeRawValue = OFJAccentTheme.defaultTheme.rawValue
+    @AppStorage(LogFoodArtworkLayout.manualResizeKey) private var manualArtworkResize = false
+    @AppStorage(FoodCollectionName.usePantryKey) private var usePantry = FoodCollectionName.defaultUsePantry
     @AppStorage(JournalAppearanceSettings.showFoodImagesKey) private var showFoodImages = JournalAppearanceSettings.defaultShowFoodImages
 
     var body: some View {
@@ -171,20 +179,28 @@ struct SettingsHubAppearancePage: View {
                 }
             }
 
+            SettingsHubModule("Log Food", footer: "Larger food images open expanded. Turn this on to switch sizes by tapping the image or name.") {
+                SettingsHubToggleRow(icon: .image, title: "Tap to resize food artwork", isOn: $manualArtworkResize, identifier: "settings.hub.artwork-resize")
+            }
+
+            SettingsHubModule("Collection name", footer: "Changes the collection name on this device. Your saved foods stay the same.") {
+                SettingsHubToggleRow(icon: .foodBank, title: "Use Pantry instead of Saved Foods", isOn: $usePantry, identifier: "settings.hub.use-pantry")
+            }
+
             SettingsHubModule(
                 "Journal",
-                footer: "Shows images from Saved Foods beside journal entries without generating images or making AI requests."
+                footer: "Shows images from \(foodCollectionName.title) beside journal entries without generating images or making AI requests."
             ) {
                 SettingsHubNavigationRow(
                     icon: .journal,
                     title: "Background gradient",
-                    subtitle: "\(paletteSummary) · Follows calorie progress",
+                    subtitle: paletteSummary,
                     route: .journalBackground,
                     identifier: "settings.hub.journal-background"
                 ) {
                     SettingsHubPaletteChip(palette: palette)
                 }
-                .accessibilityHint("Glow behind your day that follows calorie progress")
+                .accessibilityHint("Choose an appearance preset or customize gradient colors")
                 SettingsHubToggleRow(icon: .image, title: "Show food images", isOn: $showFoodImages, identifier: "settings.hub.show-food-images")
                     .onChange(of: showFoodImages) { tursoMirror.scheduleMirror(reason: "journal-image-appearance") }
             }
@@ -192,7 +208,7 @@ struct SettingsHubAppearancePage: View {
     }
 
     private var paletteSummary: String {
-        palette.strength == 0 ? "Off" : palette == JournalPalette() ? "Default" : "Custom"
+        JournalGradientPreset.displayName(for: palette)
     }
 }
 
@@ -323,7 +339,7 @@ private struct SettingsHubGoalField: View {
                 .frame(width: 84 - 28)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(SettingsHubColor.fill, in: .rect(cornerRadius: SettingsHubMetrics.fieldRadius, style: .continuous))
+                .ofjFieldSurface(cornerRadius: SettingsHubMetrics.fieldRadius)
                 .accessibilityLabel(title)
                 .accessibilityValue("\(text) \(unit)")
             Text(unit)
@@ -353,20 +369,21 @@ private struct SettingsHubGoalField: View {
 // MARK: - Food Bank
 
 struct SettingsHubFoodBankPage: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
     @Environment(ScanService.self) private var scanService
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Query private var preferences: [Preferences]
     @Query private var savedFoods: [SavedFood]
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = false
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = FoodBankEmojiSettings.defaultEnabled
 
     var body: some View {
-        SettingsHubPage(title: "Saved Foods") {
+        SettingsHubPage(title: foodCollectionName.title) {
             SettingsHubModule("Suggestions") {
                 SettingsHubNavigationRow(
                     icon: .foodBank,
                     title: "Shelf recommendations",
-                    subtitle: "Good Fits at the top of Saved Foods",
+                    subtitle: "Good Fits at the top of \(foodCollectionName.title)",
                     value: (preferences.first?.shelfRecommendationsEnabled ?? true) ? "On" : "Off",
                     route: .shelf,
                     identifier: "settings.hub.shelf"
@@ -376,7 +393,7 @@ struct SettingsHubFoodBankPage: View {
                 "Food icons",
                 footer: "Newly saved foods get icons automatically when generation is on. You can generate missing icons for older foods."
             ) {
-                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons, identifier: "settings.food-icons.generate")
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         if autoGenerateFoodIcons && useGeneratedImages {
@@ -426,9 +443,9 @@ struct SettingsHubFoodIconsPage: View {
     @Environment(TursoMirrorService.self) private var tursoMirror
     @Environment(SettingsHubCredentialStatus.self) private var credentials
     @Query private var savedFoods: [SavedFood]
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = false
-    @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var imageProviderRawValue = FoodIconImageProvider.gemini.rawValue
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var autoGenerateFoodIcons = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedImages = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(AIProviderSettings.foodIconImageProviderKey) private var imageProviderRawValue = FoodIconImageProvider.automaticSelection
     @AppStorage(AIProviderSettings.assistantProviderKey) private var assistantProviderRawValue = ""
     @AppStorage(AIProviderSettings.openAICompatibleBaseURLKey) private var compatibleBaseURL = AIProviderSettings.defaultOpenAICompatibleBaseURL
     @AppStorage(AIProviderSettings.openAIImageModelKey) private var openAIImageModel = AIProviderSettings.defaultOpenAIImageModel
@@ -436,19 +453,20 @@ struct SettingsHubFoodIconsPage: View {
 
     var body: some View {
         SettingsHubPage(title: "Food Icons") {
-            SettingsHubModule(footer: "New items get icons automatically. Generate missing icons below to include older items.") {
-                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons)
+            SettingsHubModule(footer: "New foods get images when a supported API key is available. Automatic follows your configured provider; generate missing icons below for older foods.") {
+                SettingsHubToggleRow(icon: .assistant, title: "Generate food icons", isOn: $autoGenerateFoodIcons, identifier: "settings.food-icons.generate")
                     .onChange(of: autoGenerateFoodIcons) {
                         tursoMirror.scheduleMirror(reason: "food_emoji_setting_changed")
                         resumeIfNeeded()
                     }
-                SettingsHubToggleRow(icon: .image, title: "Use generated food images", isOn: $useGeneratedImages)
+                SettingsHubToggleRow(icon: .image, title: "Use generated food images", isOn: $useGeneratedImages, identifier: "settings.food-icons.images")
                     .onChange(of: useGeneratedImages) {
                         tursoMirror.scheduleMirror(reason: "food_icon_mode_changed")
                         resumeIfNeeded()
                     }
                 if useGeneratedImages {
-                    SettingsHubPickerRow(icon: .settings, title: "Image provider", selection: $imageProviderRawValue) {
+                    SettingsHubPickerRow(icon: .settings, title: "Image provider", selection: $imageProviderRawValue, identifier: "settings.food-icons.provider") {
+                        Text("Automatic").tag(FoodIconImageProvider.automaticSelection)
                         ForEach(FoodIconImageProvider.allCases) { provider in
                             Text(provider.displayName).tag(provider.rawValue)
                         }
@@ -463,6 +481,12 @@ struct SettingsHubFoodIconsPage: View {
                 SettingsHubModule("OpenAI images", iconRows: false) {
                     SettingsHubKeyStatusRow(credential: .openAI)
                     SettingsHubFieldRow(title: "Image model", text: $openAIImageModel, placeholder: AIProviderSettings.defaultOpenAIImageModel)
+                }
+            }
+            if useGeneratedImages && imageProvider == .gemini {
+                SettingsHubModule("Gemini images", iconRows: false) {
+                    SettingsHubKeyStatusRow(credential: .gemini)
+                    SettingsHubValueRow(icon: .image, title: "Image model", value: "Nano Banana 2 Lite")
                 }
             }
             if useGeneratedImages && imageProvider == .openAICompatible {
@@ -503,14 +527,17 @@ struct SettingsHubFoodIconsPage: View {
                 }
                 .disabled(!autoGenerateFoodIcons || !hasRequiredKey || scanService.isAssigningFoodEmojis || missingCount == 0)
                 if autoGenerateFoodIcons && !hasRequiredKey {
-                    SettingsHubNoteRow(icon: .key, text: "\(requiredCredential.displayName) API key required.", warning: true)
+                    SettingsHubNoteRow(icon: .key, text: "Add your AI provider’s API key in Settings.", warning: true)
                 }
             }
         }
     }
 
     private var imageProvider: FoodIconImageProvider {
-        FoodIconImageProvider(rawValue: imageProviderRawValue) ?? .gemini
+        FoodIconImageProvider.resolve(selection: imageProviderRawValue,
+                                      assistant: AssistantProvider(rawValue: assistantProviderRawValue) ?? AssistantProvider.stored()) {
+            credentials.isSaved(.init(iconImage: $0))
+        }
     }
 
     private var requiredCredential: SettingsHubCredential {
@@ -527,7 +554,7 @@ struct SettingsHubFoodIconsPage: View {
         case .openAI:
             return "OpenAI receives the food name and brand and bills your API account for image generation."
         case .gemini:
-            return "Gemini generates images with your API key. Icons are saved at 160 px."
+            return "Nano Banana 2 Lite generates icons using your Gemini API key."
         case .openAICompatible:
             return "Your image provider must support /images/generations. Icons are saved at 160 px."
         }
@@ -851,7 +878,7 @@ struct SettingsHubAboutPage: View {
     var body: some View {
         SettingsHubPage(title: "About") {
             SettingsHubModule {
-                SettingsHubActionRow(icon: .about, title: "Show onboarding", tone: .standard) {
+                SettingsHubActionRow(icon: .about, title: "Show onboarding", tone: .standard, identifier: "settings.hub.about.onboarding") {
                     showOnboarding = true
                 }
                 SettingsHubActionRow(icon: .whatsNew, title: "What’s New", tone: .standard, identifier: "settings.hub.about.whats-new") {

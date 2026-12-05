@@ -9,6 +9,8 @@ import SwiftData
 import UIKit
 
 struct FoodBankView: View {
+    @Environment(\.closeFoodBrowsersForAssistant) private var closeFoodBrowsersForAssistant
+    @Environment(\.foodCollectionName) private var foodCollectionName
     // ── Environment ───────────────────────────────────────────────
     @Environment(\.modelContext) private var modelContext
     @Environment(NutritionStore.self) private var nutritionStore
@@ -34,8 +36,8 @@ struct FoodBankView: View {
     @State private var areShelfSuggestionsExpanded = true
     /// iPad wide layout only: the food shown in the adjacent preview pane.
     @State private var previewFoodID: UUID?
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = false
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) private var foodIconGenerationEnabled = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedFoodIconImages = FoodBankEmojiSettings.defaultEnabled
 
     // ── Computed: filter + sort the foods based on search text ────
     // Filters by name and brand (case-insensitive) so users can quickly find a food.
@@ -58,7 +60,7 @@ struct FoodBankView: View {
 
         switch sortOrder {
         case .lastUsed:
-            return filtered.sorted { $0.lastUsedAt > $1.lastUsedAt }
+            return filtered.sorted { SavedFood.isMoreRecentlyUsed($0, $1) }
         case .newest:
             return filtered.sorted { $0.createdAt > $1.createdAt }
         case .alphabetical:
@@ -121,8 +123,8 @@ struct FoodBankView: View {
                     foodList(previewedFoodID: nil)
                 }
             }
-            .navigationTitle("Saved Foods")
-            .searchable(text: $searchText, prompt: "Search saved foods")
+            .navigationTitle(foodCollectionName.title)
+            .searchable(text: $searchText, prompt: foodCollectionName.searchPrompt)
             .toolbar {
                 // "+" menu for adding new foods — to the left of the sort button
                 ToolbarItem(placement: .topBarTrailing) {
@@ -158,7 +160,7 @@ struct FoodBankView: View {
                 } else if food.kind == .composite {
                     CompositeFoodBuilderView(food: food)
                 } else {
-                    EditFoodSheet(food: food)
+                    LogFoodSheet(food: food, logDate: logDate, startsEditing: true)
                 }
             }
             // Sheets launched from the "+" menu.
@@ -174,6 +176,10 @@ struct FoodBankView: View {
                     ManualEntryView(defaultDate: logDate)
                 case .archive:
                     FoodBankArchiveView(logDate: logDate)
+                        .environment(\.closeFoodBrowsersForAssistant, {
+                            addSheet = nil
+                            closeFoodBrowsersForAssistant()
+                        })
                 case .brandManager:
                     FoodBankBrandManagerView(foods: allFoods) { source, target in
                         if selectedBrandFilter == .brand(source) {
@@ -345,7 +351,7 @@ struct FoodBankView: View {
                 }
             }
         }
-        // Trailing swipe (left) — archive/unarchive plus edit; delete lives inside EditFoodSheet.
+        // Trailing swipe (left) — archive/unarchive plus edit; delete lives inside the inline Log Food editor.
         .swipeActions(edge: .trailing) {
             if food.isArchivedInFoodBank {
                 Button {
@@ -387,7 +393,7 @@ struct FoodBankView: View {
     /// Guides the user on how to save foods from scans or manual entries.
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("No Saved Foods", systemImage: "refrigerator")
+            Label(foodCollectionName.emptyTitle, systemImage: "refrigerator")
         } description: {
             Text("Foods you save from scans or manual entries will appear here for quick re-logging.")
         }
@@ -464,6 +470,8 @@ struct FoodBankView: View {
         } label: {
             Image(systemName: "plus")
         }
+        .accessibilityLabel("Add saved food")
+        .accessibilityIdentifier("saved-foods.menu.add")
     }
 
     private func foodIconActionTitle(for food: SavedFood) -> String {
@@ -508,6 +516,8 @@ struct FoodBankView: View {
                   ? "line.3.horizontal.decrease.circle"
                   : "line.3.horizontal.decrease.circle.fill")
         }
+        .accessibilityLabel("Filter by brand")
+        .accessibilityIdentifier("saved-foods.menu.brand")
     }
 
     // MARK: - Sort Menu
@@ -524,6 +534,8 @@ struct FoodBankView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
         }
+        .accessibilityLabel("Sort saved foods")
+        .accessibilityIdentifier("saved-foods.menu.sort")
     }
 
     private var resultSummaryRow: some View {
@@ -625,7 +637,7 @@ private enum FoodBankLogSelection: Identifiable {
 private struct ShelfSuggestionRow: View {
     let food: SavedFood
     let recommendation: ShelfRecommendation
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = false
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) private var useGeneratedIconImages = FoodBankEmojiSettings.defaultEnabled
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -951,6 +963,7 @@ private struct FoodBankBrandManagerView: View {
                         }
 
                         TextField("Target brand", text: $targetBrand)
+                            .ofjEditableField()
                             .textInputAutocapitalization(.words)
                     }
 

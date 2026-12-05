@@ -131,7 +131,7 @@ struct CompleteContainerSheet: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(.quaternary, in: .rect(cornerRadius: 12))
+            .ofjFieldSurface(cornerRadius: OFJRadius.control)
 
             // Calculate button — validates and shows results
             Button("Calculate") {

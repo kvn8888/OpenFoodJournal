@@ -29,11 +29,26 @@ class ScreenshotExportTests(unittest.TestCase):
         (self.exported / "manifest.json").write_text(json.dumps([
             {"attachments": [{"suggestedHumanReadableName": name, "exportedFileName": filename}]}]))
 
+    def test_selects_the_matching_hardware_runtime_without_downgrading_ios(self):
+        runtime = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
+        duo = {"name": "iPhone Duo", "udid": "duo"}
+        available = {runtime: [], runtime + "-iPhone19-4": [duo], "iOS-27-1": [duo]}
+        self.assertEqual(screenshots.installed_destination(available, runtime, duo["name"]),
+                         (runtime + "-iPhone19-4", duo))
+        self.assertEqual(screenshots.installed_destination(available, runtime, "iPhone 18 Pro"),
+                         (runtime, None))
+
     def test_exports_named_png_and_dimensions(self):
         self.manifest()
         result = screenshots.export_images(self.exported, self.output, ["journal"], "light")
         self.assertEqual(result[0]["file"], "journal-light.png")
         self.assertEqual((result[0]["width"], result[0]["height"]), (1, 1))
+
+    def test_exports_add_angle_route(self):
+        selected = screenshots.screen_selections("scan-add-angle")
+        self.manifest("ofj--scan-add-angle--dark.png")
+        result = screenshots.export_images(self.exported, self.output, selected, "dark")
+        self.assertEqual(result[0]["file"], "scan-add-angle-dark.png")
 
     def test_missing_requested_screen_fails(self):
         self.manifest()
@@ -61,6 +76,23 @@ class ScreenshotExportTests(unittest.TestCase):
         self.assertEqual(screenshots.pr_screens([sheet, "docs/screenshots.md"]), "whats-new,whats-new-previous")
         self.assertEqual(screenshots.pr_screens([sheet, "OpenFoodJournal/ContentView.swift"]), "all")
         self.assertEqual(screenshots.pr_screens(["docs/screenshots.md"]), "all")
+
+    def test_journal_interactions_are_explicit_and_exportable(self):
+        self.assertEqual(screenshots.screen_selections("all"), list(screenshots.SCREENS))
+        self.assertTrue(set(screenshots.INTERACTION_SCREENS).isdisjoint(screenshots.SCREENS))
+        for screen in screenshots.INTERACTION_SCREENS:
+            self.assertEqual(screenshots.screen_selections(screen), [screen])
+            self.manifest(f"ofj--{screen}--dark.png")
+            exported = screenshots.export_images(self.exported, self.output, [screen], "dark")
+            self.assertEqual(exported[0]["file"], f"{screen}-dark.png")
+
+    def test_temporary_proof_requires_both_dedicated_ui_tests(self):
+        self.assertEqual(screenshots.selected_tests(screenshots.screen_selections("all")),
+                         (screenshots.GALLERY_TEST,))
+        for screen in screenshots.TEMPORARY_ROUTES:
+            selected = screenshots.screen_selections(f"assistant,{screen}")
+            self.assertEqual(screenshots.selected_tests(selected),
+                             (screenshots.GALLERY_TEST, *screenshots.TEMPORARY_TESTS))
 
     def test_input_selection_rejects_unknown_and_duplicate_values(self):
         for value in ["", "journal,journal", "../secret", "journal; echo nope"]:

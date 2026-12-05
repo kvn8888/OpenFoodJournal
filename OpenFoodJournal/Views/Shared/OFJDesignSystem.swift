@@ -114,10 +114,16 @@ enum OFJColor {
 
         func backgroundGradientColors(for scheme: ColorScheme, palette: JournalPalette = JournalPalette()) -> [Color] {
             let dark = scheme == .dark
-            let opacity: (Double, Double) = switch self {
-            case .belowGoal, .approachingGoal: dark ? (0.20, 0.20) : (0.13, 0.08)
-            case .goalMet: dark ? (0.20, 0.10) : (0.14, 0.05)
-            case .overGoal: dark ? (0.20, 0.15) : (0.15, 0.10)
+            let opacity: (Double, Double)
+            if JournalGradientPreset.usesUniformGlow(palette) {
+                // New aesthetic presets do not vary by how much was logged.
+                opacity = dark ? (0.20, 0.14) : (0.14, 0.08)
+            } else {
+                opacity = switch self {
+                case .belowGoal, .approachingGoal: dark ? (0.20, 0.20) : (0.13, 0.08)
+                case .goalMet: dark ? (0.20, 0.10) : (0.14, 0.05)
+                case .overGoal: dark ? (0.20, 0.15) : (0.15, 0.10)
+                }
             }
             let strength = Double(palette.strength) / 100
             return [
@@ -231,6 +237,47 @@ enum OFJRadius {
     static let compactCard: CGFloat = 16
     static let control: CGFloat = 12
     static let badge: CGFloat = 8
+}
+
+/// The visible surface for ordinary app-owned inputs. Compound controls apply
+/// it around their existing content so the editing area keeps one outline.
+private struct OFJEditableFieldSurface: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    let cornerRadius: CGFloat
+
+    private var outline: Color {
+        if contrast == .increased { return Color(uiColor: .label).opacity(0.7) }
+        if colorScheme == .dark { return Color(uiColor: .separator).opacity(0.55) }
+        return Color(uiColor: .label).opacity(0.15)
+    }
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay {
+                shape.strokeBorder(outline, lineWidth: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
+extension View {
+    /// For fields inside forms and cards that already provide their own insets.
+    func ofjFieldSurface(cornerRadius: CGFloat = OFJRadius.badge) -> some View {
+        modifier(OFJEditableFieldSurface(cornerRadius: cornerRadius))
+    }
+
+    /// A standalone editable field with standard content insets.
+    func ofjEditableField() -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, OFJSpace.s8)
+            .padding(.vertical, OFJSpace.s4)
+            .ofjFieldSurface()
+    }
 }
 
 /// Semantic typography roles. System text styles remain the default so Dynamic
@@ -400,6 +447,7 @@ extension View {
 
 /// Shared geometry for list-backed screens and tappable controls.
 enum OFJLayout {
+    static let primaryPillHeight: CGFloat = 54
     // Three 40pt circles overlapped by 5pt, now expressed as a smooth pill.
     static let journalMacroDiameter: CGFloat = 40
     static let journalMacroOverlap: CGFloat = 5

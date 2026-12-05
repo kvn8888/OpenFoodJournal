@@ -10,11 +10,12 @@ import SwiftData
 
 /// Reads the current provider choices that decide which keys are in use.
 private struct SettingsHubAIChoices: DynamicProperty {
+    @Environment(SettingsHubCredentialStatus.self) private var credentials
     @AppStorage(AIProviderSettings.assistantProviderKey) var assistantRawValue = ""
     @AppStorage(AIProviderSettings.assistantResearchProviderKey) var researchRawValue = AssistantResearchProvider.modelProvider.rawValue
-    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) var autoGenerateFoodIcons = false
-    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) var useGeneratedImages = false
-    @AppStorage(AIProviderSettings.foodIconImageProviderKey) var imageProviderRawValue = FoodIconImageProvider.gemini.rawValue
+    @AppStorage(FoodBankEmojiSettings.autoGenerateKey) var autoGenerateFoodIcons = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(FoodBankEmojiSettings.useGeneratedIconImagesKey) var useGeneratedImages = FoodBankEmojiSettings.defaultEnabled
+    @AppStorage(AIProviderSettings.foodIconImageProviderKey) var imageProviderRawValue = FoodIconImageProvider.automaticSelection
 
     var usage: SettingsHubAIUsage {
         SettingsHubAIUsage(
@@ -22,7 +23,11 @@ private struct SettingsHubAIChoices: DynamicProperty {
             research: AssistantResearchProvider(rawValue: researchRawValue) ?? .modelProvider,
             iconGenerationEnabled: autoGenerateFoodIcons,
             usesGeneratedImages: useGeneratedImages,
-            iconImageProvider: FoodIconImageProvider(rawValue: imageProviderRawValue) ?? .gemini
+            iconImageProvider: FoodIconImageProvider.resolve(
+                selection: imageProviderRawValue,
+                assistant: AssistantProvider(rawValue: assistantRawValue) ?? AssistantProvider.stored(),
+                hasKey: { credentials.isSaved(.init(iconImage: $0)) }
+            )
         )
     }
 }
@@ -115,6 +120,8 @@ struct SettingsHubKeyStatusRow: View {
 // MARK: - Assistant
 
 struct SettingsHubAssistantPage: View {
+    @Environment(ScanService.self) private var scanService
+    @AppStorage(AssistantComposerMenuExperiment.storageKey) private var menuExperimentRawValue = AssistantComposerMenuExperiment.custom.rawValue
     @AppStorage(AIProviderSettings.assistantProviderKey) private var providerRawValue = ""
     @AppStorage(ChatModelPreference.storageKey) private var tierRawValue = ChatModelPreference.fast.rawValue
     @AppStorage(AIProviderSettings.chatContextBudgetKey) private var contextRawValue = ChatContextBudget.balanced.rawValue
@@ -214,6 +221,16 @@ struct SettingsHubAssistantPage: View {
                 }
             }
 
+            if OFJBuildEnvironment.current != .release {
+                SettingsHubModule("Composer menu experiment", footer: "Preview comparison only. The current custom morph remains the default. Compare system menus and matched-source modifier orders on iOS 27. The matched-source variants use the custom fallback on iOS 26.") {
+                    SettingsHubPickerRow(icon: .settings, title: "Menu presentation", selection: $menuExperimentRawValue, identifier: "settings.assistant.menu-experiment") {
+                        ForEach(AssistantComposerMenuExperiment.allCases) { variant in
+                            Text(variant.title).tag(variant.rawValue)
+                        }
+                    }
+                }
+            }
+
             if AssistantSavedPromptsFeature.isEnabled() {
                 SettingsHubModule("Instructions & prompts") {
                     SettingsHubNavigationRow(
@@ -237,6 +254,7 @@ struct SettingsHubAssistantPage: View {
         .onAppear {
             if providerRawValue.isEmpty { providerRawValue = AssistantProvider.stored().rawValue }
         }
+        .onChange(of: providerRawValue) { scanService.resumeQueuedFoodIconImageGeneration() }
     }
 
     private var provider: AssistantProvider {
@@ -544,7 +562,7 @@ struct SettingsHubKeyPage: View {
                         .focused($fieldFocused)
                         .submitLabel(.done)
                         .onSubmit(save)
-                        .settingsHubFieldStyle()
+                        .settingsHubEditableField()
                         .accessibilityIdentifier("settings.hub.key-input")
                     HStack(spacing: 8) {
                         Button("Save", action: save)
@@ -588,9 +606,6 @@ struct SettingsHubKeyPage: View {
         fieldFocused = false
         // Same follow-up as production Settings: a newly available image key
         // resumes Food Bank image generation that was waiting for it.
-        let usage = choices.usage
-        if usage.iconGenerationEnabled && usage.usesGeneratedImages && usage.iconCredential == credential {
-            scanService.resumeQueuedFoodIconImageGeneration()
-        }
+        scanService.resumeQueuedFoodIconImageGeneration()
     }
 }

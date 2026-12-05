@@ -1,8 +1,11 @@
 #!/bin/bash
 
 set -euo pipefail
+bash .github/scripts/test-app-change-scope.sh
 
 python3 .github/scripts/test-preview-validation-reuse.py
+python3 .github/scripts/test-xcode-cloud-checks.py
+python3 .github/scripts/test-preview-uat-notes.py
 
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "${fixture_root}"' EXIT
@@ -65,6 +68,27 @@ for workflow in \
 do
   if ! grep -Fq "DEVELOPER_DIR: ${developer_dir}" "${workflow}"; then
     echo "${workflow} does not select configured ${required_xcode_version} (${required_xcode_build})." >&2
+    exit 1
+  fi
+done
+
+# GitHub validates permissions for every job in a called workflow at startup,
+# including the Apple check reader when its PR-only condition is false.
+for workflow in .github/workflows/{testflight,app-store}.yml; do
+  awk '
+    /^  cloud-ci:$/ { caller = 1; next }
+    /^  [^ ]/ { caller = 0 }
+    caller && /^      checks: read$/ { checks = 1 }
+    caller && /^      contents: read$/ { contents = 1 }
+    END { exit !(checks && contents) }
+  ' "$workflow" || { echo "Missing validation caller permissions in $workflow" >&2; exit 1; }
+done
+
+# Host-only signing must not restore widget profiles or provisioning.
+for workflow in .github/workflows/testflight.yml .github/workflows/app-store.yml; do
+  grep -Fq 'OFJ_APP_PROFILE_NAME=${OFJ_PROFILE_NAME}' "${workflow}"
+  if grep -Eq 'OFJ_WIDGET_|APPLE_WIDGET_|\.widgets' "${workflow}"; then
+    echo "${workflow} unexpectedly uses widget signing." >&2
     exit 1
   fi
 done
@@ -217,13 +241,19 @@ mkdir -p \
 cp .github/scripts/validate-release-notes.sh "${promotion_repo}/.github/scripts/"
 cp .github/scripts/prepare-github-app-store-release.sh "${promotion_repo}/.github/scripts/"
 cp .github/scripts/verify-promotion.sh "${promotion_repo}/.github/scripts/"
+cp .github/scripts/verify-external-testflight.sh "${promotion_repo}/.github/scripts/"
 cat > "${promotion_repo}/ci/release-config.json" <<'EOF'
 {
   "appStoreAppID": "6761086648",
   "bundleIdentifier": "k3vnc.OpenFoodJournal",
   "cloudKitContainerIdentifier": "iCloud.k3vnc.OpenFoodJournal",
   "publicReleaseTagPrefix": "v",
+  "releaseCandidateTagPrefix": "release-rc/",
+  "testFlightTagPrefix": "testflight/",
+  "testFlightGroupID": "internal",
+  "externalTestFlightGroupID": "external",
   "preview": {
+    "tagPrefix": "preview/",
     "appStoreAppID": "9999999999",
     "bundleIdentifier": "k3vnc.OpenFoodJournal.preview",
     "cloudKitContainerIdentifier": "iCloud.k3vnc.OpenFoodJournal.preview",
@@ -348,6 +378,26 @@ grep -qx "${fixture_whats_new}#whats-new.txt" "${fake_gh_capture}"
     "${fixture_whats_new}" >/dev/null
 )
 
+# External promotion accepts the immutable production RC but never Preview.
+(
+  cd "${promotion_repo}"
+  bash .github/scripts/verify-external-testflight.sh release-rc/1.6-1 "${prod_rc_manifest}"
+  if bash .github/scripts/verify-external-testflight.sh preview/1.6-1 "${preview_manifest}"; then
+    echo "Internal-only Preview unexpectedly passed external verification." >&2
+    exit 1
+  fi
+  jq '.sourcePreviewTag = "preview/1.6-999"' "${prod_rc_manifest}" > "${prod_rc_manifest}.bad-source"
+  if bash .github/scripts/verify-external-testflight.sh release-rc/1.6-1 "${prod_rc_manifest}.bad-source"; then
+    echo "Production RC with an unknown Preview source passed external verification." >&2
+    exit 1
+  fi
+  jq '.cloudKitContainerIdentifier = "iCloud.k3vnc.OpenFoodJournal.preview"' "${prod_rc_manifest}" > "${prod_rc_manifest}.wrong-container"
+  if bash .github/scripts/verify-external-testflight.sh release-rc/1.6-1 "${prod_rc_manifest}.wrong-container"; then
+    echo "Production RC with Preview CloudKit passed external verification." >&2
+    exit 1
+  fi
+)
+
 # Reject cross-kind promotion (e.g., passing Preview manifest as production RC).
 if (
   cd "${promotion_repo}"
@@ -389,6 +439,36 @@ if (
   exit 1
 fi
 
+# New immutable release tags must carry their exact CloudKit schema receipt.
+(
+  cd "${promotion_repo}"
+  mkdir -p ci/cloudkit
+  printf '%s\n' 'schema fixture' > ci/cloudkit/schema.ckdb
+  git add ci/cloudkit/schema.ckdb
+  git commit -qm 'schema evidence fixture'
+  git tag release-rc/1.6-2
+  commit="$(git rev-parse HEAD)"
+  schema_sha="$(shasum -a 256 ci/cloudkit/schema.ckdb | awk '{print $1}')"
+  jq --arg commit "$commit" --arg sha "$schema_sha" '
+    .commitSHA = $commit | .buildNumber = "2" |
+    .cloudKitSchema = {schemaSHA256: $sha, exportSHA256: $sha,
+      container: .cloudKitContainerIdentifier, environment: "production",
+      commitSHA: $commit, verifiedAt: "2026-12-04T00:00:00Z", result: "compatible"}
+  ' "${prod_rc_manifest}" > "${prod_rc_manifest}.receipt"
+  bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.receipt" "${fixture_whats_new}"
+  jq 'del(.cloudKitSchema)' "${prod_rc_manifest}.receipt" > "${prod_rc_manifest}.no-receipt"
+  if bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.no-receipt" "${fixture_whats_new}"; then
+    echo "New RC without schema receipt unexpectedly passed." >&2; exit 1
+  fi
+  jq '.cloudKitSchema.container = "wrong-container"' "${prod_rc_manifest}.receipt" > "${prod_rc_manifest}.wrong-receipt"
+  if bash .github/scripts/verify-promotion.sh --kind production-rc release-rc/1.6-2 \
+    "${prod_rc_manifest}.wrong-receipt" "${fixture_whats_new}"; then
+    echo "Wrong-container receipt unexpectedly passed." >&2; exit 1
+  fi
+)
+
 # Verify verify-signed-ipa.sh with a real ad-hoc signed .app fixture.
 ipa_stage="${fixture_root}/ipa-fixture"
 app_dir="${ipa_stage}/Payload/OFJPreview.app"
@@ -407,6 +487,10 @@ cat > "${app_dir}/Info.plist" <<'EOF'
   <string>OFJPreview</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.6.1</string>
+  <key>CFBundleVersion</key>
+  <string>28</string>
 </dict>
 </plist>
 EOF
@@ -461,5 +545,36 @@ then
   echo "IPA with preview CloudKit unexpectedly matched production CloudKit expectation." >&2
   exit 1
 fi
+
+
+# A previously embedded widget must not survive removal.
+widget_dir="${app_dir}/PlugIns/OpenFoodJournalWidgets.appex"
+mkdir -p "${widget_dir}"
+cp /bin/echo "${widget_dir}/OpenFoodJournalWidgets"
+cat > "${widget_dir}/Info.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>k3vnc.OpenFoodJournal.preview.widgets</string>
+  <key>CFBundleExecutable</key><string>OpenFoodJournalWidgets</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleShortVersionString</key><string>1.6.1</string>
+  <key>CFBundleVersion</key><string>28</string>
+  <key>NSExtension</key>
+  <dict><key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string></dict>
+</dict>
+</plist>
+EOF
+codesign --force --sign - "${widget_dir}" >/dev/null 2>&1
+codesign --force --sign - --entitlements "${ipa_stage}/entitlements.plist" "${app_dir}" >/dev/null 2>&1
+stale_ipa="${fixture_root}/OFJPreviewWithStaleExtension.ipa"
+(cd "${ipa_stage}" && zip -qr "${stale_ipa}" Payload)
+if bash .github/scripts/verify-signed-ipa.sh "${stale_ipa}" \
+  k3vnc.OpenFoodJournal.preview 83B48K23H4 iCloud.k3vnc.OpenFoodJournal.preview "OFJ Preview" > "${fixture_root}/extension-verification.log" 2>&1; then
+  echo "IPA unexpectedly accepted a stale embedded extension." >&2
+  exit 1
+fi
+grep -Fq "IPA contains an unexpected, unverified extension." "${fixture_root}/extension-verification.log"
 
 echo "Release workflow contract tests passed."

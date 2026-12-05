@@ -9,13 +9,37 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
+import time
 import subprocess
 import sys
 
 SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
            "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
+           "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient", "settings-onboarding-weight-loss", "settings-food-icons",
            "whats-new", "whats-new-previous")
-DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
+# These routes exercise native interactions; keep the default gallery unchanged.
+INTERACTION_SCREENS = ("log-food-art-high", "log-food-art-high-edit", "log-food-art-legacy", "log-food-art-emoji", "settings-food-artwork",
+                       "assistant-column", "settings-about", "container-list", "container-list-accent", "container-start", "container-weigh", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
+                       "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
+                       "journal-nutrition", "journal-nutrition-return",
+                       "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe",
+                       "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast", "log-food-micronutrients", "log-food-expanded-editor",
+                       "log-food-discard-menu", "log-food-delete-menu")
+DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPhone Duo", "iPad Pro 13-inch (M5)")
+
+GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
+TEMPORARY_ROUTES = {"assistant-temporary-inline", "assistant-temporary-inline-reply"}
+TEMPORARY_TESTS = (
+    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryChatEndsWithoutCreatingHistory",
+    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryDraftClearsOnBackground",
+)
+
+
+def selected_tests(screens):
+    # Opt-in Temporary Chat proof combines the standard PNG route with its
+    # two dedicated UI regressions; other galleries remain one test.
+    return (GALLERY_TEST, *TEMPORARY_TESTS) if TEMPORARY_ROUTES.intersection(screens) else (GALLERY_TEST,)
 
 
 def selections(value, allowed):
@@ -23,6 +47,11 @@ def selections(value, allowed):
     if not result or any(part not in allowed for part in result) or len(result) != len(set(result)):
         raise ValueError(f"Choose all or unique values from: {', '.join(allowed)}")
     return result
+
+
+def screen_selections(value):
+    # Interaction evidence is intentionally absent from the standard "all".
+    return list(SCREENS) if value == "all" else selections(value, SCREENS + INTERACTION_SCREENS)
 
 
 def pr_screens(paths):
@@ -67,6 +96,46 @@ def export_images(export_root, output, selected, appearance):
     return records
 
 
+def record_video(output, diagnostics, identifier, theme, capture):
+    """Record the real booted fixture simulator; finalize the movie on SIGINT."""
+    destination = output / f"native-motion-{theme}.mp4"
+    log = diagnostics / f"recording-{theme}.log"
+    with log.open("w") as stream:
+        recorder = subprocess.Popen(
+            ["xcrun", "simctl", "io", identifier, "recordVideo", "--codec=h264", str(destination)],
+            stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            # Let CoreSimulator start recording before the app interaction.
+            time.sleep(1)
+            if recorder.poll() is not None:
+                raise RuntimeError(f"Unable to start the {theme} native recording")
+            return capture()
+        finally:
+            if recorder.poll() is None:
+                recorder.send_signal(signal.SIGINT)
+                try:
+                    recorder.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    recorder.kill()
+                    recorder.wait(timeout=10)
+                    raise RuntimeError(f"Unable to finalize the {theme} native recording")
+            if not destination.is_file() or destination.stat().st_size < 12:
+                raise RuntimeError(f"No {theme} native recording; inspect {log.name}")
+            with destination.open("rb") as media:
+                if b"ftyp" not in media.read(32):
+                    raise RuntimeError(f"Invalid {theme} recording file")
+
+
+def video_record(output, theme):
+    destination = output / f"native-motion-{theme}.mp4"
+    digest = hashlib.sha256()
+    with destination.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"file": destination.name, "appearance": theme,
+            "bytes": destination.stat().st_size, "sha256": digest.hexdigest()}
+
+
 def write_gallery(output, manifest):
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     cards = "\n".join(
@@ -77,6 +146,11 @@ def write_gallery(output, manifest):
         f'· {item["width"]} × {item["height"]}</figcaption></figure>'
         for item in manifest["images"]
     )
+    videos = "\n".join(
+        f'<figure><video controls preload="metadata" src="{html.escape(movie["file"])}"></video>'
+        f'<figcaption>Native simulator recording · {html.escape(movie["appearance"])}</figcaption></figure>'
+        for movie in manifest.get("videos", [])
+    )
     status = "Complete" if manifest["complete"] else "Incomplete — inspect CI diagnostics"
     page = f'''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -84,37 +158,53 @@ def write_gallery(output, manifest):
 body{{font:16px system-ui;margin:32px;background:#f5f5f7;color:#171719}}
 main{{max-width:1440px;margin:auto}}h1{{margin-bottom:8px}}p{{color:#555}}
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}}
-figure{{margin:0}}img{{display:block;width:100%;height:auto;border-radius:20px}}
+figure{{margin:0}}img,video{{display:block;width:100%;height:auto;border-radius:20px}}
 figcaption{{padding:12px 0;font-size:14px}}code{{overflow-wrap:anywhere}}</style>
 <main><h1>OpenFoodJournal screenshots</h1><p>{status}. Synthetic test data; no personal records.</p>
 <p>{html.escape(manifest.get("device", ""))} · Fixed date: August 12, 2026 · en_US · Large text</p>
-<p>Source: <code>{html.escape(manifest["commit"])}</code></p><div class="grid">{cards}</div></main></html>'''
+<p>Source: <code>{html.escape(manifest["commit"])}</code></p><div class="grid">{cards}</div><section class="grid">{videos}</section></main></html>'''
     (output / "index.html").write_text(page)
 
 
+def installed_destination(devices_by_runtime, sdk_runtime, name):
+    # Some devices ship in a hardware-specific runtime for the same iOS SDK.
+    variants = sorted(key for key in devices_by_runtime if key.startswith(sdk_runtime + "-"))
+    for runtime in [sdk_runtime, *variants]:
+        for device in devices_by_runtime.get(runtime, []):
+            if device["name"] == name:
+                return runtime, device
+    return sdk_runtime, None
+
+
 def main():
-    selected = selections(os.environ.get("SCREENSHOT_SCREENS", "all"), SCREENS)
+    selected = screen_selections(os.environ.get("SCREENSHOT_SCREENS", "all"))
     appearance = os.environ.get("SCREENSHOT_APPEARANCE", "both")
     if appearance not in ("both", "light", "dark"):
         raise ValueError("Appearance must be both, light, or dark")
     appearances = ["light", "dark"] if appearance == "both" else [appearance]
+    record = os.environ.get("SCREENSHOT_RECORD_VIDEO", "false").lower() in ("1", "true")
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
-    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new")) for s in selected):
-        raise ValueError("Select Settings or What’s New routes for an iPad capture")
+    if device_name.startswith("iPad") and any(not (s.startswith(("settings", "log-food-art-")) or s.startswith("whats-new") or s in ("scan-add-angle", "log-food", "log-food-discard-menu", "log-food-delete-menu", "log-food-expanded-editor", "assistant", "assistant-column",
+            "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe")) for s in selected):
+        raise ValueError("Select Settings, What’s New, Assistant, Log Food or scan-add-angle routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"
     diagnostics = temporary / "screenshot-diagnostics"
     output.mkdir(parents=True, exist_ok=False)
     diagnostics.mkdir(parents=True, exist_ok=True)
+    tests = selected_tests(selected)
     manifest = {"commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                 "device": device_name, "screens": selected, "appearances": appearances,
                 "fixtureDate": "2026-08-12T12:00:00Z", "locale": "en_US", "dynamicType": "Large",
                 "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "complete": False, "images": [], "tests": {}}
+                "complete": False, "images": [], "videos": [], "recordVideo": record, "tests": {},
+                "selectedTests": list(tests)}
     if "scan" in selected:
         manifest["scanPreview"] = "White placeholder; simulated zoom/torch; no camera, Photos, or inference access"
+    if "scan-add-angle" in selected:
+        manifest["scanAddAnglePreview"] = "Real Lightbox; generated sample camera; no camera, Photos, or inference access"
 
     def run(name, arguments, environment=None, check=True):
         print(f"SCREENSHOTS: {name}", flush=True)
@@ -133,8 +223,7 @@ def main():
         _, sdk_version = run("simulator-sdk", ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"])
         runtime = f"com.apple.CoreSimulator.SimRuntime.iOS-{sdk_version.strip().replace('.', '-')}"
         _, devices_json = run("list-devices", ["xcrun", "simctl", "list", "devices", "available", "--json"])
-        devices = json.loads(devices_json)["devices"].get(runtime, [])
-        device = next((device for device in devices if device["name"] == device_name), None)
+        runtime, device = installed_destination(json.loads(devices_json)["devices"], runtime, device_name)
         if device is None:
             # Device-type names gain a chip suffix over time; fall back to the
             # newest type sharing the requested family prefix.
@@ -174,9 +263,17 @@ def main():
                                 "TEST_RUNNER_OFJ_SCREENSHOT_SCREENS": ",".join(selected),
                                 "TEST_RUNNER_OFJ_SCREENSHOT_APPEARANCE": theme})
             bundle = diagnostics / f"screenshots-{theme}.xcresult"
-            code, _ = run(f"test-{theme}", test + ["-resultBundlePath", str(bundle),
-                         "-only-testing:OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens",
-                         "test-without-building"], environment, check=False)
+            def capture():
+                return run(f"test-{theme}", test + ["-resultBundlePath", str(bundle)]
+                           + [f"-only-testing:{case}" for case in tests]
+                           + ["test-without-building"], environment, check=False)
+
+            if record:
+                environment["TEST_RUNNER_OFJ_SCREENSHOT_RECORD_VIDEO"] = "1"
+                code, _ = record_video(output, diagnostics, identifier, theme, capture)
+                manifest["videos"].append(video_record(output, theme))
+            else:
+                code, _ = capture()
             if bundle.exists():
                 exported = temporary / f"screenshot-export-{theme}"
                 run(f"export-{theme}", ["xcrun", "xcresulttool", "export", "attachments",
@@ -185,13 +282,20 @@ def main():
                                                      "--path", str(bundle)])
                 results = json.loads(summary)
                 manifest["tests"][theme] = {key: results.get(key) for key in ["passedTests", "failedTests", "skippedTests"]}
+                # Surface failure reasons in the job log; diagnostics artifacts
+                # are not always reachable from the agent that reads the run.
+                for failure in results.get("testFailures") or []:
+                    print(f"SCREENSHOTS: {theme} failure: {failure.get('testName')}: "
+                          f"{failure.get('failureText')}", flush=True)
                 manifest["images"].extend(export_images(exported, output, selected, theme))
-                if results.get("passedTests") != 1 or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
-                    raise RuntimeError(f"{theme} screenshot test did not pass without skips")
+                if results.get("passedTests") != len(tests) or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
+                    raise RuntimeError(f"{theme} did not pass all {len(tests)} selected UI tests without skips")
             if code:
                 raise RuntimeError(f"{theme} screenshot test failed; inspect test-{theme}.log")
         if len(manifest["images"]) != len(selected) * len(appearances):
             raise RuntimeError("Screenshot count does not match the requested gallery")
+        if record and len(manifest["videos"]) != len(appearances):
+            raise RuntimeError("Native recording count does not match selected appearances")
         manifest["complete"] = True
     finally:
         if boot is not None and boot.poll() is None:

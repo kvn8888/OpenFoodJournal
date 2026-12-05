@@ -84,6 +84,7 @@ private struct GoalRow: View {
                 isFocused: $isFocused,
                 textAlignment: .right
             )
+                .ofjEditableField()
                 .frame(width: 80)
                 .onChange(of: text) { _, newVal in
                     if let d = OFJNumericInput.parse(newVal) { value = d }

@@ -807,6 +807,44 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
             onEvent(.completed)
             return ChatModelTurn(text: words.isEmpty ? "Nutrition Check-in" : words.joined(separator: " "))
         }
+        // Explicit screenshot route, using the real tool execution path with
+        // synthetic invalid nutrition metadata and no provider/network usage.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_SERVING_ERROR"] == "1",
+           request.messages.contains(where: { message in
+               message.parts.contains { part in
+                   if case .text(let text) = part { return text == "Review this serving mapping" }
+                   return false
+               }
+           }) {
+            let response = request.messages.flatMap(\.parts).compactMap { part -> ChatModelResponse? in
+                if case .functionResponse(let response) = part, response.callID == "fixture-serving-error" {
+                    return response
+                }
+                return nil
+            }.last
+            if let response {
+                let reply = response.response["field"]?.stringValue == "serving_grams"
+                    ? "The serving weight is inconsistent: 100 g cannot equal 50 g. Nothing was saved."
+                    : "Fixture did not return the expected serving validation error."
+                onEvent(.providerEvent(kind: "scripted.text"))
+                onEvent(.visibleText(reply))
+                onEvent(.completed)
+                return ChatModelTurn(text: reply)
+            }
+            let call = ChatModelCall(
+                callID: "fixture-serving-error", thoughtSignature: nil,
+                modelTurnID: "fixture-serving-turn", modelTurnIndex: 0, name: "save_food",
+                args: .object([
+                    "name": .string("Fixture Food"), "calories": .number(100),
+                    "protein": .number(5), "carbs": .number(15), "fat": .number(2),
+                    "serving_quantity": .number(100), "serving_unit": .string("g"),
+                    "serving_grams": .number(50),
+                ])
+            )
+            onEvent(.providerEvent(kind: "scripted.tool"))
+            onEvent(.completed)
+            return ChatModelTurn(calls: [call])
+        }
         let shouldBlock = request.messages.contains { message in
             message.parts.contains { part in
                 if case .text(let text) = part { return text.contains("UI_TEST_BLOCK") }
@@ -826,9 +864,18 @@ final class AssistantUITestModelProxy: ChatModelProxy, ChatNativeWebSearching {
         }
         // Lets UI tests observe that Settings' custom instructions reached
         // the real request without exposing the prompt text.
-        let reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
-            ? "UI test response with a durable source."
-            : "UI test response using custom instructions."
+        let reply: String
+        if request.systemPrompt == AssistantTemporarySession.instructions {
+            let receivedPhoto = request.messages.last?.parts.contains { part in
+                guard case .attachment(let attachment) = part else { return false }
+                return attachment.mimeType.hasPrefix("image/") && !attachment.data.isEmpty
+            } ?? false
+            reply = receivedPhoto ? "I received your photo in Temporary Chat." : "This is a temporary sample response."
+        } else {
+            reply = request.systemPrompt.hasPrefix(ChatService.defaultInstructions)
+                ? "UI test response with a durable source."
+                : "UI test response using custom instructions."
+        }
         onEvent(.providerEvent(kind: "scripted.text"))
         onEvent(.visibleText(reply))
         let usage = ChatTokenUsage(input: 1_234, output: 24, thinking: 5)

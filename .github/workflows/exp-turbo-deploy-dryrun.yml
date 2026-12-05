@@ -1,0 +1,117 @@
+name: "Experiment · Turbo deploy dry run"
+
+# Experimental. Measures a deploy that re-signs an archive prebuilt during PR
+# validation instead of compiling again. Uses no secrets, no protected
+# environment and never contacts App Store Connect: the signature is ad hoc and
+# the build number is a placeholder. See ci/experimental/turbo/README.md.
+
+on:
+  pull_request:
+    branches:
+      - testflight
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exp-turbo-deploy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prebuild:
+    name: Prebuild unsigned Preview archive (would run beside PR validation)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'exp-turbo')
+    runs-on: ${{ vars.EXP_TURBO_MAC_RUNNER || 'xcode-27' }}
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+
+      # Read-only use of Cloud CI's compiler cache. This workflow never saves
+      # to that key, so it cannot affect the core workflows.
+      - name: Restore Cloud CI compiler cache (read only)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
+          key: ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
+          restore-keys: |
+            ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
+
+      - name: Archive Preview without signing
+        run: |
+          start=$(date +%s)
+          bash .github/scripts/ci-xcodebuild.sh \
+            -scheme OpenFoodJournal \
+            -configuration Preview \
+            -destination generic/platform=iOS \
+            -archivePath "${RUNNER_TEMP}/OFJPreview.xcarchive" \
+            archive
+          echo "### Unsigned Preview archive: $(( $(date +%s) - start ))s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Package the app for the deploy job
+        run: |
+          app="$(find "${RUNNER_TEMP}/OFJPreview.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "${app}" "${RUNNER_TEMP}/OFJPreview-unsigned-app.zip"
+          ls -lh "${RUNNER_TEMP}/OFJPreview-unsigned-app.zip"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: exp-turbo-preview-unsigned-app
+          path: ${{ runner.temp }}/OFJPreview-unsigned-app.zip
+          retention-days: 1
+          compression-level: 0
+
+  deploy-rehearsal:
+    name: Re-sign prebuilt app (deploy rehearsal, no upload)
+    needs: prebuild
+    runs-on: ${{ vars.EXP_TURBO_MAC_RUNNER || 'xcode-27' }}
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - name: Record job start
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: exp-turbo-preview-unsigned-app
+          path: ${{ runner.temp }}/prebuilt
+
+      - name: Stamp build number and sign ad hoc
+        env:
+          OFJ_SIGN_IDENTITY: "-"
+        run: |
+          export OFJ_TEAM_ID="$(jq -r '.teamID' ci/release-config.json)"
+          mkdir -p "${RUNNER_TEMP}/app"
+          /usr/bin/ditto -x -k "${RUNNER_TEMP}/prebuilt/OFJPreview-unsigned-app.zip" "${RUNNER_TEMP}/app"
+          app="$(find "${RUNNER_TEMP}/app" -maxdepth 1 -name '*.app' | head -n 1)"
+          bash ci/experimental/turbo/resign-preview.sh "${app}" 999999 "${RUNNER_TEMP}/OFJPreview.ipa"
+
+      - name: Run the production IPA isolation verifier on the result
+        run: |
+          bash .github/scripts/verify-signed-ipa.sh \
+            "${RUNNER_TEMP}/OFJPreview.ipa" \
+            "$(jq -r '.preview.bundleIdentifier' ci/release-config.json)" \
+            "$(jq -r '.teamID' ci/release-config.json)" \
+            "$(jq -r '.preview.cloudKitContainerIdentifier' ci/release-config.json)" \
+            "$(jq -r '.preview.displayName' ci/release-config.json)"
+          v="$(unzip -p "${RUNNER_TEMP}/OFJPreview.ipa" 'Payload/*.app/Info.plist' | plutil -extract CFBundleVersion raw -o - -)"
+          test "${v}" = 999999
+
+      - name: Report rehearsal time
+        run: |
+          echo "### Deploy rehearsal: $(( $(date +%s) - JOB_START ))s from job start to verified IPA (excludes upload and Apple processing)" >> "$GITHUB_STEP_SUMMARY"

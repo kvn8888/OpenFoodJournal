@@ -71,14 +71,7 @@ nonisolated enum AssistantTranscriptDates {
         let daysAgo = calendar.dateComponents([.day], from: start, to: today).day ?? 0
 
         if daysAgo == 0 || daysAgo == 1 {
-            let formatter = DateFormatter()
-            formatter.calendar = calendar
-            formatter.timeZone = calendar.timeZone
-            formatter.locale = locale
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-            formatter.doesRelativeDateFormatting = true
-            return formatter.string(from: start)
+            return relativeDayTitle(daysAgo: daysAgo, calendar: calendar, locale: locale)
         }
 
         var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
@@ -90,6 +83,18 @@ nonisolated enum AssistantTranscriptDates {
             style = style.month(.abbreviated).day().year()
         }
         return start.formatted(style)
+    }
+
+    /// Format the already resolved calendar-day offset, not a Date relative
+    /// to the real wall clock. Both the transcript and sidebar use their
+    /// injected reference date, even across midnight or a DST boundary.
+    static func relativeDayTitle(daysAgo: Int, calendar: Calendar, locale: Locale) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.dateTimeStyle = .named
+        formatter.formattingContext = .beginningOfSentence
+        return formatter.localizedString(from: DateComponents(day: -daysAgo))
     }
 
     /// Short send time ("9:41 AM", "21:41") in the given locale/time zone.

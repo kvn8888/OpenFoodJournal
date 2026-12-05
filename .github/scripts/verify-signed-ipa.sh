@@ -105,4 +105,12 @@ PY
   fi
 fi
 
+
+# No app extension is shipped. Reject an accidentally embedded stale bundle.
+for candidate in "${app_bundle}"/PlugIns/*.appex; do
+  [[ -d "${candidate}" ]] || continue
+  echo "IPA contains an unexpected, unverified extension." >&2
+  exit 1
+done
+
 echo "Verified signed IPA: ${actual_bundle_id} (${actual_display_name}) -> ${expected_cloudkit_container}."

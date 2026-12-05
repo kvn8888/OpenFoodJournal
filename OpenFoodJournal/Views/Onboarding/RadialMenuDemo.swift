@@ -18,6 +18,7 @@ import SwiftUI
 /// A self-contained animation view that demonstrates the radial menu's
 /// press-and-drag gesture. Loops automatically and requires no user interaction.
 struct RadialMenuDemo: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
 
     // MARK: - Animation Phases
 
@@ -60,12 +61,12 @@ struct RadialMenuDemo: View {
 
     /// The four radial menu items in the same order as the real app.
     /// Index 0 = 210° (lower-left), index 3 = 330° (lower-right).
-    private let items: [DemoItem] = [
-        DemoItem(icon: "refrigerator", label: "Saved Foods", color: .purple),
+    private var items: [DemoItem] { [
+        DemoItem(icon: "refrigerator", label: foodCollectionName.title, color: .purple),
         DemoItem(icon: "scalemass", label: "Containers", color: .orange),
         DemoItem(icon: "pencil", label: "Manual", color: .green),
         DemoItem(icon: "camera.fill", label: "Scan", color: .blue),
-    ]
+    ] }
 
     /// Index of the item the finger drags toward (Scan = index 3)
     private let targetIndex = 3

@@ -30,147 +30,72 @@ private enum NewContainerField: Hashable {
     case loadedWeight
 }
 
+/// A direct entry point (completed container or scan) opens the weight sheet
+/// immediately. Starting from Containers opens the picker, which owns its own
+/// search state and presents the weight sheet above it.
 struct NewContainerSheet: View {
-    // ── Environment ───────────────────────────────────────────────
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @Environment(NutritionStore.self) private var nutritionStore
-    @Environment(MealTimeSettings.self) private var mealTimeSettings
-    @Environment(TursoMirrorService.self) private var tursoMirror
-
-    // ── SwiftData: all saved foods for the picker ─────────────────
-    @Query(sort: \SavedFood.name) private var savedFoods: [SavedFood]
-
-    // All containers, most recent first — used to derive "recently used" foods
-    @Query(sort: \TrackedContainer.startDate, order: .reverse)
-    private var allContainers: [TrackedContainer]
-
-    // ── State ─────────────────────────────────────────────────────
-    @State private var selectedFood: SavedFood?
-    @State private var gramsPerServingText = ""
-    @State private var weightMethod: ContainerStartWeightMethod = .total
-    @State private var startWeightText = ""
-    @State private var tareWeightText = ""
-    @State private var loadedWeightText = ""
-    @State private var selectedMealType: MealType = .snack
-    @State private var mealTypeWasEdited = false
-    @State private var didApplyDefaultMealType = false
-    @State private var searchText = ""
-    @State private var focusedField: NewContainerField?
-    private let recentlyUsedLimit = 8
+    let preselectedFood: SavedFood?
     let logDate: Date
 
     init(preselectedFood: SavedFood? = nil, logDate: Date = .now) {
+        self.preselectedFood = preselectedFood
         self.logDate = logDate
-        _selectedFood = State(initialValue: preselectedFood)
-        let gramMapping = preselectedFood?.servingMappings.first {
-            $0.to.unit.lowercased() == "g"
-        }
-        _gramsPerServingText = State(initialValue: gramMapping.map {
-            Self.formatInitialWeight($0.to.value)
-        } ?? "")
     }
 
-    // Foods sorted by recent container activity first, then alphabetically.
-    private var sortedFoods: [SavedFood] {
-        let lastTrackedDates = foodLastTrackedDates
-        return savedFoods.sorted { lhs, rhs in
-            let lhsDate = lastTrackedDates[lhs.id]
-            let rhsDate = lastTrackedDates[rhs.id]
-
-            switch (lhsDate, rhsDate) {
-            case let (lhsDate?, rhsDate?):
-                if lhsDate != rhsDate { return lhsDate > rhsDate }
-            case (_?, nil):
-                return true
-            case (nil, _?):
-                return false
-            case (nil, nil):
-                break
-            }
-
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+    var body: some View {
+        if let preselectedFood {
+            ContainerStartTrackingSheet(food: preselectedFood, logDate: logDate)
+        } else {
+            ContainerFoodPickerSheet(logDate: logDate)
         }
     }
+}
 
-    private var foodLastTrackedDates: [UUID: Date] {
-        var result: [UUID: Date] = [:]
-        for container in allContainers {
-            guard let foodID = container.savedFoodID else { continue }
-            let activityDate = container.completedDate ?? container.startDate
-            if result[foodID].map({ activityDate > $0 }) ?? true {
-                result[foodID] = activityDate
-            }
-        }
-        return result
-    }
+private struct ContainerFoodPickerSheet: View {
+    @Environment(\.foodCollectionName) private var foodCollectionName
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \SavedFood.name) private var savedFoods: [SavedFood]
+    @Query(sort: \TrackedContainer.startDate, order: .reverse) private var allContainers: [TrackedContainer]
+    @State private var selectedFood: SavedFood?
+    @State private var searchText = ""
+    @State private var completedTracking = false
+    let logDate: Date
 
-    // Filtered foods based on search, preserving recent-use ordering.
     private var filteredFoods: [SavedFood] {
-        searchText.isEmpty
-            ? sortedFoods
-            : sortedFoods.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        ContainerFoodPickerOrdering.allFoods(savedFoods, searchText: searchText)
     }
 
-    /// Up to 8 most recently used foods in containers, de-duped by savedFoodID.
-    /// Only includes foods that still exist in the Food Bank.
     private var recentlyUsedFoods: [SavedFood] {
-        let savedFoodsByID = Dictionary(uniqueKeysWithValues: savedFoods.map { ($0.id, $0) })
-        var seen = Set<UUID>()
-        var result: [SavedFood] = []
-        for container in allContainers {
-            guard let foodID = container.savedFoodID,
-                  !seen.contains(foodID),
-                  let food = savedFoodsByID[foodID] else { continue }
-            seen.insert(foodID)
-            result.append(food)
-            if result.count >= recentlyUsedLimit { break }
-        }
-        return result
-    }
-
-    /// The latest completed end weight for the selected food, used as the next
-    /// container's editable starting weight.
-    private var selectedFoodLastEndWeight: Double? {
-        guard let selectedFood else { return nil }
-        return TrackedContainer.mostRecentEndWeight(
-            for: selectedFood.id,
-            in: allContainers
-        )
+        ContainerFoodPickerOrdering.recentFoods(savedFoods, containers: allContainers, limit: 8)
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if selectedFood == nil {
-                    // Step 1: Pick a food
-                    foodPicker
-                } else {
-                    // Step 2: Enter weight details
-                    weightForm
+            foodPicker
+                .navigationTitle("Pick a Food")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                    }
                 }
-            }
-            .navigationTitle(navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                .sheet(item: $selectedFood, onDismiss: {
+                    if completedTracking {
+                        completedTracking = false
+                        dismiss()
+                    }
+                }) { food in
+                    ContainerStartTrackingSheet(food: food, logDate: logDate) {
+                        // On successful tracking/logging, close the picker only
+                        // after its child sheet has dismissed. Closing the child
+                        // with X or a swipe leaves the picker/search intact.
+                        completedTracking = true
+                    }
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { focusedField = nil }
-                }
-            }
-            .onChange(of: selectedFood?.id, initial: true) {
-                prefillStartWeightFromHistory()
-            }
-            .onAppear {
-                applyDefaultMealTypeIfNeeded()
-            }
         }
     }
 
-    // MARK: - Step 1: Food Picker
+    // MARK: - Food Picker
 
     /// Searchable list of saved foods to pick for container tracking
     private var foodPicker: some View {
@@ -178,7 +103,7 @@ struct NewContainerSheet: View {
             if savedFoods.isEmpty {
                 // No saved foods — can't track a container without a food reference
                 ContentUnavailableView {
-                    Label("No Saved Foods", systemImage: "refrigerator")
+                    Label(foodCollectionName.emptyTitle, systemImage: "refrigerator")
                 } description: {
                     Text("Save a food from a scan or manual entry first, then you can track its container.")
                 }
@@ -189,10 +114,11 @@ struct NewContainerSheet: View {
                         Section("Recently Used") {
                             ForEach(recentlyUsedFoods) { food in
                                 Button {
-                                    selectFood(food)
+                                    selectedFood = food
                                 } label: {
                                     SavedFoodRowView(food: food)
                                 }
+                                .accessibilityIdentifier("container.picker.recent.\(food.id.uuidString)")
                                 .tint(.primary)
                             }
                         }
@@ -202,10 +128,11 @@ struct NewContainerSheet: View {
                     Section(recentlyUsedFoods.isEmpty || !searchText.isEmpty ? "" : "All Foods") {
                         ForEach(filteredFoods) { food in
                             Button {
-                                selectFood(food)
+                                selectedFood = food
                             } label: {
                                 SavedFoodRowView(food: food)
                             }
+                            .accessibilityIdentifier("container.picker.all.\(food.id.uuidString)")
                             .tint(.primary)
                         }
                     }
@@ -216,16 +143,80 @@ struct NewContainerSheet: View {
         }
     }
 
-    // MARK: - Step 2: Weight Form
+}
+
+private struct ContainerStartTrackingSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(NutritionStore.self) private var nutritionStore
+    @Environment(MealTimeSettings.self) private var mealTimeSettings
+    @Environment(TursoMirrorService.self) private var tursoMirror
+    @Query(sort: \TrackedContainer.startDate, order: .reverse) private var allContainers: [TrackedContainer]
+
+    let food: SavedFood
+    let logDate: Date
+    var onCompleted: () -> Void
+
+    @State private var gramsPerServingText: String
+    @State private var weightMethod: ContainerStartWeightMethod = .total
+    @State private var startWeightText = ""
+    @State private var tareWeightText = ""
+    @State private var loadedWeightText = ""
+    @State private var selectedMealType: MealType = .snack
+    @State private var mealTypeWasEdited = false
+    @State private var didApplyDefaultMealType = false
+    @State private var focusedField: NewContainerField?
+
+    init(food: SavedFood, logDate: Date, onCompleted: @escaping () -> Void = {}) {
+        self.food = food
+        self.logDate = logDate
+        self.onCompleted = onCompleted
+        _gramsPerServingText = State(initialValue: ContainerServingWeight.grams(for: food).map(Self.formatInitialWeight) ?? "")
+    }
+
+    /// The latest completed end weight for the selected food, used as the next
+    /// container's editable starting weight.
+    private var selectedFoodLastEndWeight: Double? {
+        TrackedContainer.mostRecentEndWeight(for: food.id, in: allContainers)
+    }
+
+    var body: some View {
+        NavigationStack {
+            weightForm
+                .navigationTitle(navigationTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel("Close")
+                        .accessibilityIdentifier("container.tracking.close")
+                    }
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") { focusedField = nil }
+                    }
+                }
+                .onChange(of: food.id, initial: true) {
+                    prefillStartWeightFromHistory()
+                }
+                .onAppear {
+                    applyDefaultMealTypeIfNeeded()
+                }
+        }
+    }
+
+    // MARK: - Weight Form
 
     /// Form for entering grams per serving and starting container weight
     private var weightForm: some View {
         ScrollView {
             VStack(spacing: 24) {
                 // Selected food summary
-                if let food = selectedFood {
-                    selectedFoodCard(food)
-                }
+                selectedFoodHeader
 
                 // Grams per serving input
                 VStack(alignment: .leading, spacing: 8) {
@@ -248,7 +239,7 @@ struct NewContainerSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding()
-                    .background(.quaternary, in: .rect(cornerRadius: 12))
+                    .ofjFieldSurface(cornerRadius: OFJRadius.control)
                 }
 
                 // Starting weight method
@@ -289,6 +280,7 @@ struct NewContainerSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!isFormValid)
+                .accessibilityIdentifier("container.tracking.submit")
             }
             .padding()
         }
@@ -404,45 +396,34 @@ struct NewContainerSheet: View {
                     .accessibilityHidden(true)
             }
             .padding()
-            .background(.quaternary, in: .rect(cornerRadius: 12))
+            .ofjFieldSurface(cornerRadius: OFJRadius.control)
         }
     }
 
-    // MARK: - Selected Food Card
+    // MARK: - Selected Food Header
 
-    /// Shows a compact summary of the selected food
-    private func selectedFoodCard(_ food: SavedFood) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(food.name)
-                    .font(.headline)
-                if let brand = food.brand {
-                    Text(brand)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+    private var selectedFoodHeader: some View {
+        let summary = FoodRowPresentation(trackingFood: food)
+        return FoodSummaryRowView(summary: summary, iconFood: food) {
+            if let grams = OFJNumericInput.parse(gramsPerServingText), grams > 0 {
+                Text("\(formatWeight(grams)) g")
+                    .font(.body.weight(.medium))
+                    .monospacedDigit()
+                    .accessibilityLabel("Serving weight \(formatWeight(grams)) grams")
+                    .accessibilityIdentifier("container.tracking.serving-weight")
+            } else {
+                Text("—")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Serving weight unknown")
+                    .accessibilityIdentifier("container.tracking.serving-weight")
             }
-            Spacer()
-            // Allow changing food selection
-            Button("Change") {
-                selectedFood = nil
-                gramsPerServingText = ""
-                startWeightText = ""
-                tareWeightText = ""
-                loadedWeightText = ""
-                weightMethod = .total
-            }
-            .font(.caption)
         }
-        .padding()
-        .background(.quaternary, in: .rect(cornerRadius: 12))
     }
 
     // MARK: - Validation
 
     private var isFormValid: Bool {
-        guard selectedFood != nil else { return false }
-        return selectedWeightAction != nil
+        selectedWeightAction != nil
     }
 
     private var tareCalculation: ContainerWeightCalculation? {
@@ -500,8 +481,7 @@ struct NewContainerSheet: View {
     // MARK: - Helpers
 
     private var navigationTitle: String {
-        guard selectedFood != nil else { return "Pick a Food" }
-        return weightMethod == .tare ? "Log by Tare" : "Start Tracking"
+        weightMethod == .tare ? "Log by Tare" : "Start Tracking"
     }
 
     private var primaryActionTitle: String {
@@ -526,8 +506,7 @@ struct NewContainerSheet: View {
     }
 
     private func performPrimaryAction() {
-        guard let food = selectedFood,
-              let action = selectedWeightAction else {
+        guard let action = selectedWeightAction else {
             return
         }
 
@@ -553,6 +532,7 @@ struct NewContainerSheet: View {
             )
         }
 
+        onCompleted()
         dismiss()
     }
 
@@ -581,21 +561,7 @@ struct NewContainerSheet: View {
         didApplyDefaultMealType = true
     }
 
-    /// Selects a food and pre-fills grams per serving from its mappings if available
-    private func selectFood(_ food: SavedFood) {
-        selectedFood = food
-        if let mapping = food.servingMappings.first(where: { $0.to.unit.lowercased() == "g" }) {
-            gramsPerServingText = String(format: "%.0f", mapping.to.value)
-        }
-    }
-
     private func prefillStartWeightFromHistory() {
-        guard selectedFood != nil else {
-            startWeightText = ""
-            tareWeightText = ""
-            loadedWeightText = ""
-            return
-        }
         startWeightText = selectedFoodLastEndWeight.map(formatWeight) ?? ""
     }
 
@@ -612,5 +578,23 @@ struct NewContainerSheet: View {
             text.removeLast()
         }
         return text
+    }
+}
+
+
+/// A known weight for the stored full serving basis, not an estimate. The
+/// form remains blank/editable when the food has no valid mass conversion.
+enum ContainerServingWeight {
+    static func grams(for food: SavedFood) -> Double? {
+        let quantity = food.servingQuantity ?? 1
+        guard quantity.isFinite, quantity > 0 else { return nil }
+        let converter = ServingConverter(
+            calories: food.calories, protein: food.protein, carbs: food.carbs, fat: food.fat,
+            quantity: quantity, unit: food.servingUnit ?? "serving", serving: food.serving,
+            mappings: food.servingMappings
+        )
+        guard let factor = converter.conversionFactor(for: "g") else { return nil }
+        let grams = quantity * factor
+        return grams.isFinite && grams > 0 ? grams : nil
     }
 }

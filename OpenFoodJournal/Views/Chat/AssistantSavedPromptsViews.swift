@@ -11,6 +11,7 @@ import SwiftUI
 
 struct AssistantSavedPromptsBar: View {
     @Environment(AssistantSavedPromptStore.self) private var store
+    var allowsManagement = true
     let onUse: (AssistantSavedPrompt) -> Void
     let onEdit: (AssistantSavedPrompt) -> Void
     let onManage: () -> Void
@@ -30,8 +31,20 @@ struct AssistantSavedPromptsBar: View {
                     // horizontal scroller drop the long-press Menu needs.
                     HStack(spacing: 6) {
                         ForEach(Array(store.prompts.enumerated()), id: \.element.id) { index, prompt in
-                            chip(prompt, index: index)
-                                .id(prompt.id)
+                            Group {
+                                if allowsManagement {
+                                    chip(prompt, index: index)
+                                } else {
+                                    Button { onUse(prompt) } label: { AssistantSavedPromptChipLabel(prompt: prompt) }
+                                        .buttonStyle(.plain)
+                                        .glassEffect(.regular, in: .capsule)
+                                        .accessibilityLabel(prompt.displayLabel)
+                                        .accessibilityHint("Fills your message without sending.")
+                                        .accessibilityIdentifier("assistant.saved-prompt.\(index)")
+                                        .ofjPreservesKeyboardFocus()
+                                }
+                            }
+                            .id(prompt.id)
                         }
                     }
                     .padding(.vertical, 2)
@@ -200,6 +213,8 @@ struct AssistantSavedPromptEditor: View {
             Form {
                 Section {
                     TextEditor(text: $text)
+                        .scrollContentBackground(.hidden)
+                        .ofjEditableField()
                         .frame(minHeight: 120)
                         .accessibilityLabel("Prompt text")
                         .accessibilityIdentifier("assistant.saved-prompt.editor.text")
@@ -211,6 +226,7 @@ struct AssistantSavedPromptEditor: View {
 
                 Section {
                     TextField("Label", text: $title, prompt: Text(AssistantSavedPrompt.flattened(text)))
+                        .ofjEditableField()
                         .accessibilityIdentifier("assistant.saved-prompt.editor.title")
                 } header: {
                     Text("Label")
@@ -220,6 +236,7 @@ struct AssistantSavedPromptEditor: View {
 
                 Section {
                     TextField("Glyph", text: $glyph, prompt: Text("None"))
+                        .ofjEditableField()
                         .onChange(of: glyph) { _, value in
                             let normalized = AssistantSavedPrompt.normalizedGlyph(value)
                             if normalized != value { glyph = normalized }

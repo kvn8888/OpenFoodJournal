@@ -7,6 +7,47 @@ import UIKit
 
 @MainActor
 struct AssistantPhotoStorageTests {
+    @Test func generatedIconRetainsItsOriginalAcrossEvictionReplacementAndDeletion() async throws {
+        let container = try ModelContainer(for: SavedFood.self, ChatThread.self, AssistantPhotoDeletion.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = container.mainContext
+        let food = SavedFood(name: "Milk", calories: 240, protein: 10, carbs: 32, fat: 8)
+        context.insert(food)
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = AssistantPhotoCache(root: root.appendingPathComponent("cache"))
+        let remote = AssistantFixturePhotoRemote()
+        let store = AssistantPhotoStore(context: context, cache: cache, remote: remote,
+                                       iconStagingDirectory: root.appendingPathComponent("pending"))
+        let png = try #require(AssistantComposerDemo.sampleImage(index: 0).pngData())
+        let generated = ScanService.storedFoodIconPayload(from: .init(data: png, mimeType: "image/png"),
+                                                         semanticMaskData: png)
+        food.generatedIconImageData = generated.data
+        let original = try #require(generated.originalPNG)
+        #expect(original == png)
+        let thumb = try #require(UIImage(data: generated.data)?.cgImage)
+        #expect(max(thumb.width, thumb.height) <= 160)
+        try store.replaceIcon(on: food, original: original)
+        try context.save()
+        try await store.synchronize()
+        let first = try #require(food.iconReference)
+        #expect(first.verifies(original))
+        await cache.remove(first.id)
+        #expect(try await store.iconOriginal(for: food) == original)
+        try store.replaceIcon(on: food, original: original)
+        try context.save()
+        try await store.synchronize()
+        let second = try #require(food.iconReference)
+        #expect(second.id != first.id)
+        await #expect(throws: AssistantPhotoError.self) { try await remote.fetch(first, preview: false) }
+        let nutrition = NutritionStore(modelContext: context)
+        nutrition.iconStore = store
+        nutrition.delete(food)
+        try await store.synchronize()
+        await #expect(throws: AssistantPhotoError.self) { try await remote.fetch(second, preview: false) }
+        #expect(try context.fetchCount(FetchDescriptor<AssistantPhotoDeletion>()) == 0)
+    }
+
     @Test func imageHeavyThreadSurvivesEvictionAndOfflineEdits() async throws {
         let container = try ModelContainer(for: ChatThread.self, AssistantPhotoDeletion.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))

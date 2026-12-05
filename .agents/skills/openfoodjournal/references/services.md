@@ -24,6 +24,10 @@
 | `importBackup` | `func importBackup(_ backup: OpenFoodJournalBackup, goals: UserGoals) throws -> BackupImportSummary` | Idempotent restore path. Upserts by UUID and relinks entries to DailyLogs without duplicating repeated imports. |
 | `saveChanges` | `func saveChanges()` | Public save for edit flows |
 
+Global food recency is `SavedFood.lastUsedAt` (new foods start at createdAt, linked successful logs update to now, archive restoration updates to now). A failed linked log restores the previous timestamp and archive state. Explicit Last Used views and search consumers share a deterministic UUID tie-break; container-specific activity and calculator customization recency are separate. Container picker search remains name-based and keeps its existing eligibility; All Foods is not a second Recent section.
+
+Assistant serving writes pass `AssistantServingValidation` before permission and again before mutation. Validated complete-label/structured quantities establish standard mass or volume; require actual identified evidence for new food-specific grams, and never infer density. Unknown weights are allowed. A failed validation result carries an error and field; no approval card or mutation is created for that invalid draft. Existing saved-food conversions require a connected, consistent graph and a supported finite conversion path, never the legacy 1:1 fallback. Review displays the actual basis/mappings; save/log returns success only after the persistence result succeeds.
+
 Successful journal mutations schedule `TursoMirrorService.scheduleMirror(reason:)` and, when enabled, the matching HealthKit operation. Callers must not duplicate HealthKit calls in views or Assistant tools. Launch/foreground reconciliation retries persisted pending writes so interrupted tasks and entries created by older builds converge. Turso or HealthKit failures must not roll back SwiftData/CloudKit, which remain authoritative.
 
 ## OpenFoodJournalBackup (`OpenFoodJournal/Services/OpenFoodJournalBackup.swift`)
