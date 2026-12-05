@@ -128,6 +128,7 @@ enum ChatSubmissionResult: Equatable {
     case accepted(runID: UUID, messageID: UUID)
     case rejectedEmpty
     case rejectedBusy
+    case rejectedImageLimit(Int)
     case persistenceFailed(String)
 }
 
@@ -478,6 +479,9 @@ final class ChatService {
         let submissionStartedTick = monotonicClock.now
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty else { return .rejectedEmpty }
+        guard attachments.filter(\.isImage).count <= AssistantImageLimits.maximumImages else {
+            return .rejectedImageLimit(AssistantImageLimits.maximumImages)
+        }
         guard temporarySession == nil, activeRunTask == nil, activeRunID == nil, !isStreaming else { return .rejectedBusy }
 
         repairMessageOrdering(in: thread)
@@ -499,8 +503,13 @@ final class ChatService {
 
         modelContext.insert(userMessage)
         modelContext.insert(run)
-        for draft in attachments {
+        // Relationship arrays are unordered after CloudKit/SwiftData reload.
+        // Persist distinct ordered timestamps for every attachment in the
+        // batch so safeAttachments, retries, and provider parts retain order.
+        let attachmentDate = Date()
+        for (index, draft) in attachments.enumerated() {
             let attachment = ChatAttachment(data: draft.data, mimeType: draft.mimeType, filename: draft.filename)
+            attachment.createdAt = attachmentDate.addingTimeInterval(Double(index) / 1_000)
             attachment.message = userMessage
             modelContext.insert(attachment)
             userMessage.attachments?.append(attachment)
@@ -603,6 +612,9 @@ final class ChatService {
         let startedTick = monotonicClock.now
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty else { return .rejectedEmpty }
+        guard attachments.filter(\.isImage).count <= AssistantImageLimits.maximumImages else {
+            return .rejectedImageLimit(AssistantImageLimits.maximumImages)
+        }
         guard temporarySession == nil, activeRunTask == nil, activeRunID == nil, !isStreaming else { return .rejectedBusy }
         guard message.role == .user, message.thread?.id == thread.id else {
             return .persistenceFailed("Only a user message in this conversation can be edited.")
@@ -681,12 +693,14 @@ final class ChatService {
         modelContext.insert(run)
         thread.agentRuns?.append(run)
 
-        for draft in attachments {
+        let attachmentDate = Date()
+        for (index, draft) in attachments.enumerated() {
             let attachment = ChatAttachment(
                 data: draft.data,
                 mimeType: draft.mimeType,
                 filename: draft.filename
             )
+            attachment.createdAt = attachmentDate.addingTimeInterval(Double(index) / 1_000)
             attachment.message = message
             modelContext.insert(attachment)
             message.attachments?.append(attachment)

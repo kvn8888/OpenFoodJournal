@@ -3,7 +3,7 @@
 //
 // The post-capture review for Scan Food and Food Label before anything is
 // analyzed: one large, rounded, full-bleed photo on a dark stage; a
-// horizontally swipeable hero with an angle strip (up to four photos); an
+// horizontally swipeable hero with an angle strip (up to ten photos); an
 // optional context field for food photos; a plain-text "Ask Assistant"
 // primary action. The only exit is the sheet's
 // own swipe-down, signposted by a small centered grip — there is no close
@@ -108,6 +108,10 @@ struct ScanLightboxReview: View {
             undoTask?.cancel()
             onHeroFrame(.zero)
         }
+        // Keep the escape action on the review container, not the primary
+        // button. Otherwise SwiftUI can merge the backdrop's much larger
+        // accessibility frame into Ask Assistant.
+        .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onDismiss)
     }
 
@@ -165,7 +169,7 @@ struct ScanLightboxReview: View {
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(M.coordinateSpace))
         } action: { retakeFrame = $0 }
-        .disabled(isPreparingHandoff)
+        .disabled(isPreparingHandoff || isLoadingLibrary)
         .accessibilityLabel(ScanLightboxRules.retakeAccessibilityLabel(count: photos.count))
         .accessibilityIdentifier("scan.review.retake")
     }
@@ -271,7 +275,7 @@ struct ScanLightboxReview: View {
         .opacity(canRemove ? 1 : 0)
         .scaleEffect(canRemove || reduceMotion ? 1 : 0.9)
         .animation(.easeOut(duration: 0.18), value: canRemove)
-        .allowsHitTesting(canRemove && !isPreparingHandoff)
+        .allowsHitTesting(canRemove && !isPreparingHandoff && !isLoadingLibrary)
         .accessibilityHidden(!canRemove)
         .accessibilityLabel("Remove this photo")
         .accessibilityIdentifier("scan.review.remove")
@@ -349,13 +353,25 @@ struct ScanLightboxReview: View {
     private var strip: some View {
         GlassEffectContainer(spacing: M.stripSpacing) {
             HStack(spacing: M.stripSpacing) {
-                ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
-                    thumbnail(photo, index: index)
-                        .transition(
-                            reduceMotion
-                                ? .opacity
-                                : .scale(scale: 0.92).combined(with: .opacity)
-                        )
+                // Keep the two action tiles reachable as the thumbnails
+                // grow to ten. Only the bounded thumbnail region scrolls.
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: M.stripSpacing) {
+                            ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                                thumbnail(photo, index: index)
+                                    .id(photo.id)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .onChange(of: selectedPhotoID, initial: true) { _, id in
+                        if let id { proxy.scrollTo(id) }
+                    }
+                    .frame(maxWidth: CGFloat(photos.count) * M.thumbnailSize
+                           + CGFloat(max(0, photos.count - 1)) * M.stripSpacing)
+                    .accessibilityIdentifier("scan.review.thumbnails")
                 }
                 if ScanLightboxRules.canAddPhoto(count: photos.count) {
                     tile(
@@ -381,8 +397,7 @@ struct ScanLightboxReview: View {
             }
         }
         .frame(height: M.thumbnailSize)
-        .disabled(isPreparingHandoff)
-        // Siblings close gaps while exits fade; the pager is unaffected.
+        .disabled(isPreparingHandoff || isLoadingLibrary)
         .animation(
             reduceMotion ? .easeInOut(duration: 0.12) : .timingCurve(0.23, 1, 0.32, 1, duration: 0.24),
             value: photos.map(\.id)
@@ -487,7 +502,7 @@ struct ScanLightboxReview: View {
                 .strokeBorder(.white.opacity(isContextFocused.wrappedValue ? 0.34 : 0), lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .disabled(isPreparingHandoff)
+        .disabled(isPreparingHandoff || isLoadingLibrary)
     }
 
     // MARK: Backdrop
@@ -573,7 +588,7 @@ struct ScanLightboxReview: View {
     // MARK: Remove / Undo
 
     private func removeSelected() {
-        guard ScanLightboxRules.canRemove(count: photos.count),
+        guard !isLoadingLibrary, ScanLightboxRules.canRemove(count: photos.count),
               let index = selectedIndex
         else { return }
         let removed = photos[index]

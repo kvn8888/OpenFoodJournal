@@ -6,6 +6,24 @@ import Testing
 
 @MainActor
 struct AssistantTemporaryChatTests {
+    @Test func temporarySessionSharesTenImageLimitWithoutPersistingMedia() async throws {
+        let harness = try ChatTestHarness()
+        #expect(harness.service.beginTemporaryChat())
+        let session = try #require(harness.service.temporarySession)
+        let photos = (0..<11).map { index in
+            ChatDraftAttachment(data: Data([UInt8(index)]), mimeType: "image/jpeg", filename: "photo-\(index).jpg")
+        }
+        #expect(!session.send("Too many", attachments: photos))
+        #expect(session.messages.isEmpty)
+        #expect(harness.proxy.turns.isEmpty)
+        harness.proxy.enqueue(ChatModelTurn(text: "Reply"))
+        #expect(session.send("Ten photos", attachments: Array(photos.prefix(10))))
+        try await waitForReply(session)
+        #expect(session.messages.first?.attachments.count == 10)
+        #expect(try harness.context.fetchCount(FetchDescriptor<ChatAttachment>()) == 0)
+        harness.service.endTemporaryChat()
+    }
+
     @Test func multimodalFollowUpHasNoPersistentArtifactsOrDiagnostics() async throws {
         let harness = try ChatTestHarness(customInstructions: { "DURABLE_CUSTOM_INSTRUCTIONS" })
         let normal = harness.makeThread(title: "Existing normal thread")

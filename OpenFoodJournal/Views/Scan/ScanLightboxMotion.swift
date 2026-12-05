@@ -29,9 +29,8 @@ nonisolated enum ScanLightboxMetrics {
     static let gripSize = CGSize(width: 36, height: 5)
     static let gripHitSize = CGSize(width: 96, height: 26)
     static let compactTrayWidth: CGFloat = 340
-    /// Same cap as `ScanService.maxImagesPerScan` and
-    /// `AssistantPhotoHandoff.maximumImages` (unit-tested to stay equal).
-    static let maximumPhotos = 4
+    /// One shared scan/composer image budget.
+    static let maximumPhotos = AssistantImageLimits.maximumImages
 
     /// The hero fills the stage's width and is at most 1.36× as tall; it
     /// shrinks with the stage (keyboard, short screens) and stays centered.
