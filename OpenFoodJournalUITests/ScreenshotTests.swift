@@ -13,9 +13,10 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
+        let iconScreens: Set<String> = ["food-icon-default", "food-icon-editor"]
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
-                                            "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
+        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+                                            "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about", "shelf-expiry", "shelf-expiry-archive"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -44,6 +45,10 @@ final class ScreenshotTests: XCTestCase {
         }
         if screens.contains("assistant-serving-error") {
             app.launchEnvironment["OFJ_FIXTURE_SERVING_ERROR"] = "1"
+        }
+        let shelfExpiryCapture = screens.contains("shelf-expiry") || screens.contains("shelf-expiry-archive")
+        if shelfExpiryCapture {
+            app.launchEnvironment["OFJ_FIXTURE_SHELF_EXPIRY"] = "1"
         }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
@@ -199,11 +204,39 @@ final class ScreenshotTests: XCTestCase {
             app.launch()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
         }
-        if screens.contains("food-bank") || screens.contains("log-food") {
+        if screens.contains("food-bank") || screens.contains("log-food") || shelfExpiryCapture {
             tab("Saved Foods")
             let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
             XCTAssertTrue(food.waitForExistence(timeout: 10), "Saved Foods fixtures were not seeded")
             if screens.contains("food-bank") { capture("food-bank") }
+            if shelfExpiryCapture {
+                let recent = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000002"]
+                XCTAssertTrue(recent.waitForExistence(timeout: 10))
+                XCTAssertFalse(food.label.lowercased().contains("on shelf"),
+                               "The eight-day-old pin must lose its suffix without removing the saved food.")
+                XCTAssertTrue(recent.label.lowercased().contains("on shelf"),
+                              "An unexpired pin must remain visibly on Shelf.")
+                // The eight-day-old food remains active; the fifteen-day-old
+                // food follows the independent cosmetic archive instead.
+                let old = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000006"]
+                XCTAssertFalse(old.exists, "Fifteen-day-old food must not browse as active.")
+                if screens.contains("shelf-expiry") { capture("shelf-expiry") }
+                let addMenu = app.buttons["saved-foods.menu.add"]
+                XCTAssertTrue(addMenu.waitForExistence(timeout: 10))
+                addMenu.tap()
+                let archive = app.buttons["Archive"]
+                XCTAssertTrue(archive.waitForExistence(timeout: 10))
+                archive.tap()
+                XCTAssertTrue(app.navigationBars["Archive"].waitForExistence(timeout: 10))
+                XCTAssertTrue(app.staticTexts["1 archived food"].waitForExistence(timeout: 10))
+                let archivedFood = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Blueberries")).firstMatch
+                XCTAssertTrue(archivedFood.waitForExistence(timeout: 10), "An expired old food must still be saved in Archive.")
+                XCTAssertFalse(archivedFood.label.lowercased().contains("on shelf"))
+                XCTAssertTrue(archivedFood.label.lowercased().contains("auto archived"))
+                if screens.contains("shelf-expiry-archive") { capture("shelf-expiry-archive") }
+                app.buttons["Done"].tap()
+                XCTAssertTrue(food.waitForExistence(timeout: 10))
+            }
             if screens.contains("log-food") {
                 app.openGalleryLogFood(food)
                 XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
@@ -292,7 +325,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Failed · save food"].waitForExistence(timeout: 5))
             capture("assistant-serving-error")
         }
-        if screens.contains("settings") || screens.contains("settings-about") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
+        if screens.contains("settings") || screens.contains("settings-about") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens).union(iconScreens)) {
             // iPad has no tab bar; the Journal is already showing after launch.
             let settingsButton = app.buttons["journal.settings"]
             if !(settingsButton.exists && settingsButton.isHittable) { tab("Journal") }
@@ -315,6 +348,36 @@ final class ScreenshotTests: XCTestCase {
                 verify()
                 app.navigationBars[title].buttons.element(boundBy: 0).tap()
                 XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+            }
+            if !screens.isDisjoint(with: iconScreens) {
+                func tapRow(_ id: String) {
+                    let row = app.descendants(matching: .any)[id].firstMatch
+                    for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+                    XCTAssertTrue(row.isHittable, id)
+                    row.tap()
+                }
+                tapRow("settings.hub.ai")
+                tapRow("settings.hub.assistant")
+                tapRow("settings.assistant.instructions")
+                if screens.contains("food-icon-default") {
+                    tapRow("settings.food-icon.default-style.toggle")
+                    XCTAssertTrue(app.staticTexts["settings.food-icon.default-style"].exists)
+                    // Capture the fully expanded native disclosure.
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+                    capture("food-icon-default")
+                    tapRow("settings.food-icon.default-style.toggle")
+                }
+                if screens.contains("food-icon-editor") {
+                    let toggle = app.switches["settings.assistant.custom-instructions.toggle"]
+                    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                    tapRow("settings.food-icon.style.disclosure")
+                    tapRow("settings.food-icon.style.start-default")
+                    let editor = app.textViews["settings.food-icon.style.editor"]
+                    XCTAssertTrue((editor.value as? String)?.contains("3D emoji") == true)
+                    capture("food-icon-editor")
+                }
+                for _ in 0..<3 { app.navigationBars.buttons.element(boundBy: 0).tap() }
+                XCTAssertTrue(settingsVisible())
             }
             if screens.contains("settings-ai") {
                 openHub("settings.hub.ai", title: "AI & Models", screen: "settings-ai")
@@ -588,7 +651,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(hero.label, "Photo 1 of 1")
             addAngle.tap()
             XCTAssertTrue(chip.waitForExistence(timeout: 10))
-            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            XCTAssertEqual(chip.label, "Angle 2 of 10")
             waitForTap(shutter)
             // Capture settled motion, not a valid intermediate mask frame.
             RunLoop.current.run(until: Date().addingTimeInterval(0.65))
@@ -601,15 +664,76 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(hero.label, "Photo 1 of 1")
             addAngle.tap()
             XCTAssertTrue(chip.waitForExistence(timeout: 5))
-            XCTAssertEqual(chip.label, "Angle 2 of 4")
+            XCTAssertEqual(chip.label, "Angle 2 of 10")
             waitForTap(shutter)
             shutter.tap()
             waitForTap(addAngle)
             XCTAssertEqual(hero.label, "Photo 2 of 2")
             addAngle.tap()
             XCTAssertTrue(chip.waitForExistence(timeout: 5))
-            XCTAssertEqual(chip.label, "Angle 3 of 4")
+            XCTAssertEqual(chip.label, "Angle 3 of 10")
             app.buttons["Exit camera"].tap()
+            XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
+
+            // Grow the real review to ten using the Debug-only generated
+            // Library action. The Add angle and Library tiles must remain
+            // tappable while the thumbnail strip scrolls independently.
+            let library = app.buttons["scan.review.library"]
+            func waitForHero(_ expected: String) {
+                XCTAssertTrue(hero.waitForExistence(timeout: 10))
+                let label = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "label == %@", expected), object: hero
+                )
+                XCTAssertEqual(XCTWaiter.wait(for: [label], timeout: 15), .completed)
+            }
+            for count in 3...9 {
+                waitForTap(library)
+                library.tap()
+                waitForHero("Photo \(count) of \(count)")
+            }
+            waitForTap(addAngle)
+            addAngle.tap()
+            XCTAssertTrue(chip.waitForExistence(timeout: 5))
+            XCTAssertEqual(chip.label, "Angle 10 of 10")
+            waitForTap(shutter)
+            shutter.tap()
+            waitForHero("Photo 10 of 10")
+            XCTAssertTrue(addAngle.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(library.waitForNonExistence(timeout: 5))
+            // The recording includes the ten-photo review, a freed slot,
+            // and the complete handoff. The gallery still exports Angle 2.
+            let remove = app.buttons["scan.review.remove"]
+            waitForTap(remove)
+            remove.tap()
+            waitForHero("Photo 9 of 9")
+            waitForTap(library)
+            library.tap()
+            waitForHero("Photo 10 of 10")
+            let ask = app.buttons["scan.ask-assistant"]
+            waitForTap(ask)
+            // The native accessibility target must belong to the visible
+            // capsule, not the aspect-filled backdrop. A previous screenshot
+            // run tapped the upper-left corner of the review instead.
+            let context = app.textFields["scan.review.context"]
+            XCTAssertTrue(context.exists)
+            XCTAssertTrue(app.frame.contains(ask.frame), "Ask Assistant accessibility frame exceeds the screen: \(ask.frame)")
+            XCTAssertGreaterThanOrEqual(ask.frame.minY, context.frame.maxY - 1,
+                                        "Ask Assistant accessibility frame overlaps the review")
+            XCTAssertTrue(ask.isEnabled)
+            ask.tap()
+            XCTAssertTrue(ask.waitForNonExistence(timeout: 20), "Ask Assistant did not dismiss the scan review")
+            let attachments = app.scrollViews["assistant.attachments"].firstMatch
+            XCTAssertTrue(attachments.waitForExistence(timeout: 15), "The scan handoff did not reach the composer")
+            let final = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH %@", "Photo 10 of 10")).firstMatch
+            // A 10-photo strip is wider than the composer; its final image
+            // must be reachable rather than overflowing the composer.
+            let removeTenth = app.buttons["Remove photo 10"].firstMatch
+            for _ in 0..<6 where !(removeTenth.exists && removeTenth.isHittable) {
+                attachments.swipeLeft()
+            }
+            XCTAssertTrue(final.exists, "Missing tenth staged scan photo")
+            XCTAssertTrue(removeTenth.exists && removeTenth.isHittable, "Tenth photo is not reachable in the composer")
         }
         app.terminate()
     }

@@ -1,5 +1,5 @@
 {
-  "schemaSHA256": "a88ef227b474bef40777072a4e41b6dbfe305f562c6a3a4a801f56b24fc20096",
+  "schemaSHA256": "2de472db58a185b3af93c97268c74a2c5b70fcce92e77b81cb5182f14313590d",
   "modelSources": {
     "OpenFoodJournal/Models/ChatModels.swift": "5a9e6fc7e84a918d0ac59fb02e8b701c24cf4c7a886de93ceaa97035d4d3c831",
     "OpenFoodJournal/Models/DailyLog.swift": "e1e4f888ef60061bb0f65c31a1996de2fc6c86fbd7909a6d00d45076d951baa8",
@@ -7,12 +7,12 @@
     "OpenFoodJournal/Models/GeminiScanLog.swift": "0580009d47f2947d0fbfb6f06a13c1b86430462d2d15e569684be3e9c32bd241",
     "OpenFoodJournal/Models/NutritionEntry.swift": "29c8dcf5b3344d8393f1de5f6f1ff25c9e56fe9e17c8aba3832d6094268db648",
     "OpenFoodJournal/Models/Preferences.swift": "c9323893b4c4fb63488c67d9b92902756c2da9c88142a4e09421be9915f03f5b",
-    "OpenFoodJournal/Models/SavedFood.swift": "c9916312b39ad050b2f9ac0b6c1308ab70b2cf25870975b5c293190a916eadc3",
+    "OpenFoodJournal/Models/SavedFood.swift": "517e9e700f86754f6f25e9b5236c4608b995c92025def6776929f9a4e8f114b8",
     "OpenFoodJournal/Models/TrackedContainer.swift": "dcb1a86e8ac618ceb195e5d141624d0d09831fa266fdb64457e10a43fbd1e2fd",
     "OpenFoodJournal/Services/AssistantPhotoCloud.swift": "f933d896b98bfbaa7c5adb77ac3ac237c373c6c1e7c14d290de3ce71a1f3e2c0",
     "OpenFoodJournal/Services/AssistantPhotoStore.swift": "44a8c399bfa3bd54cfd0782f4365d3554c9c087979c992807e1879fab0cff1d5",
     "ModelContainer registrations": "61eb563d82ca13970125b45eff4cde3b3138470440e53b94d8e7b81c74cd4e40"
   },
   "deploymentRequired": true,
-  "decision": "Build 27: three SavedFood properties with two binary asset companions; Apple validated in .dev Development, owner confirmed Preview Production two-device sync including high-resolution artwork."
+  "decision": "Add optional SavedFood.shelfAddedAt Date; existing CD_SavedFood.CD_archivedAt and CD_lastUsedAt Date fields establish TIMESTAMP QUERYABLE SORTABLE mapping. Additive only; protected Apple schema validation and Preview sync required before distribution."
 }

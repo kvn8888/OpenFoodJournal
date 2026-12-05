@@ -149,6 +149,7 @@ final class AssistantSavedPromptsUITests: XCTestCase {
         let toggle = app.switches["settings.assistant.custom-instructions.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        app.descendants(matching: .any)["settings.assistant.custom-instructions.disclosure"].firstMatch.tap()
         let editor = app.textViews["settings.assistant.custom-instructions.editor"]
         XCTAssertTrue(editor.waitForExistence(timeout: 3))
         editor.tap()

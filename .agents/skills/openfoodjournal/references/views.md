@@ -64,11 +64,11 @@ enum DailyLogSheet: Identifiable {
 - Save replaces OpenFoodJournal-owned HealthKit samples when needed; delete removes those samples before local deletion
 
 ### FoodBankView (`Views/FoodBank/FoodBankView.swift`)
-- **Default list**: active foods only; foods auto-hide when `SavedFood.lastUsedAt` is older than 14 days or `archivedAt != nil`
+- **Default list**: active foods only; foods auto-hide when `SavedFood.lastUsedAt` is older than 14 days (unless effectively on Shelf) or `archivedAt != nil`
 - **Search**: `FoodBankSearchQuery` matches every normalized word against the name or brand (case/accent/width-insensitive, order-independent, partial-word matching, punctuation as separators except apostrophes). No searchable words means normal browsing; searches include archived foods. The result list and brand-option counts use the same candidates before the existing exact brand filter; the selected sort is unchanged. An empty filtered result offers a Clear Brand Filter action. Search-result rows allow two lines for both name and brand.
 - **Plus menu**: Composite Food, Nutrition Calculator, Search Open Food Facts, Manual Entry, Archive, Manage Brands. AI Search is retired.
 - **Rows**: tap or leading swipe opens `LogFoodSheet` for single/composite foods or `NutritionCalculatorBuildView` for calculators; trailing swipe archives/unarchives or opens `LogFoodSheet` directly in inline edit mode for singles, `CompositeFoodBuilderView` for composites, or `NutritionCalculatorEditorView` for calculators
-- **Shelf Suggestions**: each expanded recommendation row has a trailing Remove from Shelf swipe action that saves `isOnShelf = false` and schedules the Turso mirror
+- **Shelf Suggestions**: each expanded recommendation row has a trailing Remove from Shelf swipe action through `NutritionStore.setShelfMembership(false, for:)`. The shared suggestions, list suffix, preview pane and menu read effective seven-day Shelf membership; expired foods are not deleted.
 
 ### LogFoodSheet (`Views/FoodBank/LogFoodSheet.swift`)
 - **Logging**: compact/default identity and quantity card scroll normally. Expanded art and identity are pinned behind scrolling cards; measure actual header height, crossfade/shrink the name and brand into an accessible principal toolbar title, stretch only the art on downward overscroll, and fade pinned quantity controls before cards overlap them. Use native compact DatePicker for date/time and amount-preserving unit selection.

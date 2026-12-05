@@ -307,6 +307,9 @@ final class SavedFood {
 
     // Availability, not preference: the user currently has this food at home.
     var isOnShelf: Bool = false
+    // Optional so existing CloudKit records/backups remain compatible. Older
+    // Shelf items without a recorded pin date fall back to lastUsedAt.
+    var shelfAddedAt: Date?
 
     // Composite foods snapshot ingredient nutrition instead of referencing source SavedFoods.
     var kind: SavedFoodKind = SavedFoodKind.single
@@ -371,6 +374,7 @@ final class SavedFood {
         self.lastUsedAt = createdAt  // New foods count as "just used" for sort ordering
         self.archivedAt = archivedAt
         self.isOnShelf = isOnShelf
+        self.shelfAddedAt = isOnShelf ? createdAt : nil
         self.kind = kind
         self.compositeIngredients = compositeIngredients
         self.calculatorIngredients = calculatorIngredients
@@ -383,6 +387,38 @@ final class SavedFood {
 
 extension SavedFood {
     static let foodBankArchiveAgeInDays = 14
+    static let shelfInactivityInterval: TimeInterval = 7 * 24 * 60 * 60
+
+    /// Availability expires after seven elapsed days since pinning or the most
+    /// recent use, whichever came later. Pinning an old item must not change
+    /// its global Last Used sort position.
+    func isAvailableOnShelf(at now: Date = .now) -> Bool {
+        guard isOnShelf else { return false }
+        let activity = max(shelfAddedAt ?? lastUsedAt, lastUsedAt)
+        return now.timeIntervalSince(activity) < Self.shelfInactivityInterval
+    }
+
+    @discardableResult
+    func setShelfMembership(_ onShelf: Bool, now: Date = .now) -> Bool {
+        if onShelf {
+            guard !isAvailableOnShelf(at: now) else { return false }
+            isOnShelf = true
+            shelfAddedAt = now
+        } else {
+            guard isOnShelf || shelfAddedAt != nil else { return false }
+            isOnShelf = false
+            shelfAddedAt = nil
+        }
+        return true
+    }
+
+    /// Physical cleanup is idempotent; consumers also check effective Shelf
+    /// membership before a cleanup pass has run (including App Intents).
+    @discardableResult
+    func expireShelfMembership(now: Date = .now) -> Bool {
+        guard isOnShelf, !isAvailableOnShelf(at: now) else { return false }
+        return setShelfMembership(false, now: now)
+    }
 
     /// Global Last Used ordering (not container activity or customization use).
     /// UUID makes equal timestamps deterministic across picker/query consumers.
@@ -400,7 +436,7 @@ extension SavedFood {
     }
 
     var isArchivedInFoodBank: Bool {
-        archivedAt != nil || (!isOnShelf && lastUsedAt < Self.foodBankArchiveCutoff())
+        archivedAt != nil || (!isAvailableOnShelf() && lastUsedAt < Self.foodBankArchiveCutoff())
     }
 
     func archiveForFoodBank(now: Date = .now) {
@@ -408,11 +444,15 @@ extension SavedFood {
     }
 
     func restoreFromFoodBankArchive(now: Date = .now) {
+        expireShelfMembership(now: now)
         archivedAt = nil
         lastUsedAt = now
     }
 
     func markLoggedForFoodBank(now: Date = .now) {
+        // Do not silently re-pin an already-expired food when it is logged
+        // before the next foreground cleanup.
+        expireShelfMembership(now: now)
         lastUsedAt = now
         archivedAt = nil
     }

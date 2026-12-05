@@ -19,13 +19,13 @@ SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "
            "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient", "settings-onboarding-weight-loss", "settings-food-icons",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
-INTERACTION_SCREENS = ("log-food-art-high", "log-food-art-high-edit", "log-food-art-legacy", "log-food-art-emoji", "settings-food-artwork",
+INTERACTION_SCREENS = ("food-icon-default", "food-icon-editor", "log-food-art-high", "log-food-art-high-edit", "log-food-art-legacy", "log-food-art-emoji", "settings-food-artwork",
                        "assistant-column", "settings-about", "container-list", "container-list-accent", "container-start", "container-weigh", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
                        "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
                        "journal-nutrition", "journal-nutrition-return",
                        "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe",
                        "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast", "log-food-micronutrients", "log-food-expanded-editor",
-                       "log-food-discard-menu", "log-food-delete-menu")
+                       "log-food-discard-menu", "log-food-delete-menu", "shelf-expiry", "shelf-expiry-archive")
 DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPhone Duo", "iPad Pro 13-inch (M5)")
 
 GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"

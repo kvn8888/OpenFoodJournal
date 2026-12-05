@@ -57,7 +57,8 @@ struct AssistantComposerAttachmentStrip: View {
             .padding(.top, AssistantComposerAttachmentMetrics.badgeOverhang)
             .padding(.trailing, AssistantComposerAttachmentMetrics.badgeOverhang)
         }
-        .scrollClipDisabled()
+        // Keep a long (up to ten-image) strip inside the composer viewport.
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         // When a contextual composer overlay sits above staged thumbnails, apply
         // a subtle graded softness over the strip and release it immediately
         // when dismissed so offscreen blur work never lingers.
