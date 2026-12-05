@@ -1286,8 +1286,8 @@ final class TursoMirrorService {
                 ).rawValue
             ),
             "use_gemini_pro": .bool(defaults.bool(forKey: "scan.useProModel")),
-            "food_bank_auto_generate_emojis": .bool(defaults.bool(forKey: FoodBankEmojiSettings.autoGenerateKey)),
-            "food_bank_use_generated_icon_images": .bool(defaults.bool(forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)),
+            "food_bank_auto_generate_emojis": .bool(FoodBankEmojiSettings.generationEnabled(in: defaults)),
+            "food_bank_use_generated_icon_images": .bool(FoodBankEmojiSettings.usesGeneratedImages(in: defaults)),
             "journal_show_food_images": .bool(JournalAppearanceSettings.showFoodImages(in: defaults)),
             "history_pinned_micronutrient_ids": .text(PinnedMicronutrientSettings.encode(PinnedMicronutrientSettings.ids(in: defaults))),
             "off_contribute_enabled": .bool(defaults.bool(forKey: "off.contributeEnabled")),

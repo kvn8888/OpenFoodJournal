@@ -62,7 +62,9 @@ struct MacrosApp: App {
                 Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
                 forKey: "lastSeenVersion"
             )
-            defaults.set(AssistantProvider.gemini.rawValue, forKey: AIProviderSettings.assistantProviderKey)
+            let fixtureProvider: AssistantProvider =
+                environment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] == "1" ? .openAI : .gemini
+            defaults.set(fixtureProvider.rawValue, forKey: AIProviderSettings.assistantProviderKey)
             defaults.set(ChatContextBudget.efficient.rawValue, forKey: AIProviderSettings.chatContextBudgetKey)
             defaults.set("https://uitest.openai.azure.com", forKey: AIProviderSettings.azureEndpointKey)
             defaults.set("ui-sol-deployment", forKey: AIProviderSettings.azureSolDeploymentKey)
@@ -291,8 +293,8 @@ struct MacrosApp: App {
         OFJAccentTheme.resolved(from: accentThemeRawValue)
     }
 
-    var body: some Scene {
-        WindowGroup {
+    private var rootView: some View {
+        Group {
             if hasCompletedOnboarding {
                 ContentView()
                     .cursorAtEnd()
@@ -390,6 +392,12 @@ struct MacrosApp: App {
                     .environment(offService)
                     .environment(savedPrompts)
             }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            rootView.ofjToastHost(accentTheme: accentTheme)
         }
         .onChange(of: scenePhase) { _, phase in
             if !isTestMode && phase == .active {

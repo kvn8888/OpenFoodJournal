@@ -101,7 +101,9 @@ struct CompositeFoodBuilderView: View {
     private var identitySection: some View {
         Section("Identity") {
             TextField("Composite name", text: $name)
+                .ofjEditableField()
             TextField("Brand or note (optional)", text: $brand)
+                .ofjEditableField()
         }
     }
 
@@ -342,6 +344,7 @@ private struct CompositeIngredientPortionSheet: View {
                             text: $quantityText,
                             textAlignment: .right
                         )
+                            .ofjEditableField()
                             .frame(width: 90)
                     }
 

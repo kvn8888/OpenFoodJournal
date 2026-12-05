@@ -129,6 +129,11 @@ jobs:
           printf 'group_id=%s\n' "${preview_group_id}" >> "${GITHUB_OUTPUT}"
           printf 'tag_prefix=%s\n' "${preview_tag_prefix}" >> "${GITHUB_OUTPUT}"
 
+      - name: Verify CloudKit Production schema and prepare Development
+        env:
+          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN || secrets.AMT }}
+        run: python3 ci/cloudkit/schema_gate.py live --lane preview --prepare-development --output "${RUNNER_TEMP}/cloudkit-evidence.json"
+
       - name: Resolve marketing version and Preview build number
         id: release
         run: |
@@ -427,9 +432,11 @@ jobs:
             --arg version "${{ steps.release.outputs.version }}" \
             --arg xcodeBuild "$(jq -r '.requiredXcodeBuild' ci/release-config.json)" \
             --slurpfile notesMetadata "${RUNNER_TEMP}/release-notes-metadata.json" \
+            --slurpfile cloudKitSchema "${RUNNER_TEMP}/cloudkit-evidence.json" \
             '{
               schemaVersion: 3,
               manifestKind: "preview-uat",
+              cloudKitSchema: $cloudKitSchema[0],
               appStoreAppID: $appStoreAppID,
               bundleIdentifier: $bundleIdentifier,
               cloudKitContainerIdentifier: $cloudKitContainerIdentifier,

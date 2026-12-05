@@ -74,16 +74,11 @@ struct AssistantComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         if context.coordinator.parent.conversationIdentity != conversationIdentity {
-            // An IME may still hold marked text from the previous mode.
-            // Finish/resign and replace before publishing the new binding;
-            // the old binding's session guard rejects any stale callbacks.
+            // Finish any composition with the old scoped binding. Retain the
+            // selection and keyboard when the user carries this draft across
+            // the toggle, but never offer Undo for the previous conversation.
             view.unmarkText()
-            view.resignFirstResponder()
-            view.text = text
-            // UIKit's undo stack belongs to the previous mode, not the
-            // restored normal draft. Never let Undo recover temporary text.
             view.undoManager?.removeAllActions()
-            view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         }
         context.coordinator.parent = self
         // Never overwrite text while the keyboard is composing marked text

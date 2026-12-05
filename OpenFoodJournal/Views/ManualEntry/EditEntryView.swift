@@ -239,6 +239,7 @@ struct EditEntryView: View {
                     text: $quantityText,
                     textAlignment: .right
                 )
+                    .ofjEditableField()
                     .frame(width: 80)
                     .accessibilityIdentifier("edit-entry.quantity")
                     .onChange(of: quantityText) { _, newVal in

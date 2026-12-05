@@ -89,7 +89,6 @@ struct AssistantMotionComposer: View {
     let isEditing: Bool
     let isStreaming: Bool
     let conversationIdentity: UUID?
-    let capabilities: AssistantComposerCapabilities
     let canSend: Bool
     let hidesAddControl: Bool
     let isMenuOpen: Bool
@@ -249,9 +248,8 @@ struct AssistantMotionComposer: View {
             onAddButtonFrame(frame)
         }
         .ofjPreservesKeyboardFocus()
-        .disabled(isStreaming || !capabilities.attachments)
-        .opacity(capabilities.attachments ? 1 : 0.35)
-        .accessibilityLabel(capabilities.attachments ? (isMenuOpen ? "Close attachment menu" : "Add attachment") : "Attachments unavailable in Temporary Chat")
+        .disabled(isStreaming)
+        .accessibilityLabel(isMenuOpen ? "Close attachment menu" : "Add attachment")
         .accessibilityAddTraits(isMenuOpen ? .isSelected : [])
         .accessibilityIdentifier("assistant.attach")
     }
@@ -375,13 +373,11 @@ struct AssistantMotionComposer: View {
         }
         .buttonStyle(.plain)
         .opacity(isExpanded && !isStreaming && !isModelPanelOpen ? 1 : 0)
-        .allowsHitTesting(isExpanded && !isStreaming && capabilities.modelSelection)
-        .disabled(!capabilities.modelSelection)
-        .opacity(capabilities.modelSelection ? 1 : 0.5)
+        .allowsHitTesting(isExpanded && !isStreaming)
         .accessibilityHidden(!isExpanded || isStreaming)
         .ofjPreservesKeyboardFocus()
         .accessibilityLabel("Assistant mode, \(modelPreference.displayName)")
-        .accessibilityHint(capabilities.modelSelection ? "Choose between Fast and Smart reasoning modes" : "Temporary Chat uses the model selected at entry.")
+        .accessibilityHint("Choose between Fast and Smart reasoning modes")
         .accessibilityIdentifier("assistant.model-mode")
     }
 
@@ -866,7 +862,7 @@ nonisolated struct AssistantTrailingFlowLayout: Layout {
 }
 
 struct AssistantSentPhoto: View {
-    let attachment: ChatAttachment
+    let source: AssistantPhotoSource
     let images: AssistantComposerImageCache?
 
     @Environment(ChatService.self) private var service
@@ -876,12 +872,12 @@ struct AssistantSentPhoto: View {
 
     private typealias M = AssistantMotionComposerMetrics
 
-    init(attachment: ChatAttachment, images: AssistantComposerImageCache?) {
-        self.attachment = attachment
+    init(source: AssistantPhotoSource, images: AssistantComposerImageCache? = nil) {
+        self.source = source
         self.images = images
         // A just-sent photo was seeded with its draft thumbnail; it renders
         // the same pixels on its very first frame.
-        let cached = images?.entry(for: attachment.id)
+        let cached = images?.entry(for: source.id)
         _thumbnail = State(initialValue: cached?.thumbnail)
         _pixelSize = State(initialValue: cached?.pixelSize)
     }
@@ -906,17 +902,12 @@ struct AssistantSentPhoto: View {
         .accessibilityElement()
         .accessibilityLabel("Sent photo")
         .accessibilityAddTraits(.isImage)
-        .modifier(AssistantPhotoViewer(attachment: attachment))
-        .task(id: attachment.photoOffloaded) {
-            guard thumbnail == nil else { return }
-            let data: Data
-            if let store = service.photoStore {
-                guard let preview = await store.thumbnail(attachment) else { return }
-                data = preview
-            } else { data = attachment.data }
+        .modifier(AssistantPhotoViewer(source: source))
+        .task(id: source.isOffloaded) {
+            guard thumbnail == nil, let data = await source.thumbnail(using: service) else { return }
             if pixelSize == nil { pixelSize = AssistantImageGeometry.pixelSize(of: data) }
             let cache = images ?? AssistantComposerImageCache(capacity: 1)
-            if let entry = await cache.load(id: attachment.id, data: data, displayScale: displayScale) {
+            if let entry = await cache.load(id: source.id, data: data, displayScale: displayScale) {
                 thumbnail = entry.thumbnail
                 pixelSize = entry.pixelSize
             }

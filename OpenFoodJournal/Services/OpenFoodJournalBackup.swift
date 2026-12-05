@@ -756,9 +756,9 @@ struct AppSettingsRecord: Codable {
         openAICompatibleSmartModel: String = AIProviderSettings.defaultOpenAICompatibleModel,
         openAIImageModel: String = AIProviderSettings.defaultOpenAIImageModel,
         openAICompatibleImageModel: String = AIProviderSettings.defaultOpenAICompatibleImageModel,
-        foodIconImageProvider: String = FoodIconImageProvider.gemini.rawValue,
+        foodIconImageProvider: String = FoodIconImageProvider.automaticSelection,
         chatContextBudget: String = ChatContextBudget.balanced.rawValue,
-        useGeneratedFoodIconImages: Bool = false,
+        useGeneratedFoodIconImages: Bool = FoodBankEmojiSettings.defaultEnabled,
         showJournalFoodImages: Bool = JournalAppearanceSettings.defaultShowFoodImages,
         journalPalette: JournalPalette? = nil,
         pinnedMicronutrientIDs: [String] = [],
@@ -899,9 +899,9 @@ struct AppSettingsRecord: Codable {
         openAICompatibleSmartModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleSmartModel) ?? AIProviderSettings.defaultOpenAICompatibleModel
         openAIImageModel = try container.decodeIfPresent(String.self, forKey: .openAIImageModel) ?? AIProviderSettings.defaultOpenAIImageModel
         openAICompatibleImageModel = try container.decodeIfPresent(String.self, forKey: .openAICompatibleImageModel) ?? AIProviderSettings.defaultOpenAICompatibleImageModel
-        foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.gemini.rawValue
+        foodIconImageProvider = try container.decodeIfPresent(String.self, forKey: .foodIconImageProvider) ?? FoodIconImageProvider.automaticSelection
         chatContextBudget = try container.decodeIfPresent(String.self, forKey: .chatContextBudget) ?? ChatContextBudget.balanced.rawValue
-        useGeneratedFoodIconImages = try container.decodeIfPresent(Bool.self, forKey: .useGeneratedFoodIconImages) ?? false
+        useGeneratedFoodIconImages = try container.decodeIfPresent(Bool.self, forKey: .useGeneratedFoodIconImages) ?? FoodBankEmojiSettings.defaultEnabled
         journalPalette = try container.decodeIfPresent(JournalPalette.self, forKey: .journalPalette)
         showJournalFoodImages = try container.decodeIfPresent(Bool.self, forKey: .showJournalFoodImages) ?? JournalAppearanceSettings.defaultShowFoodImages
         pinnedMicronutrientIDs = PinnedMicronutrientSettings.normalized(

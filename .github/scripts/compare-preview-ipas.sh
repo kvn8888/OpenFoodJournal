@@ -14,7 +14,13 @@ for kind in classic prebuilt; do
   app="$(find "${work}/${kind}/Payload" -maxdepth 1 -name '*.app' | head -n 1)"
   codesign -d --entitlements - --xml "${app}" 2>/dev/null | plutil -convert json -o - - | jq -S . > "${work}/${kind}-entitlements.json"
   plutil -convert json -o - "${app}/Info.plist" | jq -S . > "${work}/${kind}-info.json"
-  (cd "${work}/${kind}" && find . -type f ! -path '*/_CodeSignature/*' | sort) > "${work}/${kind}-files.txt"
+  # Names derived from the binary differ between two builds of the same tree:
+  # dSYM symbol files are named by Mach-O UUID and the App Intents NLU version
+  # file by a content hash. Compare those by shape, not by name.
+  (cd "${work}/${kind}" && find . -type f ! -path '*/_CodeSignature/*' \
+    | sed -E -e 's#^(\./Symbols/)[0-9A-F-]{36}(\.symbols)$#\1<uuid>\2#' \
+             -e 's#(/Metadata\.appintents/nlu/)[0-9a-f]{32}(\.version)$#\1<hash>\2#' \
+    | sort) > "${work}/${kind}-files.txt"
   exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Info.plist")"
   cp "${app}/${exe}" "${work}/${kind}-exe"
   codesign --remove-signature "${work}/${kind}-exe"
