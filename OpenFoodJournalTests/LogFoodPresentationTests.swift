@@ -65,12 +65,43 @@ struct LogFoodPresentationTests {
         #expect(servings == 2)
     }
 
-    @Test("quantity buttons use practical deterministic increments")
-    func quantitySteps() {
-        #expect(LogFoodPresentation.quantityStep(for: "serving") == 1)
-        #expect(LogFoodPresentation.quantityStep(for: "cup") == 0.25)
-        #expect(LogFoodPresentation.quantityStep(for: "g") == 1)
-        #expect(LogFoodPresentation.quantityStep(for: "kg") == 0.1)
+    @Test("quantity buttons use the reviewed unit-specific increments", arguments: [
+        ("g", 5.0), ("mL", 10.0), ("oz", 0.5), ("fl oz", 0.5),
+        ("cup", 0.25), ("tbsp", 0.5), ("tsp", 0.5),
+        ("serving", 1), ("slice", 1), ("piece", 1), ("scoop", 1),
+        ("kg", 0.1), ("lb", 0.1)
+    ])
+    func quantitySteps(_ unit: String, _ expected: Double) {
+        #expect(LogFoodPresentation.quantityStep(for: unit) == expected)
+    }
+
+    @Test("pinned unit labels remain short without changing identifiers")
+    func pinnedUnitLabels() {
+        #expect(LogFoodPresentation.shortUnitLabel("g", quantity: 1250) == "g")
+        #expect(LogFoodPresentation.shortUnitLabel("mL", quantity: 250) == "mL")
+        #expect(LogFoodPresentation.shortUnitLabel("cup", quantity: 2) == "cups")
+        #expect(LogFoodPresentation.shortUnitLabel("slice", quantity: 1) == "slice")
+        #expect(LogFoodPresentation.shortUnitLabel("fl oz", quantity: 12.75) == "fl oz")
+    }
+
+    @Test("optional unit descriptions decode old mappings and preserve conversion math")
+    func unitDescriptions() throws {
+        let legacy = try JSONDecoder().decode(ServingMapping.self, from: Data(
+            #"{"from":{"value":1,"unit":"serving"},"to":{"value":2,"unit":"slice"}}"#.utf8
+        ))
+        #expect(legacy.to.unitDescription == nil)
+        var described = legacy
+        described.to.unitDescription = " 1/8 of cake "
+        let restored = try JSONDecoder().decode(ServingMapping.self, from: JSONEncoder().encode(described))
+        #expect(restored == described)
+        #expect(LogFoodPresentation.unitDescription("slice", mappings: [restored]) == "1/8 of cake")
+        #expect(LogFoodPresentation.unitDescription("serving", mappings: [restored]) == nil)
+        let before = ServingConverter(calories: 330, protein: 5, carbs: 9, fat: 30,
+                                      quantity: 1, unit: "serving", serving: nil, mappings: [legacy])
+        let after = ServingConverter(calories: 330, protein: 5, carbs: 9, fat: 30,
+                                     quantity: 1, unit: "serving", serving: nil, mappings: [restored])
+        #expect(before.conversionFactor(for: "slice") == after.conversionFactor(for: "slice"))
+        #expect(after.conversionFactor(for: "slice") == 2)
     }
 
     @Test("quantity buttons increment and decrement through zero")
@@ -87,22 +118,41 @@ struct LogFoodPresentationTests {
         #expect(
             LogFoodPresentation.decrementedQuantity(0, unit: "serving") == 0
         )
+        #expect(LogFoodPresentation.incrementedQuantity(12.75, unit: "fl oz") == 13.25)
+        #expect(LogFoodPresentation.decrementedQuantity(3, unit: "g") == 0)
+        #expect(LogFoodPresentation.incrementedQuantity(240, unit: "mL") == 250)
     }
 
-    @Test("Day bar fractions use the entire goal or the entire projected day", arguments: [
-        (0.0, 25.0, 100.0, 0.0, 0.25, 0.0),
-        (25, 25, 100, 0.25, 0.25, 0),
-        (75, 25, 100, 0.75, 0.25, 0),
-        (75, 50, 100, 0.6, 0.2, 0.2),
-        (150, 50, 100, 0.5, 0, 0.5),
-        (0, 0, 0, 0, 0, 0)
+    @Test("Every goal bar uses the entire goal or the entire projected day", arguments: [
+        (0.0, 25.0, 100.0, 0.0, 0.25, 0.0, 0.0),   // nothing logged yet
+        (25, 25, 100, 0.25, 0.25, 0, 0),          // partially logged
+        (75, 25, 100, 0.75, 0.25, 0, 0),          // precisely at target
+        (75, 50, 100, 0.6, 0.2, 0.2, 0),          // this item crosses target
+        (150, 50, 100, 0.5, 0, 0.5, 0.25),       // already above target
+        (25, 75, 0, 0.25, 0.75, 0, 0),           // no goal, all intake
+        (0, 0, 0, 0, 0, 0, 0),                    // empty day, no goal
+        (20, 0, 100, 0.2, 0, 0, 0)                // no added portion
     ])
-    func calorieSegments(_ earlier: Double, _ food: Double, _ goal: Double,
-                         _ logged: Double, _ added: Double, _ over: Double) {
-        let segments = LogFoodCalorieSegments(logged: earlier, added: food, goal: goal)
+    func goalSegments(_ earlier: Double, _ food: Double, _ goal: Double,
+                      _ logged: Double, _ added: Double, _ over: Double, _ loggedOver: Double) {
+        let segments = LogFoodGoalSegments(logged: earlier, added: food, goal: goal)
         #expect(segments.logged == logged)
         #expect(segments.added == added)
         #expect(segments.over == over)
+        #expect(segments.loggedOver == loggedOver)
+        #expect(segments.logged + segments.added + segments.over <= 1.000_001)
+    }
+
+    @Test("Invalid values cannot produce negative or nonfinite layout fractions")
+    func invalidGoalSegments() {
+        for segments in [
+            LogFoodGoalSegments(logged: -.infinity, added: .nan, goal: 50),
+            LogFoodGoalSegments(logged: -10, added: -5, goal: -30),
+            LogFoodGoalSegments(logged: 10, added: 20, goal: .nan)
+        ] {
+            let widths = [segments.logged, segments.added, segments.over, segments.loggedOver]
+            #expect(widths.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 1 })
+        }
     }
 
     @Test func addingWeightFromTheMenuSelectsItAndPreservesThePortion() throws {

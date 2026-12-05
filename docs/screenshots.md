@@ -27,9 +27,11 @@ Inputs are:
 | Screens | `all` or a comma-separated subset of `journal,scan,food-bank,log-food,history,assistant,settings,settings-bottom,settings-search,settings-goals,settings-appearance,settings-ai,settings-data-sync,settings-gradient,settings-pantry,settings-onboarding-gradient,whats-new,whats-new-previous` | `all` |
 | Opt-in Settings | `settings-about` (verify About without the retired Widget Gallery) | Off |
 | Opt-in Journal interactions | `container-list,container-list-accent,container-start,container-picker,assistant-serving-error,scan-add-angle,journal-edit-swipe,journal-delete-swipe,journal-entry-menu,journal-nutrition,journal-nutrition-return` (iPhone; not part of `all`) | Off |
+| Opt-in Log Food interactions | `log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast,log-food-expanded-editor` (opt-in; the expanded editor also supports the iPad and Duo gallery routes) | Off |
 | Appearance | `both`, `light`, `dark` | `both` |
 | Record | native simulator recording during each selected appearance | `false` |
-| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPad Pro 13-inch (M5)` (Settings, What’s New and scan-add-angle routes) | `iPhone 17 Pro` |
+| Log Food confirmations | `log-food-discard-menu,log-food-delete-menu` on iPhone, Duo, or iPad. The synthetic journey dismisses each confirmation before choosing its destructive action. | Off |
+| Device | `iPhone 17 Pro`, `iPhone 17 Pro Max`, `iPhone 18 Pro`, `iPhone Duo`, `iPad Pro 13-inch (M5)` (Settings, What’s New, Log Food, Assistant and scan-add-angle routes) | `iPhone 17 Pro` |
 
 ```bash
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
@@ -38,6 +40,8 @@ gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH
 
 The source branch must contain the screenshot scheme, fixture support, and scripts.
 PR runs capture GitHub's PR merge checkout, and the artifact records its exact SHA.
+
+Light and dark run as two parallel jobs on separate runners (one simulator each). A final Ubuntu job merges them into the single `screenshots-<run id>` artifact with one `index.html` and `manifest.json`, as before. Per-appearance parts are uploaded as `screenshots-part-<appearance>-<run id>`, and diagnostics as `screenshot-diagnostics-<appearance>-<run id>`.
 
 ## View the result
 
@@ -121,6 +125,29 @@ skip unless the runner receives `OFJ_CAPTURE_SCREENSHOTS=1`. The script uses
 `TEST_RUNNER_` forwarding for runner settings, and `XCUIApplication.launchEnvironment`
 passes the app's fixture flags explicitly.
 
+### Log Food Design E pass 2
+
+The ordinary `log-food` screenshot remains the collapsed sheet. Select the four
+opt-in routes for the native expanded header at rest, its collapsed toolbar title
+after scrolling, the inline editor, and the Assistant hint toast above the
+sheet. A separate Debug/in-memory fixture adds a sample brand and three more
+micronutrients, and resets the hint dismissal preference. The UI journey uses
+the genuine controls with motion enabled. It verifies returning to the top
+after scrolling, editing and saving the food at a two-serving quantity,
+reopening directly via the Saved Foods context menu, discarding a changed name,
+and not showing a dismissed hint again. It never selects Ask Assistant,
+generates food art, or sends a model request.
+
+```bash
+gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
+  -f screens=log-food,log-food-expanded,log-food-scrolled,log-food-edit,log-food-toast \
+  -f appearance=both -f 'device=iPhone 18 Pro' -f record=true
+```
+
+Inspect the native recordings for the scroll choreography, inline-edit transition,
+and the toast's overlay/dismissal. A real phone's Liquid Glass scroll performance
+still requires owner-authorized, isolated OFJ Preview TestFlight UAT.
+
 ## Implementation and limitations
 
 The workflow builds `OpenFoodJournalScreenshots` once, boots one simulator, and
@@ -167,3 +194,5 @@ provider calls, production records, or durable fixture writes are made.
 gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH \
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
+
+Select `assistant-column` to capture and search the conversation list, pinned on a wide canvas or opened as a drawer on a tablet-shaped cover display. The `assistant` route also works on compact windows.

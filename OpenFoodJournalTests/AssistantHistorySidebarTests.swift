@@ -25,6 +25,20 @@ struct AssistantHistorySidebarTests {
         text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
+    @Test("The conversation column follows the shape and usable width of the window")
+    func conversationColumn() {
+        for size in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390), .zero] {
+            #expect(!OFJTabletMetrics.usesColumnHistory(in: size))
+        }
+        for size in [CGSize(width: 466, height: 678), CGSize(width: 890, height: 626),
+                     CGSize(width: 626, height: 890), CGSize(width: 1024, height: 1366)] {
+            #expect(OFJTabletMetrics.usesColumnHistory(in: size))
+        }
+        #expect(OFJTabletMetrics.assistantColumnWidth(availableWidth: 466) == 0)
+        #expect(OFJTabletMetrics.assistantColumnWidth(availableWidth: 600) == 200)
+        #expect(OFJTabletMetrics.assistantColumnWidth(availableWidth: 1024) == 300)
+    }
+
     // MARK: Feature gate
 
     @Test("history sidebar is available in all builds")

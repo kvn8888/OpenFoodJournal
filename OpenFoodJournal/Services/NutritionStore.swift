@@ -508,6 +508,23 @@ final class NutritionStore {
         save(mirrorReason: mirrorReason)
     }
 
+    /// Commit an inline Log Food edit as one save. Mappings retain the
+    /// existing linked-entry propagation; the mirror is scheduled only on
+    /// successful persistence. Recover the old fields if saving fails.
+    @discardableResult
+    func saveEditedFood(_ food: SavedFood, values: LogFoodEditedValues) -> Bool {
+        let previous = LogFoodEditedValues(food: food)
+        values.applyFields(to: food)
+        let saved: Bool
+        if values.mappings != previous.mappings {
+            saved = updateMappings(on: food, to: values.mappings, mirrorReason: "saved_food_updated")
+        } else {
+            saved = save(mirrorReason: "saved_food_updated")
+        }
+        if !saved { previous.applyFields(to: food) }
+        return saved
+    }
+
     /// Finds the most recent quantity and unit used for this Food Bank item.
     /// Prefer the durable SavedFood link, then fall back to name + brand for
     /// journal entries created before savedFoodID was recorded.
@@ -583,21 +600,29 @@ final class NutritionStore {
 
     /// Updates a SavedFood's mappings and propagates to all linked NutritionEntries.
     /// Call this when the user edits mappings on a SavedFood (e.g. in LogFoodSheet).
-    func updateMappings(on food: SavedFood, to newMappings: [ServingMapping]) {
+    @discardableResult
+    func updateMappings(
+        on food: SavedFood,
+        to newMappings: [ServingMapping],
+        mirrorReason: String = "nutrition_store_save"
+    ) -> Bool {
         let deduped = Self.dedupMappings(newMappings)
-        food.servingMappings = deduped
-
-        // Propagate to all entries linked to this food
         let foodID = food.id
         let descriptor = FetchDescriptor<NutritionEntry>(
             predicate: #Predicate { $0.savedFoodID == foodID }
         )
-        if let entries = try? modelContext.fetch(descriptor) {
-            for entry in entries {
-                entry.servingMappings = deduped
-            }
+        guard let entries = try? modelContext.fetch(descriptor) else { return false }
+        let previousMappings = food.servingMappings
+        let previousEntryMappings = entries.map { ($0, $0.servingMappings) }
+
+        food.servingMappings = deduped
+        for entry in entries { entry.servingMappings = deduped }
+        guard save(mirrorReason: mirrorReason) else {
+            food.servingMappings = previousMappings
+            for (entry, mappings) in previousEntryMappings { entry.servingMappings = mappings }
+            return false
         }
-        save()
+        return true
     }
 
     /// Updates an entry's mappings and propagates back to its SavedFood + sibling entries.

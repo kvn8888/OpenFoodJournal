@@ -29,6 +29,15 @@ enum ScreenshotConfiguration {
     // ask for the presentation date once per visible day cell.
     static let isEnabled: Bool = isEnabled(in: ProcessInfo.processInfo.environment)
 
+    /// Tab to open at launch for the experimental deep-link screenshot lane
+    /// (`OFJ_SCREENSHOT_ROUTE=journal|foodBank|history|assistant`). Lets CI
+    /// capture a tab root with `simctl io screenshot` instead of driving the
+    /// app through XCUITest. Screenshot fixture launches only.
+    static func launchTab(in environment: [String: String]) -> AppTab? {
+        guard isEnabled(in: environment), let route = environment["OFJ_SCREENSHOT_ROUTE"] else { return nil }
+        return AppTab(rawValue: route)
+    }
+
     @MainActor
     static func prepare() {
         guard isEnabled else { return }
@@ -41,8 +50,15 @@ enum ScreenshotConfiguration {
         let defaults = UserDefaults.standard
         // Explicit values make fresh and repeated launches produce the same UI.
         defaults.set(false, forKey: "healthkit.enabled")
-        defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
-        defaults.set(true, forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
+        let environment = ProcessInfo.processInfo.environment
+        if environment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] == "1" {
+            defaults.removeObject(forKey: FoodBankEmojiSettings.autoGenerateKey)
+            defaults.removeObject(forKey: AIProviderSettings.foodIconImageProviderKey)
+        } else {
+            defaults.set(false, forKey: FoodBankEmojiSettings.autoGenerateKey)
+        }
+        defaults.set(environment["OFJ_FIXTURE_ART_RESOLUTION"] != "emoji", forKey: FoodBankEmojiSettings.useGeneratedIconImagesKey)
+        defaults.set(environment["OFJ_FIXTURE_ART_TAP"] == "1", forKey: LogFoodArtworkLayout.manualResizeKey)
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)
         defaults.set(FoodCollectionName.defaultUsePantry, forKey: FoodCollectionName.usePantryKey)
         defaults.set(JournalPalette().encoded, forKey: JournalPalette.storageKey)
@@ -60,6 +76,11 @@ enum ScreenshotConfiguration {
         defaults.set(150.0, forKey: "goals.protein")
         defaults.set(250.0, forKey: "goals.carbs")
         defaults.set(70.0, forKey: "goals.fat")
+        // The edit hint is shown once per device; each opt-in visual fixture
+        // should start with an unseen hint without changing normal launches.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_LOG_FOOD_PASS2"] == "1" {
+            defaults.removeObject(forKey: LogFoodSheet.assistantHintSeenKey)
+        }
     }
 }
 
@@ -88,12 +109,20 @@ enum ScreenshotFixtures {
             (610, 44, 68, 18, 420), (160, 20, 12, 3, 170),
             (520, 42, 20, 30, 350), (84, 1, 21, 0.5, 148),
         ]
+        let artwork = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ART_RESOLUTION"]
+        let photo = artwork.flatMap { kind in
+            AssistantComposerDemo.sampleImage(index: 0).pngData().flatMap {
+                AssistantPhotoCache.jpeg($0, pixels: kind == "legacy" ? 160 : 512, quality: 0.9)
+            }
+        }
         var foods: [SavedFood] = []
         for index in foodNames.indices {
             let values = nutrition[index]
+            let fixturePhoto = index == 0 ? photo : nil
             let food = SavedFood(
                 id: id(index + 1), name: foodNames[index], emoji: emojis[index],
-                generatedIconImageData: icon(emojis[index]), generatedIconImageMimeType: "image/png",
+                generatedIconImageData: fixturePhoto ?? icon(emojis[index]),
+                generatedIconImageMimeType: fixturePhoto == nil ? "image/png" : "image/jpeg",
                 generatedIconImageUpdatedAt: date, createdAt: date.addingTimeInterval(-Double(index) * 60),
                 calories: values.0, protein: values.1, carbs: values.2, fat: values.3,
                 micronutrients: ["fiber": .init(value: 5, unit: "g"),
@@ -104,6 +133,26 @@ enum ScreenshotFixtures {
             )
             context.insert(food)
             foods.append(food)
+        }
+
+        // Opt-in pinned-header/editor routes need real title/subtitle content
+        // and a few editable micronutrients. Keep the ordinary gallery fixture
+        // unchanged.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_LOG_FOOD_PASS2"] == "1" {
+            let food = foods[0]
+            food.brand = "Meadow Dairy"
+            food.micronutrients.merge([
+                "calcium": .init(value: 240, unit: "mg"),
+                "iron": .init(value: 1.6, unit: "mg"),
+                "vitamin_c": .init(value: 16, unit: "mg"),
+            ]) { current, _ in current }
+        }
+
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_EDIT_ROW_DELETION"] == "1" {
+            foods[0].servingMappings = [
+                ServingMapping(from: .init(value: 1, unit: "bowl"), to: .init(value: 300, unit: "g")),
+                ServingMapping(from: .init(value: 1, unit: "scoop"), to: .init(value: 50, unit: "g"))
+            ]
         }
 
         // Independent container recency, intentionally unlike global use.

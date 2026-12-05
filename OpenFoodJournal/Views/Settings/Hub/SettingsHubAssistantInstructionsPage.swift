@@ -100,7 +100,7 @@ private struct InstructionEditor: View {
                     .frame(minHeight: 160)
                     .scrollContentBackground(.hidden)
                     .padding(8)
-                    .background(SettingsHubColor.fill, in: .rect(cornerRadius: SettingsHubMetrics.fieldRadius, style: .continuous))
+                    .ofjFieldSurface(cornerRadius: SettingsHubMetrics.fieldRadius)
                     .accessibilityLabel(title)
                     .accessibilityIdentifier(identifier + ".editor")
                 HStack(spacing: 10) {

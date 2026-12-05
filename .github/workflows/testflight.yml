@@ -9,6 +9,8 @@ on:
 permissions:
   contents: write
   models: read
+  # Read the unsigned Preview archive that PR validation prebuilt.
+  actions: read
 
 concurrency:
   group: openfoodjournal-preview-testflight-upload
@@ -24,13 +26,21 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
+      app_changed: ${{ steps.scope.outputs.app_changed }}
       reused: ${{ steps.proof.outputs.reused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
+          sparse-checkout: .github/scripts
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
       - id: proof
+        if: steps.scope.outputs.app_changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_REUSE: ${{ vars.DISABLE_PREVIEW_VALIDATION_REUSE }}
@@ -39,16 +49,21 @@ jobs:
   cloud-ci:
     needs: validation-evidence
     if: >-
-      !cancelled() && (needs.validation-evidence.result != 'success' ||
+      !cancelled() && needs.validation-evidence.outputs.app_changed == 'true' &&
+      (needs.validation-evidence.result != 'success' ||
       needs.validation-evidence.outputs.reused != 'true')
     name: Validate candidate
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/cloud-ci.yml
 
   deploy:
     name: Build and distribute OFJ Preview
     needs: [validation-evidence, cloud-ci]
     if: >-
-      !cancelled() && vars.ENABLE_TESTFLIGHT_AUTOMATION == 'true' &&
+      !cancelled() && needs.validation-evidence.outputs.app_changed == 'true' &&
+      vars.ENABLE_TESTFLIGHT_AUTOMATION == 'true' &&
       (needs.cloud-ci.result == 'success' ||
       (needs.cloud-ci.result == 'skipped' && needs.validation-evidence.result == 'success' &&
       needs.validation-evidence.outputs.reused == 'true'))
@@ -113,6 +128,11 @@ jobs:
           printf 'display_name=%s\n' "${preview_display_name}" >> "${GITHUB_OUTPUT}"
           printf 'group_id=%s\n' "${preview_group_id}" >> "${GITHUB_OUTPUT}"
           printf 'tag_prefix=%s\n' "${preview_tag_prefix}" >> "${GITHUB_OUTPUT}"
+
+      - name: Verify CloudKit Production schema and prepare Development
+        env:
+          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN || secrets.AMT }}
+        run: python3 ci/cloudkit/schema_gate.py live --lane preview --prepare-development --output "${RUNNER_TEMP}/cloudkit-evidence.json"
 
       - name: Resolve marketing version and Preview build number
         id: release
@@ -248,8 +268,53 @@ jobs:
           plutil -lint "${export_options}"
           printf 'OFJ_EXPORT_OPTIONS=%s\n' "${export_options}" >> "${GITHUB_ENV}"
 
-      - name: Create signed Preview archive
+      # Fast path: PR validation already compiled this exact tree into an
+      # unsigned Preview archive. PREVIEW_PREBUILT_ARCHIVE selects the mode:
+      #   shadow (default) clean archive ships; the prebuilt one is signed,
+      #                    exported and compared with it, never uploaded.
+      #   on               the prebuilt archive ships; any failure before
+      #                    upload falls back to the clean archive.
+      #   off              clean archive only.
+      - name: Find prebuilt Preview archive from PR validation
+        id: prebuilt
+        if: vars.PREVIEW_PREBUILT_ARCHIVE != 'off'
+        continue-on-error: true
+        env:
+          MODE: ${{ vars.PREVIEW_PREBUILT_ARCHIVE || 'shadow' }}
         run: |
+          bash .github/scripts/fetch-prebuilt-preview.sh "${RUNNER_TEMP}/prebuilt"
+          echo "mode=${MODE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Sign and export prebuilt Preview archive
+        id: prebuilt_export
+        if: steps.prebuilt.outputs.found == 'true' && steps.prebuilt.outputs.mode == 'on'
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          bash .github/scripts/sign-prebuilt-preview.sh \
+            "${{ steps.prebuilt.outputs.archive }}" \
+            "${{ steps.release.outputs.build_number }}" \
+            "$(jq -r '.teamID' ci/release-config.json)" \
+            "$(jq -r '.signingCertificateName' ci/release-config.json)" \
+            "${RUNNER_TEMP}/openfoodjournal-signing/distribution.mobileprovision"
+          asc xcode export \
+            --archive-path "${{ steps.prebuilt.outputs.archive }}" \
+            --export-options "${OFJ_EXPORT_OPTIONS}" \
+            --ipa-path "${RUNNER_TEMP}/OFJPreview.ipa" \
+            --timeout 20m \
+            --output json
+          bash .github/scripts/verify-signed-ipa.sh \
+            "${RUNNER_TEMP}/OFJPreview.ipa" \
+            "${{ steps.preview_config.outputs.bundle_id }}" \
+            "$(jq -r '.teamID' ci/release-config.json)" \
+            "${{ steps.preview_config.outputs.cloudkit }}" \
+            "${{ steps.preview_config.outputs.display_name }}"
+          echo "- Shipped the prebuilt Preview archive: signed and exported in $(( $(date +%s) - start ))s." >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Create signed Preview archive
+        if: steps.prebuilt_export.outcome != 'success'
+        run: |
+          rm -f "${RUNNER_TEMP}/OFJPreview.ipa"
           team_id="$(jq -r '.teamID' ci/release-config.json)"
           signing_certificate="$(jq -r '.signingCertificateName' ci/release-config.json)"
           asc xcode archive \
@@ -268,6 +333,7 @@ jobs:
             --output json
 
       - name: Export signed Preview IPA
+        if: steps.prebuilt_export.outcome != 'success'
         run: |
           asc xcode export \
             --archive-path "${RUNNER_TEMP}/OFJPreview.xcarchive" \
@@ -285,6 +351,32 @@ jobs:
             "${team_id}" \
             "${{ steps.preview_config.outputs.cloudkit }}" \
             "${{ steps.preview_config.outputs.display_name }}"
+
+      - name: Shadow-check the prebuilt Preview archive against the clean archive
+        if: steps.prebuilt.outputs.found == 'true' && steps.prebuilt.outputs.mode == 'shadow'
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          mkdir -p "${RUNNER_TEMP}/shadow"
+          bash .github/scripts/sign-prebuilt-preview.sh \
+            "${{ steps.prebuilt.outputs.archive }}" \
+            "${{ steps.release.outputs.build_number }}" \
+            "$(jq -r '.teamID' ci/release-config.json)" \
+            "$(jq -r '.signingCertificateName' ci/release-config.json)" \
+            "${RUNNER_TEMP}/openfoodjournal-signing/distribution.mobileprovision"
+          asc xcode export \
+            --archive-path "${{ steps.prebuilt.outputs.archive }}" \
+            --export-options "${OFJ_EXPORT_OPTIONS}" \
+            --ipa-path "${RUNNER_TEMP}/shadow/OFJPreview.ipa" \
+            --timeout 20m \
+            --output json
+          seconds=$(( $(date +%s) - start ))
+          if bash .github/scripts/compare-preview-ipas.sh "${RUNNER_TEMP}/OFJPreview.ipa" "${RUNNER_TEMP}/shadow/OFJPreview.ipa"; then
+            echo "- Prebuilt shadow check passed: matches the clean archive; signing and export took ${seconds}s. Set PREVIEW_PREBUILT_ARCHIVE=on to ship it." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "- Prebuilt shadow check FAILED; see this step's log. The clean archive shipped." >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          fi
 
       - name: Upload and distribute to OFJ Preview internal TestFlight
         run: |
@@ -340,9 +432,11 @@ jobs:
             --arg version "${{ steps.release.outputs.version }}" \
             --arg xcodeBuild "$(jq -r '.requiredXcodeBuild' ci/release-config.json)" \
             --slurpfile notesMetadata "${RUNNER_TEMP}/release-notes-metadata.json" \
+            --slurpfile cloudKitSchema "${RUNNER_TEMP}/cloudkit-evidence.json" \
             '{
               schemaVersion: 3,
               manifestKind: "preview-uat",
+              cloudKitSchema: $cloudKitSchema[0],
               appStoreAppID: $appStoreAppID,
               bundleIdentifier: $bundleIdentifier,
               cloudKitContainerIdentifier: $cloudKitContainerIdentifier,

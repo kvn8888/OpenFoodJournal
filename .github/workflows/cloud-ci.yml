@@ -16,8 +16,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Check PR inputs
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      validate: ${{ steps.scope.outputs.validate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/scripts
+            ci/cloudkit
+            OpenFoodJournal
+      - name: Verify CloudKit schema contract
+        run: |
+          python3 ci/cloudkit/schema_gate.py check --base HEAD^1
+          python3 -m unittest discover -s ci/cloudkit -p 'test_*.py'
+          if ! git diff --quiet HEAD^1 HEAD -- ci/cloudkit/probe; then
+            npm ci --prefix ci/cloudkit/probe --ignore-scripts --no-audit --no-fund
+            node --test ci/cloudkit/probe/probe.test.mjs
+          fi
+      - name: Check changed app and test paths
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/app-change-scope.sh
+
+  apple:
+    name: Check parallel Xcode Cloud results
+    needs: changes
+    if: >-
+      needs.changes.outputs.validate == 'true' && github.base_ref == 'testflight' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.DISABLE_XCODE_CLOUD_VALIDATION != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      provider: ${{ steps.check.outputs.provider }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: check
+        name: Verify Apple device and simulator checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/check-xcode-cloud.py
+
   validate:
-    name: Compile and unit tests
+    name: GitHub compile and unit tests
+    needs: [changes, apple]
+    if: >-
+      !cancelled() && (needs.changes.result == 'skipped' || needs.changes.outputs.validate == 'true') &&
+      (needs.apple.result == 'skipped' ||
+      (needs.apple.result == 'success' && needs.apple.outputs.provider == 'github'))
     runs-on: xcode-27
     timeout-minutes: 45
     env:
@@ -44,14 +104,30 @@ jobs:
       - name: Verify Debug, Preview, and Release isolation contracts
         run: bash .github/scripts/test-debug-isolation.sh
 
+      # Booting a fresh hosted simulator takes minutes. Start it now so it
+      # finishes while the app compiles instead of before the first test.
+      - name: Select and start booting the unit-test simulator
+        run: |
+          set -euo pipefail
+          simulator_id=$(GITHUB_ENV= bash .github/scripts/select-unit-test-simulator.sh | tail -n 1)
+          test -n "$simulator_id"
+          echo "UNIT_TEST_SIMULATOR_ID=${simulator_id}" >> "$GITHUB_ENV"
+          xcrun simctl boot "$simulator_id" || true
+
+      # Compile once, for the simulator the tests use. Device code is still
+      # compiled by the Preview build below on PRs, by Xcode Cloud's device
+      # validation, and by the signed archive after merge.
       - name: Compile app and all test targets
         run: |
           bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournal \
-            -destination generic/platform=iOS \
+            -destination "platform=iOS Simulator,id=${UNIT_TEST_SIMULATOR_ID}" \
             build-for-testing
 
+      # After a merge, the deploy archives the Preview configuration next, so
+      # compiling it here as well would only repeat that work.
       - name: Compile Preview configuration
+        if: github.event_name != 'push'
         run: |
           bash .github/scripts/ci-xcodebuild.sh \
             -scheme OpenFoodJournal \
@@ -59,8 +135,11 @@ jobs:
             -destination generic/platform=iOS \
             build
 
-      - name: Select unit-test simulator
-        run: bash .github/scripts/select-unit-test-simulator.sh
+      - name: Wait for the unit-test simulator to finish booting
+        run: |
+          start=$SECONDS
+          xcrun simctl bootstatus "$UNIT_TEST_SIMULATOR_ID" -b
+          echo "Simulator ready after $((SECONDS - start))s of waiting."
 
       - name: Execute non-UI unit and provider-contract tests
         run: |
@@ -71,10 +150,6 @@ jobs:
             -parallel-testing-enabled NO \
             test
 
-      - name: Validated PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
-        if: github.event_name == 'pull_request' && github.base_ref == 'testflight'
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-
       - name: Retain failed test diagnostics briefly
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -83,3 +158,95 @@ jobs:
           path: ${{ runner.temp }}/OpenFoodJournalUnitTests.xcresult
           if-no-files-found: ignore
           retention-days: 3
+
+  required:
+    name: Compile and unit tests
+    needs: [changes, apple, validate]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require successful validation
+        env:
+          CHANGE_RESULT: ${{ needs.changes.result }}
+          VALIDATE: ${{ needs.changes.outputs.validate }}
+          APPLE_RESULT: ${{ needs.apple.result }}
+          PROVIDER: ${{ needs.apple.outputs.provider }}
+          GITHUB_RESULT: ${{ needs.validate.result }}
+        run: |
+          if [[ "$CHANGE_RESULT/$VALIDATE/$APPLE_RESULT/$GITHUB_RESULT" == success/false/skipped/skipped ]]; then
+            echo 'No app, project or test changes in this PR.'
+          elif [[ "$APPLE_RESULT/$PROVIDER/$GITHUB_RESULT" == success/apple/skipped ]]; then
+            echo 'Parallel Xcode Cloud device and simulator checks passed.'
+          else
+            test "$GITHUB_RESULT" = success
+          fi
+
+      - name: Accepted parallel Xcode Cloud validation
+        if: needs.apple.outputs.provider == 'apple'
+        run: echo 'Both Apple actions passed for the PR source and merge tree.'
+
+      - name: Validated PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
+        if: needs.changes.outputs.validate == 'true' && github.base_ref == 'testflight'
+        run: echo "Validated merge commit $GITHUB_SHA"
+
+  # Builds the unsigned Preview archive for this PR's merge tree in parallel
+  # with validation. After merge, the Preview TestFlight deploy signs and
+  # exports this archive instead of compiling again (see testflight.yml). Not
+  # part of the required check; if it is missing or fails, the deploy builds a
+  # clean archive as before.
+  prebuild-preview:
+    name: Prebuild unsigned Preview archive
+    needs: changes
+    if: >-
+      needs.changes.outputs.validate == 'true' && github.base_ref == 'testflight' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.PREVIEW_PREBUILT_ARCHIVE != 'off'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned Xcode toolchain
+        run: bash .github/scripts/verify-xcode.sh
+
+      # Read only: validation owns saving this cache.
+      - name: Restore Xcode compiler cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/DerivedData/CompilationCache.noindex
+          key: ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-${{ hashFiles('OpenFoodJournal/**/*.swift', 'OpenFoodJournalTests/**/*.swift', 'OpenFoodJournalUITests/**/*.swift', 'OpenFoodJournal.xcodeproj/**') }}
+          restore-keys: |
+            ofj-compiler-v1-${{ runner.arch }}-${{ hashFiles('ci/release-config.json', '.github/scripts/ci-xcodebuild.sh') }}-
+
+      - name: Archive Preview without signing
+        run: |
+          bash .github/scripts/ci-xcodebuild.sh \
+            -scheme OpenFoodJournal \
+            -configuration Preview \
+            -destination generic/platform=iOS \
+            -archivePath "${RUNNER_TEMP}/prebuilt/OFJPreview.xcarchive" \
+            archive
+
+      - name: Package archive with its source tree
+        id: package
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          cd "${RUNNER_TEMP}/prebuilt"
+          tar -czf OFJPreview-unsigned.xcarchive.tgz OFJPreview.xcarchive
+          rm -rf OFJPreview.xcarchive
+          printf '%s\n' "${tree}" > source-tree.txt
+          echo "tree=${tree}" >> "$GITHUB_OUTPUT"
+          ls -lh
+
+      - name: Upload prebuilt Preview archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: preview-prebuilt-${{ steps.package.outputs.tree }}
+          path: ${{ runner.temp }}/prebuilt
+          retention-days: 7
+          compression-level: 0

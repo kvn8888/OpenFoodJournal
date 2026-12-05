@@ -239,7 +239,7 @@ private struct ContainerStartTrackingSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding()
-                    .background(Color(uiColor: .quaternarySystemFill), in: .rect(cornerRadius: 12))
+                    .ofjFieldSurface(cornerRadius: OFJRadius.control)
                 }
 
                 // Starting weight method
@@ -396,7 +396,7 @@ private struct ContainerStartTrackingSheet: View {
                     .accessibilityHidden(true)
             }
             .padding()
-            .background(Color(uiColor: .quaternarySystemFill), in: .rect(cornerRadius: 12))
+            .ofjFieldSurface(cornerRadius: OFJRadius.control)
         }
     }
 

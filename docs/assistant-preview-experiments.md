@@ -6,47 +6,31 @@ dismissal behavior have not been verified merely by writing this change.
 
 ## Temporary Chat
 
-The top-right eye-slash toggle switches the existing Assistant tab in place to a
-text-only Temporary Chat. No modal or separate screen/composer is presented.
-The active accent/icon, centered Temporary Chat empty state and concise notice
-identify the mode. Optional in-place About details explain provider retention,
-billing and text-only constraints. The existing ScrollView, glass transcript
-bubbles, AssistantMotionComposer UITextView and send/stop control are reused.
-The normal draft, staged attachments, editing identity and selected thread stay
-independent. The temporary session owns its draft; the text binding rejects
-stale callbacks across mode changes. One composer capability value controls
-attachments, model selection, saved prompts and persistent context. The
-session-identity observer is the single mode presentation cleanup path.
-The isolated `AssistantTemporaryTranscript` shares normal bubble text/glass and
-the per-piece native context menu, limited to Copy and native text selection.
-There is one About control. The phone history sidebar (toolbar or swipe) and
-iPad column retain ordinary New Chat actions; selecting normal history or
-starting a new chat exits temporary mode. Temporary Chat is exclusive with the normal run
-gate, uses the configured provider/model at entry, and makes no tool calls
-(no personal data reads, research or writes), title requests, diagnostics or
-usage aggregate updates. It does not use saved prompts/custom instructions.
-It retains completed turns and opaque continuations only in session memory;
-oversize input/history is refused. Stop discards the unfinished exchange. End,
-leaving the tab, inactive/backgrounding, and relaunch clear the session. Late
-provider callbacks are ignored by turn identity. Transport uses an ephemeral
-URLSession disallowing cookies, credential storage and caches. The provider
-still receives the text and may retain/bill requests under its own policy.
-Normal run persistence, approval mechanisms, and provider behavior are unchanged.
+The eye-slash button in the existing Assistant toolbar toggles Temporary Chat.
+Unsent text and attachments follow an explicit toggle in either direction.
+Sending consumes that input. Closing the session removes its sent messages,
+photos and replies. Opening regular history, switching tabs or backgrounding
+also clears the temporary draft. The normal conversation stays in history.
 
-Unit coverage: `AssistantTemporaryChatTests` uses the injected scripted proxy
-and an isolated in-memory SwiftData fixture to verify no durable graph or
-diagnostic writes, no tool access, normal run exclusion, cancellation/background
-cleanup, session-owned rejected/unsent drafts, late draft callbacks and a fresh
-subsequent session. Composer reducer coverage verifies text-only capabilities
-deny both overlays without dropping input. It does not prove a provider's retention
-policy. The existing native UI test proves inline toggling, a separate empty
-draft, text-only send/reply, restoration of the normal draft and generated
-sample attachment, reopening empty and leaving the tab. A second UI test covers
-background cancellation and history selection. The opt-in existing screenshot
-workflow routes `assistant-temporary-inline` and `assistant-temporary-inline-reply`
-require both dedicated cases and the screenshot route to pass; `record=true`
-also retains one native MP4 per appearance. UI checks use the
-scripted, network-free fixture only.
+The user can choose the next message’s model or tap an existing saved prompt
+to insert its text. Inserting text does not send it. Creating and managing
+saved prompts are disabled in temporary mode. The configured provider
+receives the text and supported attachments the user sends. Its billing and retention policies still apply. The ephemeral transport
+disables HTTP caching, credential storage and cookies. The transcript and
+attachment bytes live in session memory. Temporary Chat does not write
+SwiftData messages, OFJ photo files, iCloud records, backups, saved prompts,
+diagnostics or usage aggregates. Provider tools, custom instructions and journal data are excluded from these
+requests. Ending a session cancels its request
+and invalidates late callbacks.
+
+The two opt-in screenshot routes, `assistant-temporary-inline` and
+`assistant-temporary-inline-reply`, capture the staged photo and its temporary
+reply from the native UI regression. The test exercises the existing Library
+action with a generated photo, toggles the draft in both directions, sends it,
+and reopens the original history. The network-free scripted provider
+acknowledges the photo only if its request contains image bytes. A second
+regression backgrounds an unsent temporary draft and checks the original
+history. Add `record=true` for a simulator recording of these interactions.
 
 ## Native composer menu comparison
 
