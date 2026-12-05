@@ -412,7 +412,7 @@ struct ShelfRecommendationEngineTests {
     @Test func shelfBypassesAgeArchiveButNotManualArchive() {
         let agedShelfFood = SavedFood(name: "Pantry Oats", calories: 150, protein: 5, carbs: 27, fat: 3)
         agedShelfFood.lastUsedAt = .now.addingTimeInterval(-15 * 24 * 60 * 60)
-        agedShelfFood.isOnShelf = true
+        agedShelfFood.setShelfMembership(true)
 
         #expect(!agedShelfFood.isArchivedInFoodBank)
 

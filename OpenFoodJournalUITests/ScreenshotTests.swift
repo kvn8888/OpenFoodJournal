@@ -16,7 +16,7 @@ final class ScreenshotTests: XCTestCase {
         let iconScreens: Set<String> = ["food-icon-default", "food-icon-editor"]
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
         let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
-                                            "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about"])
+                                            "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about", "shelf-expiry", "shelf-expiry-archive"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
         let appearance = environment["OFJ_SCREENSHOT_APPEARANCE"] ?? "light"
@@ -45,6 +45,10 @@ final class ScreenshotTests: XCTestCase {
         }
         if screens.contains("assistant-serving-error") {
             app.launchEnvironment["OFJ_FIXTURE_SERVING_ERROR"] = "1"
+        }
+        let shelfExpiryCapture = screens.contains("shelf-expiry") || screens.contains("shelf-expiry-archive")
+        if shelfExpiryCapture {
+            app.launchEnvironment["OFJ_FIXTURE_SHELF_EXPIRY"] = "1"
         }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
@@ -200,11 +204,39 @@ final class ScreenshotTests: XCTestCase {
             app.launch()
             XCTAssertTrue(app.buttons["journal.settings"].waitForExistence(timeout: 15))
         }
-        if screens.contains("food-bank") || screens.contains("log-food") {
+        if screens.contains("food-bank") || screens.contains("log-food") || shelfExpiryCapture {
             tab("Saved Foods")
             let food = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000001"]
             XCTAssertTrue(food.waitForExistence(timeout: 10), "Saved Foods fixtures were not seeded")
             if screens.contains("food-bank") { capture("food-bank") }
+            if shelfExpiryCapture {
+                let recent = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000002"]
+                XCTAssertTrue(recent.waitForExistence(timeout: 10))
+                XCTAssertFalse(food.label.lowercased().contains("on shelf"),
+                               "The eight-day-old pin must lose its suffix without removing the saved food.")
+                XCTAssertTrue(recent.label.lowercased().contains("on shelf"),
+                              "An unexpired pin must remain visibly on Shelf.")
+                // The eight-day-old food remains active; the fifteen-day-old
+                // food follows the independent cosmetic archive instead.
+                let old = app.buttons["food-bank.food.00000000-0000-4000-8000-000000000006"]
+                XCTAssertFalse(old.exists, "Fifteen-day-old food must not browse as active.")
+                if screens.contains("shelf-expiry") { capture("shelf-expiry") }
+                let addMenu = app.buttons["saved-foods.menu.add"]
+                XCTAssertTrue(addMenu.waitForExistence(timeout: 10))
+                addMenu.tap()
+                let archive = app.buttons["Archive"]
+                XCTAssertTrue(archive.waitForExistence(timeout: 10))
+                archive.tap()
+                XCTAssertTrue(app.navigationBars["Archive"].waitForExistence(timeout: 10))
+                XCTAssertTrue(app.staticTexts["1 archived food"].waitForExistence(timeout: 10))
+                let archivedFood = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Blueberries")).firstMatch
+                XCTAssertTrue(archivedFood.waitForExistence(timeout: 10), "An expired old food must still be saved in Archive.")
+                XCTAssertFalse(archivedFood.label.lowercased().contains("on shelf"))
+                XCTAssertTrue(archivedFood.label.lowercased().contains("auto archived"))
+                if screens.contains("shelf-expiry-archive") { capture("shelf-expiry-archive") }
+                app.buttons["Done"].tap()
+                XCTAssertTrue(food.waitForExistence(timeout: 10))
+            }
             if screens.contains("log-food") {
                 app.openGalleryLogFood(food)
                 XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))

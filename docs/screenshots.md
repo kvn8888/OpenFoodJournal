@@ -200,4 +200,8 @@ gh workflow run screenshots.yml --repo kvn8888/OpenFoodJournal --ref YOUR_BRANCH
   -f screens=container-picker,assistant-serving-error -f appearance=both -f record=true
 ```
 
+### Shelf expiry
+
+`screens=shelf-expiry,shelf-expiry-archive` exercises the real Shelf expiry behavior with the isolated Debug screenshot store. One synthetic food has a pin and last-use date eight days ago; another has a fifteen-day-old pin/last use; the others have fresh pins. The Saved Foods capture verifies that the eight-day-old food remains visible without its “(on shelf)” suffix and that a fresh pin keeps its suffix. The Archive capture demonstrates that the fifteen-day-old food remains saved, but is hidden from active browsing by the independent 14-day cosmetic archive rule. It does not change the default gallery or the real persistence clock.
+
 Select `assistant-column` to capture and search the conversation list, pinned on a wide canvas or opened as a drawer on a tablet-shaped cover display. The `assistant` route also works on compact windows.

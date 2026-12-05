@@ -335,6 +335,20 @@ struct MacrosApp: App {
                             _ = await runtimeModelCatalog.refreshIfNeeded()
                         }
                     }
+                    // Recheck immediately on launch/foreground and while active
+                    // so remote CloudKit arrivals and an open app also expire.
+                    // SwiftUI cancels this single task when the scene is inactive.
+                    .task(id: scenePhase) {
+                        guard scenePhase == .active else { return }
+                        while !Task.isCancelled {
+                            nutritionStore.expireUnusedShelfFoods()
+                            do {
+                                try await Task.sleep(for: .seconds(60))
+                            } catch {
+                                return
+                            }
+                        }
+                    }
                     .onReceive(foodBankSaveNotifications) { notification in
                         if !isTestMode && SiriAppRuntime.foodBankWasSaved(notification) {
                             SiriAppRuntime.refreshShortcutParameters()

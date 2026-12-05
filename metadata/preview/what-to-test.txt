@@ -1,3 +1,13 @@
+Shelf membership expires after one week
+Where: Saved Foods (or Pantry) → long-press a saved food → Add to Shelf.
+Test: Add a food to Shelf and return to the list. Log a recently shelved food. After a food has gone seven days without being used or newly shelved, reopen Preview and check its Shelf suffix or context menu. Do not change the device clock or delete records.
+Expected: A recently shelved or used food keeps its Shelf membership. An inactive food automatically loses its Shelf suffix and no longer appears in Shelf suggestions. It is not deleted or manually archived, remains searchable, and can be shelved again. The existing separate 14-day cosmetic archive rules remain unchanged.
+
+CloudKit sync
+Where: OFJ Preview on two devices signed into the same iCloud account, then Saved Foods.
+Test: Using a disposable saved food, add it to Shelf on one device and confirm the other shows the suffix. Remove it on that device and verify the first reflects the change. Log a small disposable sample if needed to check Last Used ordering.
+Expected: Shelf pin time and membership synchronize across devices. Adding to Shelf does not change Last Used ordering. Existing foods, artwork and journal records remain intact.
+
 Scan up to ten food photos
 Where: Journal → + → Scan Food, then the scan photo review.
 Test: Take a food photo, add more angles or select library images until there are ten. Remove one image and add another. Try adding an eleventh. Tap Ask Assistant and scroll the composer attachment strip to the last image.

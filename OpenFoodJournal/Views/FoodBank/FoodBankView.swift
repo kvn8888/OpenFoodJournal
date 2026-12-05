@@ -324,8 +324,8 @@ struct FoodBankView: View {
                 toggleShelf(food)
             } label: {
                 Label(
-                    food.isOnShelf ? "Remove from Shelf" : "Add to Shelf",
-                    systemImage: food.isOnShelf ? "cabinet.fill" : "cabinet"
+                    food.isAvailableOnShelf() ? "Remove from Shelf" : "Add to Shelf",
+                    systemImage: food.isAvailableOnShelf() ? "cabinet.fill" : "cabinet"
                 )
             }
 
@@ -597,16 +597,11 @@ struct FoodBankView: View {
     }
 
     private func toggleShelf(_ food: SavedFood) {
-        food.isOnShelf.toggle()
-        try? modelContext.save()
-        tursoMirror.scheduleMirror(reason: "food_bank_shelf_changed")
+        nutritionStore.setShelfMembership(!food.isAvailableOnShelf(), for: food)
     }
 
     private func removeFromShelf(_ food: SavedFood) {
-        guard food.isOnShelf else { return }
-        food.isOnShelf = false
-        try? modelContext.save()
-        tursoMirror.scheduleMirror(reason: "food_bank_shelf_removed_from_suggestion")
+        nutritionStore.setShelfMembership(false, for: food)
     }
 
 }

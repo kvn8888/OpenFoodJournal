@@ -218,6 +218,7 @@ struct SavedFoodRecord: Codable {
     var lastUsedAt: Date
     var archivedAt: Date?
     var isOnShelf: Bool
+    var shelfAddedAt: Date?
     var kind: SavedFoodKind
     var compositeIngredients: [CompositeIngredientSnapshot]
     var calculatorIngredients: [CalculatorIngredient]
@@ -250,6 +251,7 @@ struct SavedFoodRecord: Codable {
         lastUsedAt = food.lastUsedAt
         archivedAt = food.archivedAt
         isOnShelf = food.isOnShelf
+        shelfAddedAt = food.shelfAddedAt
         kind = food.kind
         compositeIngredients = food.compositeIngredients
         calculatorIngredients = food.calculatorIngredients
@@ -283,6 +285,7 @@ struct SavedFoodRecord: Codable {
         case lastUsedAt
         case archivedAt
         case isOnShelf
+        case shelfAddedAt
         case kind
         case compositeIngredients
         case calculatorIngredients
@@ -327,9 +330,10 @@ struct SavedFoodRecord: Codable {
         } else {
             originalScanMode = .manual
         }
-        lastUsedAt = try container.decode(Date.self, forKey: .lastUsedAt)
+        lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt) ?? createdAt
         archivedAt = try container.decodeIfPresent(Date.self, forKey: .archivedAt)
         isOnShelf = try container.decodeIfPresent(Bool.self, forKey: .isOnShelf) ?? false
+        shelfAddedAt = try container.decodeIfPresent(Date.self, forKey: .shelfAddedAt)
         kind = try container.decodeIfPresent(SavedFoodKind.self, forKey: .kind) ?? .single
         compositeIngredients = try container.decodeIfPresent(
             [CompositeIngredientSnapshot].self,
@@ -372,6 +376,7 @@ struct SavedFoodRecord: Codable {
         try container.encode(lastUsedAt, forKey: .lastUsedAt)
         try container.encodeIfPresent(archivedAt, forKey: .archivedAt)
         try container.encode(isOnShelf, forKey: .isOnShelf)
+        try container.encodeIfPresent(shelfAddedAt, forKey: .shelfAddedAt)
         try container.encode(kind, forKey: .kind)
         try container.encode(compositeIngredients, forKey: .compositeIngredients)
         try container.encode(calculatorIngredients, forKey: .calculatorIngredients)
@@ -411,6 +416,7 @@ struct SavedFoodRecord: Codable {
             sourceJournalEntryID: sourceJournalEntryID
         )
         food.lastUsedAt = lastUsedAt
+        food.shelfAddedAt = shelfAddedAt
         food.refreshCompositeNutrition()
         food.refreshCalculatorNutrition()
         food.iconReferenceData = iconReferenceData
@@ -442,6 +448,7 @@ struct SavedFoodRecord: Codable {
         food.servingMappings = servingMappings
         food.originalScanMode = originalScanMode
         food.lastUsedAt = lastUsedAt
+        food.shelfAddedAt = shelfAddedAt
         food.archivedAt = archivedAt
         food.isOnShelf = isOnShelf
         food.kind = kind
