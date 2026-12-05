@@ -324,6 +324,63 @@ struct ChatFeatureTests {
         #expect(Set(block.sourceIDs) == Set(sources.map(\.id)))
     }
 
+    @Test func tenImagesAndPDFReachModelInSelectedOrder() async throws {
+        let harness = try ChatTestHarness(provider: .openRouter, contextBudget: .maximum)
+        harness.proxy.enqueue(ChatModelTurn(text: "All ten photos"))
+        let thread = harness.makeThread()
+        let photos = (1...10).map {
+            ChatDraftAttachment(data: Data([UInt8($0)]), mimeType: "image/jpeg", filename: "angle-\($0).jpg")
+        }
+        let pdf = ChatDraftAttachment(data: Data("%PDF-test".utf8), mimeType: "application/pdf", filename: "menu.pdf")
+        let selected = Array(photos.prefix(5)) + [pdf] + Array(photos.dropFirst(5))
+        await harness.service.send("Analyze these", attachments: selected, in: thread)
+        let first = try #require(thread.safeMessages.first)
+        #expect(first.safeAttachments.map(\.filename) == selected.map(\.filename))
+        #expect(first.safeAttachments.map(\.data) == selected.map(\.data))
+        let request = try #require(harness.proxy.turns.first?.request)
+        let outgoing = request.messages.flatMap(\.parts).compactMap { part -> ChatModelAttachment? in
+            if case .attachment(let attachment) = part { return attachment }
+            return nil
+        }
+        #expect(outgoing.map(\.filename) == selected.map(\.filename))
+        #expect(outgoing.map(\.data) == selected.map(\.data))
+        #expect(outgoing.filter { $0.mimeType.hasPrefix("image/") }.count == 10)
+
+        // Validate the actual two generic wire builders: no cap/truncation at
+        // the provider-neutral → API boundary, and no change to PDF handling.
+        let gemini = try GeminiChatModelProxy.encodedTurnRequest(request)
+        let geminiRoot = try #require(JSONSerialization.jsonObject(with: gemini) as? [String: Any])
+        let contents = try #require(geminiRoot["contents"] as? [[String: Any]])
+        let geminiParts = contents.flatMap { $0["parts"] as? [[String: Any]] ?? [] }
+        let inline = geminiParts.compactMap { $0["inlineData"] as? [String: Any] }
+        #expect(inline.compactMap { $0["data"] as? String } == selected.map { $0.data.base64EncodedString() })
+        let openRouter = try OpenRouterChatModelProxy.encodedTurnRequest(model: "test", request: request, routingMode: .automatic)
+        let routerRoot = try #require(JSONSerialization.jsonObject(with: openRouter) as? [String: Any])
+        let messages = try #require(routerRoot["messages"] as? [[String: Any]])
+        let parts = messages.flatMap { $0["content"] as? [[String: Any]] ?? [] }
+        let uploads = parts.compactMap { ($0["image_url"] as? [String: Any])?["url"] as? String }
+        #expect(uploads == photos.map { "data:image/jpeg;base64,\($0.data.base64EncodedString())" })
+    }
+
+    @Test func elevenImageSendAndEditAreRejectedBeforeWriting() async throws {
+        let harness = try ChatTestHarness()
+        let thread = harness.makeThread()
+        let photos = (1...11).map {
+            ChatDraftAttachment(data: Data([UInt8($0)]), mimeType: "image/jpeg", filename: "photo-\($0).jpg")
+        }
+        #expect(harness.service.submit("Too many", attachments: photos, in: thread) == .rejectedImageLimit(10))
+        #expect(thread.safeMessages.isEmpty)
+        #expect(thread.agentRuns?.isEmpty ?? true)
+        let existing = harness.insertMessage(.user, text: "Original", into: thread)
+        let later = harness.insertMessage(.model, text: "Reply", into: thread)
+        try harness.context.save()
+        #expect(harness.service.submitEdit("Over limit", attachments: photos, replacing: existing, in: thread) == .rejectedImageLimit(10))
+        #expect(existing.text == "Original")
+        #expect(thread.safeMessages.contains { $0.id == later.id })
+        #expect(try harness.context.fetch(FetchDescriptor<ChatAttachment>()).isEmpty)
+        #expect(harness.proxy.turns.isEmpty)
+    }
+
     @Test func cameraCapturedPhotoUsesTheSharedDownscaledJPEGPipeline() throws {
         let sourceFormat = UIGraphicsImageRendererFormat.default()
         sourceFormat.scale = 1

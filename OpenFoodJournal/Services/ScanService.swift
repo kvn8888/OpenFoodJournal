@@ -1028,7 +1028,9 @@ private struct OpenRouterError: Codable {
 @Observable
 @MainActor
 final class ScanService: SavedFoodImageGenerationQueuing {
-    static let maxImagesPerScan = 4
+    static let maxImagesPerScan = AssistantImageLimits.maximumImages
+    // Calculator OCR is a separate workflow, not an Assistant message.
+    static let maxImagesPerCalculatorOCR = 4
     private static let foodEmojiPersistenceBatchSize = 10
     // Image generation currently uses this concrete Gemini image endpoint; the
     // "latest alias only" rule above still applies to text scan/emoji models.
@@ -1202,6 +1204,11 @@ final class ScanService: SavedFoodImageGenerationQueuing {
     /// Kicks off a scan in the background. The caller can dismiss immediately.
     /// Result lands in `pendingResult`; errors land in `error`.
     func scanInBackground(images: [UIImage], mode: ScanMode, prompt: String? = nil, useProModel: Bool = false) {
+        // Never retain an oversized or empty retry payload.
+        guard !images.isEmpty, images.count <= Self.maxImagesPerScan else {
+            error = images.isEmpty ? ScanError.noImages : ScanError.tooManyImages(Self.maxImagesPerScan)
+            return
+        }
         lastSubmittedScan = ScanRedoRequest(
             images: images,
             mode: mode,
@@ -2990,8 +2997,8 @@ final class ScanService: SavedFoodImageGenerationQueuing {
             self.error = err
             throw err
         }
-        guard images.count <= Self.maxImagesPerScan else {
-            let err = ScanError.tooManyImages(Self.maxImagesPerScan)
+        guard images.count <= Self.maxImagesPerCalculatorOCR else {
+            let err = ScanError.tooManyImages(Self.maxImagesPerCalculatorOCR)
             self.error = err
             throw err
         }

@@ -186,6 +186,9 @@ final class AssistantTemporarySession: Identifiable {
     }
 
     private func attachmentProblem(_ media: [ChatDraftAttachment], capabilities: ChatModelCapabilities) -> String? {
+        guard media.filter(\.isImage).count <= AssistantImageLimits.maximumImages else {
+            return "Choose up to \(AssistantImageLimits.maximumImages) images per message."
+        }
         guard media.reduce(0, { $0 + $1.data.count }) <= Self.maxAttachmentBytes else {
             return "The attachments exceed this Temporary Chat’s memory limit. Remove a file or start a new chat."
         }

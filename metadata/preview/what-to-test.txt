@@ -1,3 +1,13 @@
+Scan up to ten food photos
+Where: Journal → + → Scan Food, then the scan photo review.
+Test: Take a food photo, add more angles or select library images until there are ten. Remove one image and add another. Try adding an eleventh. Tap Ask Assistant and scroll the composer attachment strip to the last image.
+Expected: The review accepts ten ordered photos, the add controls disappear at capacity and return when a slot is freed. The camera remains edge-to-edge. The entire scan reaches the composer in order; nothing is silently dropped. If the composer lacks room, the complete scan waits until there is enough capacity.
+
+Assistant attachment capacity
+Where: Assistant → + → Photo Library (or Camera), including Temporary Chat in Preview.
+Test: Pick several images in order, wait for them to finish loading, and verify the draft shows each. Fill ten slots, remove one, and refill. Attach a PDF if the selected model supports it. In Temporary Chat, toggle the mode before/after sending to check that the existing draft and privacy behavior are unchanged.
+Expected: Ten images per message, ordered all-or-nothing library import, accessible horizontal scrolling and no eleventh image. The existing PDF handling and temporary-session isolation remain in place. Sending in Temporary Chat never creates saved history or stored photos; your configured AI provider still receives the request.
+
 Choose a style for generated food icons
 Where: Journal → Settings → AI & Models → Assistant → Instructions.
 Test: Expand Food icon style under Default instructions to read the built-in prompt. Turn on Use custom instructions and expand the Food icon style editor. Tap Start from Default or enter your own style, such as “Paint the food in watercolor.” Leave the Assistant instructions empty, leave Settings, and return to check your edit. Turn the switch off and on again to check that your text is retained.
