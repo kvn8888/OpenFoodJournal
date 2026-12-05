@@ -1,14 +1,9 @@
-Automatic food images
-Where: Settings → AI & Models → Assistant, then Settings → Saved Foods (or Pantry) → Icon settings.
-Test: On a fresh Preview installation, verify Generate food icons and Use generated food images are on and Image provider is Automatic. With a disposable provider key, save a new sample food. Try OpenAI, then select Gemini in Assistant and save a Gemini key. If both are configured, switch Assistant providers. Disable generation and save another food.
-Expected: Automatic generates newly saved food icons using the configured image-capable provider: OpenAI Images or Gemini Nano Banana 2 Lite. When only one of those keys is present, it is used; with both, the selected supported Assistant provider wins. Explicit image-provider selections and saved opt-outs stay effective. Older foods are generated only through Generate missing images. Calls may incur API charges.
+Scan up to ten food photos
+Where: Journal → + → Scan Food, then the scan photo review.
+Test: Take a food photo, add more angles or select library images until there are ten. Remove one image and add another. Try adding an eleventh. Tap Ask Assistant and scroll the composer attachment strip to the last image.
+Expected: The review accepts ten ordered photos, the add controls disappear at capacity and return when a slot is freed. The camera remains edge-to-edge. The entire scan reaches the composer in order; nothing is silently dropped. If the composer lacks room, the complete scan waits until there is enough capacity.
 
-Other Options in onboarding
-Where: New installation, or Settings → About → Review onboarding. Skip practice and targets to reach Assistant.
-Test: Confirm OpenAI is offered first on a fresh setup. Continue to Other Options. Turn Generate food images off and back on. Enable Weight Loss Mode, inspect the three swatches and Background gradient details, then finish. Return to Settings → Appearance → Background gradient and choose Default again.
-Expected: Other Options is a native form, image generation defaults on, Weight Loss Mode defaults off, and settings are editable later. With Weight Loss selected, Journal, History and Nutrition have green below your configured calorie goal, neutral at it, and red above. Calendar ring colors remain unchanged. Selecting Default returns the original gradient.
-
-Provider-neutral messaging
-Where: Assistant, scan, and Saved Foods icon settings on a Preview installation without a configured key.
-Test: Open Assistant or start an AI-dependent operation without a key.
-Expected: Missing-key messages direct you to add your AI provider’s key in Settings. Provider-specific credential pages still identify the selected provider correctly.
+Assistant attachment capacity
+Where: Assistant → + → Photo Library (or Camera), including Temporary Chat in Preview.
+Test: Pick several images in order, wait for them to finish loading, and verify the draft shows each. Fill ten slots, remove one, and refill. Attach a PDF if the selected model supports it. In Temporary Chat, toggle the mode before/after sending to check that the existing draft and privacy behavior are unchanged.
+Expected: Ten images per message, ordered all-or-nothing library import, accessible horizontal scrolling and no eleventh image. The existing PDF handling and temporary-session isolation remain in place. Sending in Temporary Chat never creates saved history or stored photos; your configured AI provider still receives the request.
