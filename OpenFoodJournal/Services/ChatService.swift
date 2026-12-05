@@ -4188,50 +4188,33 @@ final class ChatService {
         ]))
     }
 
+    /// Prepare every editable field on a value draft before approval or
+    /// execution. Micronutrient changes never touch a live model here.
+    private static func savedFoodUpdateDraft(_ args: JSONValue, food: SavedFood) throws -> SavedFoodEditState {
+        var draft = SavedFoodEditState(food: food)
+        draft.servingMetadata = try AssistantServingValidation.proposal(args, fallback: draft.servingMetadata)
+        if let name = args["name"]?.stringValue { draft.name = name }
+        if let brand = args["brand"]?.stringValue { draft.brand = brand }
+        if let calories = args["calories"]?.doubleValue { draft.calories = calories }
+        if let protein = args["protein"]?.doubleValue { draft.protein = protein }
+        if let carbs = args["carbs"]?.doubleValue { draft.carbs = carbs }
+        if let fat = args["fat"]?.doubleValue { draft.fat = fat }
+        Self.applyMicronutrientChanges(args, to: &draft.micronutrients)
+        return draft
+    }
+
     private func updateFood(_ args: JSONValue) -> ToolOutcome {
         guard let food = savedFood(fromIDArg: args["food_id"]) else {
             return ToolOutcome(result: .object(["error": .string("Saved food not found")]), status: .failed)
         }
-        // Draft all proposed serving fields before touching the live model.
-        let before = AssistantServingMetadata(food: food)
-        let metadata: AssistantServingMetadata
-        do { metadata = try AssistantServingValidation.proposal(args, fallback: before) }
+        let draft: SavedFoodEditState
+        do { draft = try Self.savedFoodUpdateDraft(args, food: food) }
         catch let error as AssistantServingError { return Self.servingFailure(error) }
         catch { return Self.persistenceFailure(error.localizedDescription) }
 
-        let oldName = food.name, oldBrand = food.brand
-        let oldCalories = food.calories, oldProtein = food.protein
-        let oldCarbs = food.carbs, oldFat = food.fat
-        let oldMicronutrients = food.micronutrients
-        func apply(_ metadata: AssistantServingMetadata) {
-            food.servingSize = metadata.description
-            food.serving = metadata.serving
-            food.servingQuantity = metadata.quantity
-            food.servingUnit = metadata.unit
-            food.servingMappings = metadata.mappings
-        }
-        if let name = args["name"]?.stringValue { food.name = name }
-        if let brand = args["brand"]?.stringValue { food.brand = brand }
-        if let calories = args["calories"]?.doubleValue { food.calories = calories }
-        if let protein = args["protein"]?.doubleValue { food.protein = protein }
-        if let carbs = args["carbs"]?.doubleValue { food.carbs = carbs }
-        if let fat = args["fat"]?.doubleValue { food.fat = fat }
-        apply(metadata)
-        Self.applyMicronutrientChanges(args, to: &food.micronutrients)
-        do {
-            try modelContext.save()
-        } catch {
-            food.name = oldName
-            food.brand = oldBrand
-            food.calories = oldCalories
-            food.protein = oldProtein
-            food.carbs = oldCarbs
-            food.fat = oldFat
-            food.micronutrients = oldMicronutrients
-            apply(before)
+        guard nutritionStore.updateSavedFood(food, with: draft, mirrorReason: "chat_update_food") else {
             return Self.persistenceFailure("The saved food changes could not be saved.")
         }
-        tursoMirror?.scheduleMirror(reason: "chat_update_food")
 
         return ToolOutcome(result: .object([
             "status": .string("updated"),
@@ -4248,7 +4231,7 @@ final class ChatService {
             _ = try AssistantServingValidation.proposal(call.args)
         case "update_food":
             guard let food = savedFood(fromIDArg: call.args["food_id"]) else { return }
-            _ = try AssistantServingValidation.proposal(call.args, fallback: .init(food: food))
+            _ = try Self.savedFoodUpdateDraft(call.args, food: food)
         case "log_saved_food":
             guard let food = savedFood(fromIDArg: call.args["food_id"]), food.kind != .calculator else { return }
             _ = try AssistantServingValidation.logAmount(call.args, food: food)
@@ -4355,8 +4338,8 @@ final class ChatService {
                 lines.append("Food: \(food.name)")
                 if ["serving_quantity", "serving_unit", "serving_grams", "serving_weight_grams", "serving_description"]
                     .contains(where: { args[$0] != nil }),
-                   let metadata = try? AssistantServingValidation.proposal(args, fallback: .init(food: food)) {
-                    lines.append(contentsOf: metadata.reviewLines)
+                   let draft = try? Self.savedFoodUpdateDraft(args, food: food) {
+                    lines.append(contentsOf: draft.servingMetadata.reviewLines)
                     if let source = args["serving_grams_source"]?.stringValue {
                         lines.append("Weight source: \(source)")
                     }

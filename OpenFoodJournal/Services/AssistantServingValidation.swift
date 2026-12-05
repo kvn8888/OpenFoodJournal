@@ -10,7 +10,7 @@ nonisolated struct AssistantServingError: LocalizedError, Sendable {
     var errorDescription: String? { "\(field): \(reason)" }
 }
 
-struct AssistantServingMetadata {
+struct AssistantServingMetadata: Equatable {
     var description: String?
     var quantity: Double?
     var unit: String?
@@ -115,9 +115,15 @@ enum AssistantServingValidation {
         return unit
     }
 
+    private struct ServingLabel {
+        let quantity: Double
+        let unit: String
+        let grams: Double?
+    }
+
     // Only parse a complete, unambiguous amount/equivalence. Never extract a
     // random number from a description such as "3 pieces from a 200 g bag".
-    private static func parsedLabel(_ text: String?) -> (quantity: Double, unit: String, grams: Double?)? {
+    private static func parsedLabel(_ text: String?) -> ServingLabel? {
         guard let text else { return nil }
         let amount = #"([+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))"#
         let unit = #"([A-Za-z]+(?:\s+[A-Za-z]+)*?)"#
@@ -134,51 +140,98 @@ enum AssistantServingValidation {
             let closing = delimiter.contains("(") ? #"\s*\)"# : ""
             if let parts = groups("^\\s*" + amount + "\\s*" + unit + delimiter + amount + "\\s*" + mass + closing + "\\s*$"),
                parts.count == 3, let quantity = Double(parts[0]), let grams = Double(parts[2]) {
-                return (quantity, canonicalUnit(parts[1]), grams)
+                return ServingLabel(quantity: quantity, unit: canonicalUnit(parts[1]), grams: grams)
             }
         }
         // A plain count or known standard measure is sufficient for the
         // nutrition basis but not for a custom weight equivalence.
         if let parts = groups("^\\s*" + amount + "\\s*" + unit + "\\s*$"),
            parts.count == 2, let quantity = Double(parts[0]) {
-            return (quantity, canonicalUnit(parts[1]), nil)
+            return ServingLabel(quantity: quantity, unit: canonicalUnit(parts[1]), grams: nil)
         }
         return nil
     }
 
+    private struct ProposalInput {
+        let description: String?
+        let descriptionWasProvided: Bool
+        let label: ServingLabel?
+        let quantity: Double?
+        let unit: String?
+        let explicitGrams: Double?
+        let source: String?
+
+        var hasServingChange: Bool {
+            quantity != nil || unit != nil || explicitGrams != nil || label != nil
+        }
+
+        var suppliesGramFact: Bool { explicitGrams != nil || label?.grams != nil }
+    }
+
+    private struct ResolvedProposal {
+        let quantity: Double
+        let unit: String
+        var description: String?
+        var grams: Double?
+        var ml: Double?
+        var mappings: [ServingMapping]
+        var establishedGrams: Double? = nil
+    }
+
     static func proposal(_ args: JSONValue, fallback: AssistantServingMetadata? = nil) throws -> AssistantServingMetadata {
-        var description = args["serving_description"]?.stringValue ?? fallback?.description
-        let parsed = parsedLabel(args["serving_description"]?.stringValue)
-        let explicitQuantity = try suppliedNumber(args, key: "serving_quantity")
-        let explicitUnit = try suppliedUnit(args, key: "serving_unit")
-        let explicitGrams = args["serving_grams"] == .null ? nil : try suppliedNumber(args, key: "serving_grams")
-        let legacyGrams = args["serving_weight_grams"] == .null ? nil : try suppliedNumber(args, key: "serving_weight_grams")
-        if let explicitGrams, let legacyGrams, !close(explicitGrams, legacyGrams) {
-            throw AssistantServingError(field: "serving_grams", reason: "conflicts with serving_weight_grams")
-        }
-        if let parsed {
-            _ = try positive(parsed.quantity, field: "serving_description")
-            if let grams = parsed.grams { _ = try positive(grams, field: "serving_description") }
-        }
-        // Unrelated updates preserve the existing optional values and every
-        // mapping verbatim (including legacy records that lack a baseline).
-        if var fallback, explicitQuantity == nil, explicitUnit == nil,
-           explicitGrams == nil, legacyGrams == nil, parsed == nil {
-            fallback.description = description
+        let input = try parseProposal(args)
+        // Unrelated updates preserve existing optional values and mappings
+        // verbatim, including legacy records with no structured baseline.
+        if var fallback, !input.hasServingChange {
+            fallback.description = input.description ?? fallback.description
             return fallback
         }
 
-        let quantity = try positive(explicitQuantity ?? parsed?.quantity ?? fallback?.quantity ?? 1,
+        var resolved = try resolveBasis(input, fallback: fallback)
+        if let fallback {
+            try reconcileExistingFacts(&resolved, input: input, fallback: fallback)
+        }
+        try validateLabelAndEvidence(input, resolved: resolved)
+        return try buildValidatedMetadata(resolved, input: input, fallback: fallback)
+    }
+
+    // MARK: - Phase 1: parse typed input
+
+    private static func parseProposal(_ args: JSONValue) throws -> ProposalInput {
+        let description = args["serving_description"]?.stringValue
+        let label = parsedLabel(description)
+        let quantity = try suppliedNumber(args, key: "serving_quantity")
+        let unit = try suppliedUnit(args, key: "serving_unit")
+        let grams = args["serving_grams"] == .null ? nil : try suppliedNumber(args, key: "serving_grams")
+        let legacyGrams = args["serving_weight_grams"] == .null ? nil : try suppliedNumber(args, key: "serving_weight_grams")
+        if let grams, let legacyGrams, !close(grams, legacyGrams) {
+            throw AssistantServingError(field: "serving_grams", reason: "conflicts with serving_weight_grams")
+        }
+        if let label {
+            _ = try positive(label.quantity, field: "serving_description")
+            if let grams = label.grams { _ = try positive(grams, field: "serving_description") }
+        }
+        return ProposalInput(description: description, descriptionWasProvided: args["serving_description"] != nil,
+                             label: label, quantity: quantity, unit: unit, explicitGrams: grams ?? legacyGrams,
+                             source: args["serving_grams_source"]?.stringValue)
+    }
+
+    // MARK: - Phase 2: resolve the proposed nutrition basis
+
+    private static func resolveBasis(
+        _ input: ProposalInput, fallback: AssistantServingMetadata?
+    ) throws -> ResolvedProposal {
+        let quantity = try positive(input.quantity ?? input.label?.quantity ?? fallback?.quantity ?? 1,
                                     field: "serving_quantity")
-        let unit = canonicalUnit(explicitUnit ?? parsed?.unit ?? fallback?.unit ?? "serving")
+        let unit = canonicalUnit(input.unit ?? input.label?.unit ?? fallback?.unit ?? "serving")
         guard !unit.isEmpty else { throw AssistantServingError(field: "serving_unit", reason: "must not be empty") }
 
-        var grams = explicitGrams ?? legacyGrams ?? parsed?.grams
-        if let grams, let labelGrams = parsed?.grams, !close(grams, labelGrams) {
+        var grams = input.explicitGrams ?? input.label?.grams
+        if let grams, let labelGrams = input.label?.grams, !close(grams, labelGrams) {
             throw AssistantServingError(field: "serving_grams", reason: "conflicts with serving_description")
         }
-        // For a mass baseline the complete weight is fixed by the standard
-        // table, not a food-specific guess. Likewise for a volume baseline.
+        // Standard mass and volume are known facts. A food-specific bridge
+        // between dimensions is not implied by the choice of unit.
         if let conversion = ServingSize.massConversions[unit] {
             let expected = try positive(quantity * conversion, field: "serving_quantity")
             if let grams, !close(grams, expected) {
@@ -186,68 +239,83 @@ enum AssistantServingValidation {
             }
             grams = expected
         }
-        var ml = try ServingSize.volumeConversions[unit].map {
+        let ml = try ServingSize.volumeConversions[unit].map {
             try positive(quantity * $0, field: "serving_quantity")
         }
+        return ResolvedProposal(quantity: quantity, unit: unit, description: input.description ?? fallback?.description,
+                                grams: grams, ml: ml, mappings: fallback?.mappings ?? [])
+    }
 
-        var mappings = fallback?.mappings ?? []
-        var establishedGrams: Double?
-        if let fallback {
-            let previousUnit = canonicalUnit(fallback.unit ?? "serving")
-            let previousQuantity = fallback.quantity ?? 1
-            let changedBasis = unit != previousUnit || quantity != previousQuantity
+    // MARK: - Phase 3: reconcile established facts and legacy mappings
 
-            if changedBasis || grams == nil || ml == nil || explicitGrams != nil || legacyGrams != nil || parsed?.grams != nil {
-                // Derive a new total from a known old per-unit conversion,
-                // never re-use an absolute gram weight for a different basis.
-                let oldFactors = try factors(for: fallback)
-                if let perNewUnit = oldFactors[unit] {
-                    if let oldGrams = oldFactors["g"] {
-                        establishedGrams = quantity * oldGrams / perNewUnit
-                        if grams == nil { grams = establishedGrams }
-                    }
-                    if ml == nil, let oldML = oldFactors["mL"] {
-                        ml = quantity * oldML / perNewUnit
-                    }
-                } else if changedBasis && (fallback.serving != nil || !mappings.isEmpty) {
-                    throw AssistantServingError(field: "serving_unit", reason: "new basis has no established conversion from the existing serving; supply a consistent known serving instead")
+    /// Numeric identity is much stricter than the 2% label-rounding rule.
+    /// A representation difference such as 0.1 + 0.2 vs 0.3 must not
+    /// discard a valid old label; a deliberate 1% quantity change must.
+    private static func sameQuantity(_ lhs: Double, _ rhs: Double) -> Bool {
+        lhs.isFinite && rhs.isFinite && abs(lhs - rhs) <= max(abs(lhs), abs(rhs)) * 1e-9
+    }
+
+    private static func reconcileExistingFacts(
+        _ resolved: inout ResolvedProposal, input: ProposalInput, fallback: AssistantServingMetadata
+    ) throws {
+        let previousUnit = canonicalUnit(fallback.unit ?? "serving")
+        let previousQuantity = fallback.quantity ?? 1
+        let changedBasis = resolved.unit != previousUnit || !sameQuantity(resolved.quantity, previousQuantity)
+
+        if changedBasis || resolved.grams == nil || resolved.ml == nil || input.suppliesGramFact {
+            // Derive a new total from a known old per-unit conversion,
+            // never reuse an absolute gram weight for a different basis.
+            let oldFactors = try factors(for: fallback)
+            if let perNewUnit = oldFactors[resolved.unit] {
+                if let oldGrams = oldFactors["g"] {
+                    resolved.establishedGrams = resolved.quantity * oldGrams / perNewUnit
+                    if resolved.grams == nil { resolved.grams = resolved.establishedGrams }
                 }
-            }
-            if unit != previousUnit {
-                // "serving" is a legacy alias for the base unit. Changing a
-                // literal serving basis while old mappings use that alias
-                // would change their meaning; require an explicit manual edit.
-                if previousUnit == "serving", mappings.contains(where: {
-                    canonicalUnit($0.from.unit) == "serving" || canonicalUnit($0.to.unit) == "serving"
-                }) {
-                    throw AssistantServingError(field: "serving_unit", reason: "changing the base would reinterpret existing serving aliases; review the saved food's conversions first")
+                if resolved.ml == nil, let oldML = oldFactors["mL"] {
+                    resolved.ml = resolved.quantity * oldML / perNewUnit
                 }
-                mappings = mappings.map { mapping in
-                    var result = mapping
-                    if canonicalUnit(result.from.unit) == "serving" { result.from.unit = previousUnit }
-                    if canonicalUnit(result.to.unit) == "serving" { result.to.unit = previousUnit }
-                    return result
-                }
-            }
-            // The old label is not an authority for a changed nutrition amount.
-            let changedGrams = grams.flatMap { proposed in establishedGrams.map { !close($0, proposed) } } == true
-            if (changedBasis || changedGrams),
-               args["serving_description"] == nil {
-                description = nil
+            } else if changedBasis && (fallback.serving != nil || !resolved.mappings.isEmpty) {
+                throw AssistantServingError(field: "serving_unit", reason: "new basis has no established conversion from the existing serving; supply a consistent known serving instead")
             }
         }
+        if resolved.unit != previousUnit {
+            // The legacy alias means the former base unit, not the new one.
+            if previousUnit == "serving", resolved.mappings.contains(where: {
+                canonicalUnit($0.from.unit) == "serving" || canonicalUnit($0.to.unit) == "serving"
+            }) {
+                throw AssistantServingError(field: "serving_unit", reason: "changing the base would reinterpret existing serving aliases; review the saved food's conversions first")
+            }
+            resolved.mappings = resolved.mappings.map { mapping in
+                var result = mapping
+                if canonicalUnit(result.from.unit) == "serving" { result.from.unit = previousUnit }
+                if canonicalUnit(result.to.unit) == "serving" { result.to.unit = previousUnit }
+                return result
+            }
+        }
+        // The old label is not evidence for a different nutrition amount.
+        let changedGrams = resolved.grams.flatMap { proposed in resolved.establishedGrams.map { !close($0, proposed) } } == true
+        if (changedBasis || changedGrams), !input.descriptionWasProvided {
+            resolved.description = nil
+        }
+    }
+
+    // MARK: - Phase 4: verify label agreement and source evidence
+
+    private static func validateLabelAndEvidence(_ input: ProposalInput, resolved: ResolvedProposal) throws {
+        let quantity = resolved.quantity
+        let unit = resolved.unit
+        let grams = resolved.grams
+        let ml = resolved.ml
         if let grams { _ = try positive(grams, field: "serving_grams") }
         if let ml { _ = try positive(ml, field: "serving_quantity") }
 
-        // Verify explicit fields against a complete measurement in the
-        // label, including different standard units (1 oz vs 28 g).
-        if let parsed {
-            if parsed.unit == unit && !close(parsed.quantity, quantity) {
+        if let label = input.label {
+            if label.unit == unit && !close(label.quantity, quantity) {
                 throw AssistantServingError(field: "serving_quantity", reason: "conflicts with serving_description")
             }
-            if parsed.unit != unit {
-                let labelMass = parsed.grams ?? ServingSize.massConversions[parsed.unit].map { parsed.quantity * $0 }
-                let labelVolume = ServingSize.volumeConversions[parsed.unit].map { parsed.quantity * $0 }
+            if label.unit != unit {
+                let labelMass = label.grams ?? ServingSize.massConversions[label.unit].map { label.quantity * $0 }
+                let labelVolume = ServingSize.volumeConversions[label.unit].map { label.quantity * $0 }
                 let matches = (labelMass.flatMap { mass in grams.map { close(mass, $0) } } == true)
                     || (labelVolume.flatMap { volume in ml.map { close(volume, $0) } } == true)
                 guard matches else {
@@ -255,38 +323,41 @@ enum AssistantServingValidation {
                 }
             }
         }
-
         if let grams, ServingSize.massConversions[unit] == nil,
-           (explicitGrams != nil || legacyGrams != nil), parsed?.grams == nil,
-           establishedGrams.map({ close($0, grams) }) != true {
-            // Source is model-supplied context, not independently verified by
-            // the app. Require it for new food-specific structured weights,
-            // while preserving the historical complete-label shape.
-            guard let source = args["serving_grams_source"]?.stringValue,
+           input.explicitGrams != nil, input.label?.grams == nil,
+           resolved.establishedGrams.map({ close($0, grams) }) != true {
+            // Source is model-supplied context, not independently verified.
+            guard let source = input.source,
                   !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw AssistantServingError(field: "serving_grams_source", reason: "identify the label, reliable source or user measurement for this food-specific weight; omit the weight if unknown")
             }
         }
+    }
+
+    // MARK: - Phase 5: build and validate a complete value draft
+
+    private static func buildValidatedMetadata(
+        _ resolved: ResolvedProposal, input: ProposalInput, fallback: AssistantServingMetadata?
+    ) throws -> AssistantServingMetadata {
+        let unit = resolved.unit
+        let quantity = resolved.quantity
         let serving: ServingSize?
-        switch (grams, ml) {
+        switch (resolved.grams, resolved.ml) {
         case let (grams?, ml?): serving = .both(grams: grams, ml: ml)
         case let (grams?, nil): serving = .mass(grams: grams)
         case let (nil, ml?): serving = .volume(ml: ml)
         case (nil, nil): serving = nil
         }
-        if let grams, ServingSize.massConversions[unit] == nil {
-            // A direct food-specific equivalence is supported by explicitly
-            // supplied grams, a complete label, or the established old graph.
+        var mappings = resolved.mappings
+        if let grams = resolved.grams, ServingSize.massConversions[unit] == nil {
             func isDirectGramMapping(_ mapping: ServingMapping) -> Bool {
                 let from = resolvedUnit(mapping.from.unit, base: unit)
                 let to = resolvedUnit(mapping.to.unit, base: unit)
                 return (from == unit && to == "g") || (from == "g" && to == unit)
             }
-            if (explicitGrams != nil || legacyGrams != nil || parsed?.grams != nil),
-               establishedGrams.map({ !close($0, grams) }) == true {
-                // An explicitly supplied correction replaces only the direct
-                // gram equivalence for this basis. Other mappings remain and
-                // must agree with the proposed graph.
+            if input.suppliesGramFact, resolved.establishedGrams.map({ !close($0, grams) }) == true {
+                // An explicit correction replaces only the direct equivalence.
+                // Other mappings must still agree with the proposed graph.
                 mappings.removeAll(where: isDirectGramMapping)
             }
             if !mappings.contains(where: isDirectGramMapping) {
@@ -294,6 +365,7 @@ enum AssistantServingValidation {
                                       to: .init(value: grams, unit: "g")))
             }
         }
+        var description = resolved.description
         if description == nil, fallback?.description != nil {
             description = "\(quantity.formatted()) \(unit)"
         }
