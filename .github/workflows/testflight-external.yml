@@ -141,7 +141,7 @@ jobs:
       - name: Verify live CloudKit Production for the exact candidate
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+          CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN || secrets.AMT }}
           SOURCE_TAG: ${{ needs.prepare.outputs.tag }}
         run: python3 ci/cloudkit/schema_gate.py live --lane production --source-tag "$SOURCE_TAG" --output "${RUNNER_TEMP}/cloudkit-evidence.json"
 
