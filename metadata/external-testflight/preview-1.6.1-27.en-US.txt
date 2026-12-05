@@ -1,0 +1,26 @@
+OpenFoodJournal 1.6.1 — What to test
+
+Log Food and Edit Food
+Where: Saved Foods / Pantry → select a saved food.
+Test: Open a food with high-resolution artwork and one with an older or emoji icon, change the amount and unit, choose a meal or date, and expand Micronutrients. Tap the pencil, edit details, then save. Repeat and discard. Swipe left on an editable micronutrient or unit mapping to remove it.
+Expected: High-quality artwork expands by default; small artwork and emojis use the compact header. Nutrition values are read-only in Log Food and editable in Edit Food. Saving or discarding returns smoothly to the original position. Native deletion and confirmation controls make edits easier to review.
+
+Containers
+Where: Journal → + → Containers → Start Tracking.
+Test: Pick a food, close the weight sheet, and pick another. Start tracking and complete a disposable container. Compare Recently Used and All Foods after saving or logging another food.
+Expected: The picker stays open behind Start Tracking. Container rows show consumed amounts and the shared food-row layout. All Foods follows the global Last Used order; the bottom action uses your chosen accent.
+
+Food artwork and AI providers
+Where: Settings → AI & Models → Assistant, then Settings → Saved Foods → Icon settings.
+Test: Verify image generation and display are on by default on a fresh setup. Configure your own supported provider key, save a disposable food, and check the generated image. Try switching between OpenAI and Gemini if both are configured; then turn generation off.
+Expected: Automatic uses the configured image-capable provider (OpenAI or Gemini Nano Banana 2 Lite); existing choices and opt-outs remain respected. Older foods are not automatically regenerated. Provider API usage may incur charges. Missing-key messages refer to your AI provider.
+
+iCloud and appearance
+Where: Settings → Data & Backup; Settings → Appearance; Settings → About → Review onboarding.
+Test: Check account availability and optionally choose Pantry naming. Continue from Assistant to Other Options, inspect the gradient choices and food-image toggle. For the Weight Loss gradient, check that colors reflect the configured target; switch back to Default if desired.
+Expected: iCloud status is a compact account disclosure. Preferences can be changed later. New image references support high-resolution artwork across devices. Use only disposable sample records to check sync; never uninstall or reset a journal to test it.
+
+Journal and Assistant
+Where: Journal food rows, macro summary, Scan, Assistant.
+Test: Swipe to edit/delete a disposable entry, long-press a journal row, and tap the macro summary then swipe back. Add another photo angle. On iPad or a wider window, open the Assistant conversation sidebar.
+Expected: Swipe actions use the accent or destructive red; native previews and back gestures work. Scan stays edge-to-edge and the wide Assistant layout uses a sidebar.

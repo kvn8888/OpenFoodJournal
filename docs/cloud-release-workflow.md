@@ -187,7 +187,7 @@ It:
 4. Re-verifies the approved manifest after secrets become available.
 5. Confirms the existing App Store Connect build remains `VALID`, unexpired, and exactly matches the manifest.
 6. Confirms the destination is the configured public-link external group and is different from the internal group.
-7. Assigns the existing build without rebuilding or re-uploading it.
+7. Publishes and verifies localized What to Test notes for the existing build (a reviewed release-wide file keyed by source Preview tag in `metadata/external-testflight/`, falling back to the immutable manifest). Assigns it without rebuilding or re-uploading.
 8. Submits Beta App Review when the build is ready, or exits idempotently when it is already awaiting review or externally testing.
 9. Verifies group assignment and reports the resulting external state and existing public link.
 
