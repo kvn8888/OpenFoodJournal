@@ -30,30 +30,26 @@ enum ICloudAccountAvailability: Equatable {
 
     var title: String {
         switch self {
-        case .checking: "Checking iCloud…"
-        case .available: "iCloud available"
-        case .noAccount: "Sign in to iCloud"
-        case .restricted: "iCloud restricted"
-        case .temporarilyUnavailable: "Temporarily unavailable"
-        case .unknown: "Availability unknown"
-        case .disabled: "Local store only"
+        case .checking: "Checking…"
+        case .available: "Account available"
+        case .noAccount: "Signed out"
+        case .restricted: "Restricted"
+        case .temporarilyUnavailable: "Unavailable"
+        case .unknown: "Unknown"
+        case .disabled: "Local only"
         }
     }
 
     var explanation: String {
         switch self {
-        case .checking: "Checking account availability."
-        case .available: "This store is configured for automatic private iCloud sync."
-        case .noAccount: "Check your Apple Account and iCloud settings on this device."
-        case .restricted: "Check whether iCloud access is restricted in device settings."
-        case .temporarilyUnavailable: "iCloud is temporarily unavailable. Check your connection or try again later."
-        case .unknown: "Could not determine iCloud account availability. Check again later."
-        case .disabled: "This app session uses an in-memory store, without iCloud sync or durable persistence."
+        case .checking: "Checking whether this device can access iCloud."
+        case .available: "Your journal is set up to sync across devices that use the same Apple Account."
+        case .noAccount: "Sign in to your Apple Account in Settings to use iCloud."
+        case .restricted: "This device restricts access to iCloud."
+        case .temporarilyUnavailable: "iCloud is temporarily unavailable. Try again later."
+        case .unknown: "iCloud couldn’t confirm account access. Try again later."
+        case .disabled: "This session keeps changes in memory until the app quits."
         }
-    }
-
-    var transferStatus: String {
-        self == .disabled ? "Not enabled for this store" : "Transfer status unavailable"
     }
 }
 
@@ -74,10 +70,12 @@ struct ICloudAccountCheck {
         return id
     }
 
-    mutating func finish(_ id: UUID, with availability: ICloudAccountAvailability) {
-        guard currentRequest == id else { return }
+    @discardableResult
+    mutating func finish(_ id: UUID, with availability: ICloudAccountAvailability) -> Bool {
+        guard currentRequest == id else { return false }
         currentRequest = nil
         self.availability = availability
+        return true
     }
 
     mutating func invalidate(_ availability: ICloudAccountAvailability = .unknown) {

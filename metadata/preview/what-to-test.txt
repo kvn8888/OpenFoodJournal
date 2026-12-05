@@ -1,0 +1,14 @@
+Automatic food images
+Where: Settings → AI & Models → Assistant, then Settings → Saved Foods (or Pantry) → Icon settings.
+Test: On a fresh Preview installation, verify Generate food icons and Use generated food images are on and Image provider is Automatic. With a disposable provider key, save a new sample food. Try OpenAI, then select Gemini in Assistant and save a Gemini key. If both are configured, switch Assistant providers. Disable generation and save another food.
+Expected: Automatic generates newly saved food icons using the configured image-capable provider: OpenAI Images or Gemini Nano Banana 2 Lite. When only one of those keys is present, it is used; with both, the selected supported Assistant provider wins. Explicit image-provider selections and saved opt-outs stay effective. Older foods are generated only through Generate missing images. Calls may incur API charges.
+
+Other Options in onboarding
+Where: New installation, or Settings → About → Review onboarding. Skip practice and targets to reach Assistant.
+Test: Confirm OpenAI is offered first on a fresh setup. Continue to Other Options. Turn Generate food images off and back on. Enable Weight Loss Mode, inspect the three swatches and Background gradient details, then finish. Return to Settings → Appearance → Background gradient and choose Default again.
+Expected: Other Options is a native form, image generation defaults on, Weight Loss Mode defaults off, and settings are editable later. With Weight Loss selected, Journal, History and Nutrition have green below your configured calorie goal, neutral at it, and red above. Calendar ring colors remain unchanged. Selecting Default returns the original gradient.
+
+Provider-neutral messaging
+Where: Assistant, scan, and Saved Foods icon settings on a Preview installation without a configured key.
+Test: Open Assistant or start an AI-dependent operation without a key.
+Expected: Missing-key messages direct you to add your AI provider’s key in Settings. Provider-specific credential pages still identify the selected provider correctly.

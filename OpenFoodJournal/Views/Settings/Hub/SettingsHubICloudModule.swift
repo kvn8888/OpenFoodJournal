@@ -21,23 +21,44 @@ struct SettingsHubICloudModule: View {
     }
 
     var body: some View {
-        SettingsHubModule(
-            "iCloud sync",
-            footer: "A configured private iCloud store syncs records automatically when account access is available on devices using the same Apple Account. iCloud manages the timing. Export backup creates a separate restorable file. Turso mirroring and Apple Health export are separate."
-        ) {
-            SettingsHubValueRow(icon: .cloud, title: status.title, subtitle: status.explanation) {
-                EmptyView()
+        SettingsHubModule {
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(status.explanation)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if case .privateCloud = store {
+                        Button {
+                            check.invalidate(.checking)
+                            refreshToken = UUID()
+                        } label: {
+                            Label("Check account again", systemImage: "arrow.clockwise")
+                                .frame(minHeight: 44)
+                        }
+                        .disabled(status == .checking)
+                        .accessibilityIdentifier("settings.hub.icloud.refresh")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, SettingsHubMetrics.rowVerticalPadding)
+            } label: {
+                LabeledContent {
+                    Text(status.title)
+                        .foregroundStyle(.secondary)
+                } label: {
+                    Label("iCloud", systemImage: "icloud")
+                        .foregroundStyle(.primary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: SettingsHubMetrics.rowMinHeight, alignment: .leading)
+                .contentShape(.rect)
+                .accessibilityLabel(Text("iCloud, \(status.title)"))
             }
             .accessibilityIdentifier("settings.hub.icloud.account")
-            SettingsHubNoteRow(icon: .info, text: status.transferStatus)
-                .accessibilityIdentifier("settings.hub.icloud.transfer")
-            if case .privateCloud = store {
-                SettingsHubActionRow(icon: .reset, title: "Check iCloud status", identifier: "settings.hub.icloud.refresh") {
-                    refreshToken = UUID()
-                    check.invalidate(.checking)
-                }
-                .disabled(status == .checking)
-            }
+            .padding(.horizontal, SettingsHubMetrics.rowHorizontalPadding)
         }
         .task(id: RequestKey(store: store, active: scenePhase == .active, token: refreshToken)) {
             guard scenePhase == .active else {

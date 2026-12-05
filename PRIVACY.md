@@ -20,13 +20,13 @@ This information is stored locally with SwiftData and may sync through your Appl
 
 ### Temporary Chat (Preview)
 
-Temporary Chat is a text-only, session-memory feature in OFJ Preview. Its messages and replies are not saved to the App's conversation history, iCloud, backup, or App diagnostics and usage totals. It does not use Journal or Apple Health data, attachments, custom instructions, saved prompts, web research, or write actions. Leaving or ending the session, or backgrounding the App, discards its in-app transcript. The selected AI provider still receives the submitted text and the prior turns needed for the reply; it may retain or bill requests according to its own policies. Temporary Chat does not imply provider-side deletion, zero retention, or anonymity.
+Temporary Chat in OFJ Preview uses the existing Assistant composer. Switching the mode carries unsent text and attachments in memory. When you send in Temporary Chat, your selected AI provider receives the message, supported attachments and the earlier turns needed to respond. The provider’s own retention and billing policies apply. OFJ keeps the temporary conversation in memory and excludes it from history, iCloud, backups, diagnostics and usage totals. Ending Temporary Chat discards its transcript. Navigating away or backgrounding the App also clears unsent temporary input. You can insert a previously saved prompt into the composer and choose the model for your next message. OFJ does not add temporary messages to your saved prompts or automatically include your prompt library in requests. The provider has no journal or Apple Health tools, custom instructions, web research or write actions in this mode.
 
 ### Camera, Photo, and File Inputs
 
 When you scan food or a nutrition label, the App sends the selected images directly from your device to the AI provider you configured so it can return an editable nutrition estimate. Scan images are not retained as raw scan photos after the request completes.
 
-When you intentionally attach an image or PDF to an Assistant conversation, that attachment and related conversation source records may remain in the conversation and sync through your private iCloud database. Assistant photos can be stored as private iCloud assets. The app keeps recent photos and smaller previews on your device and downloads an older photo when you open or reuse it. Photos awaiting a confirmed upload stay on your device. Generated food icons may also be saved with Saved Foods or Journal records.
+When you intentionally attach an image or PDF to a saved Assistant conversation, that attachment and related conversation source records may remain in the conversation and sync through your private iCloud database. Assistant photos can be stored as private iCloud assets. The app keeps recent photos and smaller previews on your device and downloads an older photo when you open or reuse it. Photos awaiting a confirmed upload stay on your device. Generated food icons may also be saved with Saved Foods or Journal records.
 
 ### API Keys and Service Credentials
 

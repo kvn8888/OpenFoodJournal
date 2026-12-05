@@ -16,12 +16,30 @@ import sys
 
 SCREENS = ("journal", "scan", "food-bank", "log-food", "history", "assistant", "settings",
            "settings-bottom", "settings-search", "settings-goals", "settings-appearance", "settings-ai",
-           "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient",
+           "settings-data-sync", "settings-gradient", "settings-pantry", "settings-onboarding-gradient", "settings-onboarding-weight-loss", "settings-food-icons",
            "whats-new", "whats-new-previous")
 # These routes exercise native interactions; keep the default gallery unchanged.
-INTERACTION_SCREENS = ("container-picker", "assistant-serving-error", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
-                       "journal-nutrition", "journal-nutrition-return")
-DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPad Pro 13-inch (M5)")
+INTERACTION_SCREENS = ("log-food-art-high", "log-food-art-high-edit", "log-food-art-legacy", "log-food-art-emoji", "settings-food-artwork",
+                       "assistant-column", "settings-about", "container-list", "container-list-accent", "container-start", "container-weigh", "container-picker", "assistant-serving-error", "assistant-temporary-inline",
+                       "assistant-temporary-inline-reply", "scan-add-angle", "journal-edit-swipe", "journal-delete-swipe", "journal-entry-menu",
+                       "journal-nutrition", "journal-nutrition-return",
+                       "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe",
+                       "log-food-expanded", "log-food-scrolled", "log-food-edit", "log-food-toast", "log-food-micronutrients", "log-food-expanded-editor",
+                       "log-food-discard-menu", "log-food-delete-menu")
+DEVICES = ("iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 18 Pro", "iPhone Duo", "iPad Pro 13-inch (M5)")
+
+GALLERY_TEST = "OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens"
+TEMPORARY_ROUTES = {"assistant-temporary-inline", "assistant-temporary-inline-reply"}
+TEMPORARY_TESTS = (
+    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryChatEndsWithoutCreatingHistory",
+    "OpenFoodJournalUITests/AssistantNativeMenuReviewUITests/testTemporaryDraftClearsOnBackground",
+)
+
+
+def selected_tests(screens):
+    # Opt-in Temporary Chat proof combines the standard PNG route with its
+    # two dedicated UI regressions; other galleries remain one test.
+    return (GALLERY_TEST, *TEMPORARY_TESTS) if TEMPORARY_ROUTES.intersection(screens) else (GALLERY_TEST,)
 
 
 def selections(value, allowed):
@@ -148,6 +166,16 @@ figcaption{{padding:12px 0;font-size:14px}}code{{overflow-wrap:anywhere}}</style
     (output / "index.html").write_text(page)
 
 
+def installed_destination(devices_by_runtime, sdk_runtime, name):
+    # Some devices ship in a hardware-specific runtime for the same iOS SDK.
+    variants = sorted(key for key in devices_by_runtime if key.startswith(sdk_runtime + "-"))
+    for runtime in [sdk_runtime, *variants]:
+        for device in devices_by_runtime.get(runtime, []):
+            if device["name"] == name:
+                return runtime, device
+    return sdk_runtime, None
+
+
 def main():
     selected = screen_selections(os.environ.get("SCREENSHOT_SCREENS", "all"))
     appearance = os.environ.get("SCREENSHOT_APPEARANCE", "both")
@@ -158,18 +186,21 @@ def main():
     device_name = os.environ.get("SCREENSHOT_DEVICE", DEVICES[0])
     if device_name not in DEVICES:
         raise ValueError("Unsupported screenshot device")
-    if device_name.startswith("iPad") and any(not (s.startswith("settings") or s.startswith("whats-new") or s == "scan-add-angle") for s in selected):
-        raise ValueError("Select Settings, What’s New, or scan-add-angle routes for an iPad capture")
+    if device_name.startswith("iPad") and any(not (s.startswith(("settings", "log-food-art-")) or s.startswith("whats-new") or s in ("scan-add-angle", "log-food", "log-food-discard-menu", "log-food-delete-menu", "log-food-expanded-editor", "assistant", "assistant-column",
+            "edit-micronutrients-rest", "edit-micronutrients-swipe", "edit-units-rest", "edit-units-swipe")) for s in selected):
+        raise ValueError("Select Settings, What’s New, Assistant, Log Food or scan-add-angle routes for an iPad capture")
     temporary = Path(os.environ["RUNNER_TEMP"])
     output = temporary / "screenshot-gallery"
     diagnostics = temporary / "screenshot-diagnostics"
     output.mkdir(parents=True, exist_ok=False)
     diagnostics.mkdir(parents=True, exist_ok=True)
+    tests = selected_tests(selected)
     manifest = {"commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                 "device": device_name, "screens": selected, "appearances": appearances,
                 "fixtureDate": "2026-08-12T12:00:00Z", "locale": "en_US", "dynamicType": "Large",
                 "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "complete": False, "images": [], "videos": [], "recordVideo": record, "tests": {}}
+                "complete": False, "images": [], "videos": [], "recordVideo": record, "tests": {},
+                "selectedTests": list(tests)}
     if "scan" in selected:
         manifest["scanPreview"] = "White placeholder; simulated zoom/torch; no camera, Photos, or inference access"
     if "scan-add-angle" in selected:
@@ -192,8 +223,7 @@ def main():
         _, sdk_version = run("simulator-sdk", ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"])
         runtime = f"com.apple.CoreSimulator.SimRuntime.iOS-{sdk_version.strip().replace('.', '-')}"
         _, devices_json = run("list-devices", ["xcrun", "simctl", "list", "devices", "available", "--json"])
-        devices = json.loads(devices_json)["devices"].get(runtime, [])
-        device = next((device for device in devices if device["name"] == device_name), None)
+        runtime, device = installed_destination(json.loads(devices_json)["devices"], runtime, device_name)
         if device is None:
             # Device-type names gain a chip suffix over time; fall back to the
             # newest type sharing the requested family prefix.
@@ -234,9 +264,9 @@ def main():
                                 "TEST_RUNNER_OFJ_SCREENSHOT_APPEARANCE": theme})
             bundle = diagnostics / f"screenshots-{theme}.xcresult"
             def capture():
-                return run(f"test-{theme}", test + ["-resultBundlePath", str(bundle),
-                             "-only-testing:OpenFoodJournalUITests/ScreenshotTests/testCaptureSelectedScreens",
-                             "test-without-building"], environment, check=False)
+                return run(f"test-{theme}", test + ["-resultBundlePath", str(bundle)]
+                           + [f"-only-testing:{case}" for case in tests]
+                           + ["test-without-building"], environment, check=False)
 
             if record:
                 environment["TEST_RUNNER_OFJ_SCREENSHOT_RECORD_VIDEO"] = "1"
@@ -252,9 +282,14 @@ def main():
                                                      "--path", str(bundle)])
                 results = json.loads(summary)
                 manifest["tests"][theme] = {key: results.get(key) for key in ["passedTests", "failedTests", "skippedTests"]}
+                # Surface failure reasons in the job log; diagnostics artifacts
+                # are not always reachable from the agent that reads the run.
+                for failure in results.get("testFailures") or []:
+                    print(f"SCREENSHOTS: {theme} failure: {failure.get('testName')}: "
+                          f"{failure.get('failureText')}", flush=True)
                 manifest["images"].extend(export_images(exported, output, selected, theme))
-                if results.get("passedTests") != 1 or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
-                    raise RuntimeError(f"{theme} screenshot test did not pass without skips")
+                if results.get("passedTests") != len(tests) or results.get("failedTests") != 0 or results.get("skippedTests") != 0:
+                    raise RuntimeError(f"{theme} did not pass all {len(tests)} selected UI tests without skips")
             if code:
                 raise RuntimeError(f"{theme} screenshot test failed; inspect test-{theme}.log")
         if len(manifest["images"]) != len(selected) * len(appearances):

@@ -20,10 +20,12 @@ struct CompositeFoodBuilderView: View {
     @State private var ingredients: [CompositeIngredientSnapshot]
     @State private var showingIngredientPicker = false
     @State private var editingIngredient: CompositeIngredientSnapshot?
+    @State private var mappings: [ServingMapping]
     @State private var showDeleteConfirm = false
 
     init(food: SavedFood? = nil) {
         self.food = food
+        _mappings = State(initialValue: food?.servingMappings ?? [])
         _name = State(initialValue: food?.name ?? "")
         _brand = State(initialValue: food?.brand ?? "")
         _ingredients = State(initialValue: food?.compositeIngredients ?? [])
@@ -49,6 +51,7 @@ struct CompositeFoodBuilderView: View {
                 ingredientsSection
 
                 if isEditing {
+                    FoodMappingEditorSection(mappings: $mappings)
                     deleteSection
                 }
             }
@@ -85,9 +88,7 @@ struct CompositeFoodBuilderView: View {
             ) {
                 Button("Delete", role: .destructive) {
                     if let food {
-                        modelContext.delete(food)
-                        try? modelContext.save()
-                        tursoMirror.scheduleMirror(reason: "composite_deleted")
+                        nutritionStore.delete(food)
                     }
                     dismiss()
                 }
@@ -100,7 +101,9 @@ struct CompositeFoodBuilderView: View {
     private var identitySection: some View {
         Section("Identity") {
             TextField("Composite name", text: $name)
+                .ofjEditableField()
             TextField("Brand or note (optional)", text: $brand)
+                .ofjEditableField()
         }
     }
 
@@ -169,6 +172,7 @@ struct CompositeFoodBuilderView: View {
             food.kind = .composite
             food.compositeIngredients = ingredients
             food.refreshCompositeNutrition()
+            if food.servingMappings != mappings { nutritionStore.updateMappings(on: food, to: mappings) }
         } else {
             let totals = SavedFood.compositeTotals(for: ingredients)
             let composite = SavedFood(
@@ -340,6 +344,7 @@ private struct CompositeIngredientPortionSheet: View {
                             text: $quantityText,
                             textAlignment: .right
                         )
+                            .ofjEditableField()
                             .frame(width: 90)
                     }
 

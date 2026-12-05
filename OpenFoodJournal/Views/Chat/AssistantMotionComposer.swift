@@ -88,6 +88,7 @@ struct AssistantMotionComposer: View {
     let isExpanded: Bool
     let isEditing: Bool
     let isStreaming: Bool
+    let conversationIdentity: UUID?
     let canSend: Bool
     let hidesAddControl: Bool
     let isMenuOpen: Bool
@@ -174,6 +175,10 @@ struct AssistantMotionComposer: View {
         .animation(surfaceAnimation, value: showsPrimary)
         .animation(surfaceAnimation, value: attachments.map(\.id))
         .animation(surfaceAnimation, value: isEditing)
+        .onChange(of: conversationIdentity) {
+            attachmentPopover = false
+            modelPopover = false
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("assistant.composer")
     }
@@ -305,6 +310,7 @@ struct AssistantMotionComposer: View {
             isFocused: inputFocused,
             placeholder: "Ask about your nutrition…",
             tint: UIColor(accentTheme.accentColor),
+            conversationIdentity: conversationIdentity,
             controller: textController,
             onSavePrompt: onSavePrompt
         )
@@ -856,7 +862,7 @@ nonisolated struct AssistantTrailingFlowLayout: Layout {
 }
 
 struct AssistantSentPhoto: View {
-    let attachment: ChatAttachment
+    let source: AssistantPhotoSource
     let images: AssistantComposerImageCache?
 
     @Environment(ChatService.self) private var service
@@ -866,12 +872,12 @@ struct AssistantSentPhoto: View {
 
     private typealias M = AssistantMotionComposerMetrics
 
-    init(attachment: ChatAttachment, images: AssistantComposerImageCache?) {
-        self.attachment = attachment
+    init(source: AssistantPhotoSource, images: AssistantComposerImageCache? = nil) {
+        self.source = source
         self.images = images
         // A just-sent photo was seeded with its draft thumbnail; it renders
         // the same pixels on its very first frame.
-        let cached = images?.entry(for: attachment.id)
+        let cached = images?.entry(for: source.id)
         _thumbnail = State(initialValue: cached?.thumbnail)
         _pixelSize = State(initialValue: cached?.pixelSize)
     }
@@ -896,17 +902,12 @@ struct AssistantSentPhoto: View {
         .accessibilityElement()
         .accessibilityLabel("Sent photo")
         .accessibilityAddTraits(.isImage)
-        .modifier(AssistantPhotoViewer(attachment: attachment))
-        .task(id: attachment.photoOffloaded) {
-            guard thumbnail == nil else { return }
-            let data: Data
-            if let store = service.photoStore {
-                guard let preview = await store.thumbnail(attachment) else { return }
-                data = preview
-            } else { data = attachment.data }
+        .modifier(AssistantPhotoViewer(source: source))
+        .task(id: source.isOffloaded) {
+            guard thumbnail == nil, let data = await source.thumbnail(using: service) else { return }
             if pixelSize == nil { pixelSize = AssistantImageGeometry.pixelSize(of: data) }
             let cache = images ?? AssistantComposerImageCache(capacity: 1)
-            if let entry = await cache.load(id: attachment.id, data: data, displayScale: displayScale) {
+            if let entry = await cache.load(id: source.id, data: data, displayScale: displayScale) {
                 thumbnail = entry.thumbnail
                 pixelSize = entry.pixelSize
             }

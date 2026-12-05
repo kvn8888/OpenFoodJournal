@@ -10,7 +10,7 @@ import SwiftUI
 
 struct FirstLogOnboardingFlow: View {
     @Environment(HealthKitService.self) private var healthKit
-    @Environment(\.journalPalette) private var palette
+    @Environment(ScanService.self) private var scanService
     @Environment(UserGoals.self) private var userGoals
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
@@ -19,6 +19,7 @@ struct FirstLogOnboardingFlow: View {
         case practice
         case targets
         case assistantSetup
+        case otherOptions
     }
 
     @State private var path: [Step] = []
@@ -58,13 +59,14 @@ struct FirstLogOnboardingFlow: View {
         }
     }
 
-    static let stepTitles = ["Welcome", "Practice log", "Daily targets", "Assistant"]
+    static let stepTitles = ["Welcome", "Practice log", "Daily targets", "Assistant", "Other Options"]
 
     private func index(of step: Step) -> Int {
         switch step {
         case .practice: 1
         case .targets: 2
         case .assistantSetup: 3
+        case .otherOptions: 4
         }
     }
 
@@ -107,30 +109,15 @@ struct FirstLogOnboardingFlow: View {
                 case .assistantSetup:
                     Form {
                         OnboardingAIKeySections(savedProviders: $savedProviders)
-                        Section {
-                            NavigationLink {
-                                JournalBackgroundPresetsPage()
-                            } label: {
-                                LabeledContent("Background gradient", value: JournalGradientPreset.displayName(for: palette))
-                            }
-                            .accessibilityIdentifier("onboarding.background-gradient")
-                        } header: {
-                            Text("Appearance (optional)")
-                        } footer: {
-                            Text("You can skip this and keep your current colors. The gradient can be changed later in Settings.")
-                        }
-                        if OFJBuildEnvironment.current == .release {
-                            Section {
-                                Toggle("Sync with Apple Health", isOn: $enableHealth)
-                            } footer: {
-                                Text("If you enable sync, you can choose which nutrition data to share when you finish.")
-                            }
-                        }
                     }
                     .navigationTitle("Assistant")
                     .safeAreaInset(edge: .bottom) {
-                        OnboardingPrimaryButton(title: "Start Journaling", identifier: "onboarding.finish", action: finish)
+                        OnboardingPrimaryButton(title: "Continue", identifier: "onboarding.assistant.continue") {
+                            path.append(.otherOptions)
+                        }
                     }
+                case .otherOptions:
+                    FirstLogOtherOptionsView(enableHealth: $enableHealth, onFinish: finish)
                 }
             }
         }
@@ -140,6 +127,7 @@ struct FirstLogOnboardingFlow: View {
 
     private func finish() {
         if reviewedGoals { goals.write(to: userGoals) }
+        scanService.resumeQueuedFoodIconImageGeneration()
         if enableHealth && OFJBuildEnvironment.current == .release {
             UserDefaults.standard.set(true, forKey: "healthkit.enabled")
             Task { await healthKit.requestAuthorization() }
@@ -373,6 +361,7 @@ private enum PracticeCoach: Equatable {
 }
 
 struct FirstLogPracticeView: View {
+    @Environment(\.journalPalette) private var palette
     @Environment(\.foodCollectionName) private var foodCollectionName
     let goals: OnboardingGoalDraft
     let onContinue: () -> Void
@@ -394,7 +383,7 @@ struct FirstLogPracticeView: View {
     }
 
     var body: some View {
-        let state = OFJColor.journalCalorieState(for: totals.calorieProgress(goal: goals.calories))
+        let state = JournalGradientPreset.backgroundState(for: totals.calorieProgress(goal: goals.calories), palette: palette)
 
         ZStack(alignment: .bottom) {
             JournalCalorieBackground(state: state)

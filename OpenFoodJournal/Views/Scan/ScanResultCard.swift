@@ -51,6 +51,7 @@ struct ScanResultCard: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             TextField("Food name", text: $entry.name)
+                                .ofjEditableField()
                                 .font(.title3)
                                 .fontWeight(.semibold)
 
@@ -219,6 +220,7 @@ private struct MacroField: View {
                     isFocused: $isFocused,
                     font: .ofjRoundedSystemFont(ofSize: 22, weight: .bold)
                 )
+                    .ofjEditableField()
                     .onChange(of: text) { _, newVal in
                         if let d = OFJNumericInput.parse(newVal) { value = d }
                     }
@@ -268,6 +270,7 @@ private struct ExtendedMacroFields: View {
                         get: { entry.servingSize ?? "" },
                         set: { entry.servingSize = $0.isEmpty ? nil : $0 }
                     ))
+                    .ofjEditableField()
                     .font(.subheadline)
                 }
                 Spacer()
@@ -305,6 +308,7 @@ private struct MicronutrientField: View {
                     font: .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .regular),
                     textAlignment: .right
                 )
+                    .ofjEditableField()
                     .frame(width: 60)
                     .onChange(of: text) { _, newVal in
                         if let d = OFJNumericInput.parse(newVal) {

@@ -136,10 +136,32 @@ struct JournalAppearanceTests {
         #expect(JournalGradientPreset.selected(in: JournalPalette.read(Data([255]))) == .appDefault)
     }
 
+    @Test func weightLossGradientUsesExactGoalBoundaryAndKeepsRingOverrides() {
+        var original = JournalPalette()
+        original.strength = 80
+        original.set(.ring, for: .goalMet, to: 0x123456)
+        let weightLoss = JournalGradientPreset.weightLoss.applying(to: original)
+        #expect(JournalGradientPreset.selected(in: weightLoss) == .weightLoss)
+        #expect(!JournalGradientPreset.usesUniformGlow(weightLoss))
+        #expect(weightLoss.strength == 80)
+        #expect(weightLoss.value(.ring, for: .goalMet) == 0x123456)
+        #expect(weightLoss.value(.inner, for: .belowGoal) == 0x55C982)
+        #expect(weightLoss.value(.inner, for: .approachingGoal) == 0x55C982)
+        #expect(weightLoss.value(.inner, for: .goalMet) == 0xBEC3CB)
+        #expect(weightLoss.value(.inner, for: .overGoal) == 0xE78285)
+        #expect(JournalGradientPreset.backgroundState(for: 0.99, palette: weightLoss) == .belowGoal)
+        #expect(JournalGradientPreset.backgroundState(for: 1, palette: weightLoss) == .goalMet)
+        #expect(JournalGradientPreset.backgroundState(for: 1.01, palette: weightLoss) == .overGoal)
+        #expect(JournalGradientPreset.backgroundState(for: 1.01, palette: original) == .goalMet)
+        #expect(JournalPalette.read(weightLoss.encoded) == weightLoss)
+    }
+
     @Test func imagePreferenceRoundTripsAndLegacyBackupsDefaultOn() throws {
         let old = try JSONDecoder().decode(AppSettingsRecord.self, from: Data("{}".utf8))
         #expect(old.showJournalFoodImages)
-        let settings = AppSettingsRecord(useProModel: false, showJournalFoodImages: false, offContributeEnabled: false)
+        #expect(old.useGeneratedFoodIconImages)
+        #expect(old.foodIconImageProvider == FoodIconImageProvider.automaticSelection)
+        let settings = AppSettingsRecord(useProModel: false, useGeneratedFoodIconImages: false, showJournalFoodImages: false, offContributeEnabled: false)
         let decoded = try JSONDecoder().decode(AppSettingsRecord.self, from: JSONEncoder().encode(settings))
         #expect(!decoded.showJournalFoodImages)
         #expect(!decoded.useGeneratedFoodIconImages)

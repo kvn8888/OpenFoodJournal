@@ -70,7 +70,7 @@ struct NutritionDetailView: View {
                 }
                 .padding(16)
             }
-            .background { JournalCalorieBackground(state: OFJColor.journalCalorieState(for: progress)) }
+            .background { JournalCalorieBackground(progress: progress) }
         }
         .navigationTitle("Nutrition")
         // Keep the native NavigationStack back item so the system owns

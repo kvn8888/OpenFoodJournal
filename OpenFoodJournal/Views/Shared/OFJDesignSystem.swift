@@ -239,6 +239,47 @@ enum OFJRadius {
     static let badge: CGFloat = 8
 }
 
+/// The visible surface for ordinary app-owned inputs. Compound controls apply
+/// it around their existing content so the editing area keeps one outline.
+private struct OFJEditableFieldSurface: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    let cornerRadius: CGFloat
+
+    private var outline: Color {
+        if contrast == .increased { return Color(uiColor: .label).opacity(0.7) }
+        if colorScheme == .dark { return Color(uiColor: .separator).opacity(0.55) }
+        return Color(uiColor: .label).opacity(0.15)
+    }
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay {
+                shape.strokeBorder(outline, lineWidth: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
+extension View {
+    /// For fields inside forms and cards that already provide their own insets.
+    func ofjFieldSurface(cornerRadius: CGFloat = OFJRadius.badge) -> some View {
+        modifier(OFJEditableFieldSurface(cornerRadius: cornerRadius))
+    }
+
+    /// A standalone editable field with standard content insets.
+    func ofjEditableField() -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, OFJSpace.s8)
+            .padding(.vertical, OFJSpace.s4)
+            .ofjFieldSurface()
+    }
+}
+
 /// Semantic typography roles. System text styles remain the default so Dynamic
 /// Type continues to work; bespoke nutrition displays retain their current size.
 enum OFJType {
@@ -406,6 +447,7 @@ extension View {
 
 /// Shared geometry for list-backed screens and tappable controls.
 enum OFJLayout {
+    static let primaryPillHeight: CGFloat = 54
     // Three 40pt circles overlapped by 5pt, now expressed as a smooth pill.
     static let journalMacroDiameter: CGFloat = 40
     static let journalMacroOverlap: CGFloat = 5
