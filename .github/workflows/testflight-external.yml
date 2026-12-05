@@ -211,6 +211,28 @@ jobs:
           printf 'external_state=%s\n' "${external_state}" >> "${GITHUB_OUTPUT}"
           printf 'external_group_id=%s\n' "${external_group_id}" >> "${GITHUB_OUTPUT}"
 
+      - name: Publish detailed What to Test notes for the verified build
+        env:
+          BUILD_ID: ${{ needs.prepare.outputs.build_id }}
+        run: |
+          manifest="${RUNNER_TEMP}/external-testflight-plan/release-manifest.json"
+          locale="$(jq -er '.primaryLocale // "en-US"' "$manifest")"
+          source_preview="$(jq -r '.sourcePreviewTag // empty' "$manifest")"
+          notes="$(jq -er '.whatToTest' "$manifest")"
+          # An external cohort receives the whole release, not just the last
+          # incremental internal UAT build. A reviewed file is keyed by source tag.
+          if [[ "$source_preview" =~ ^preview/[0-9]+([.][0-9]+){1,2}-[0-9]+$ && "$locale" =~ ^[a-zA-Z-]+$ ]]; then
+            reviewed="metadata/external-testflight/${source_preview//\//-}.${locale}.txt"
+            if [[ -s "$reviewed" ]]; then
+              notes="$(cat "$reviewed")"
+            fi
+          fi
+          [[ -n "$notes" && "${#notes}" -le 4000 ]]
+          asc builds test-notes create --build-id "$BUILD_ID" --locale "$locale" \
+            --whats-new "$notes" --output json > "${RUNNER_TEMP}/external-beta-notes.json"
+          jq -e --arg notes "$notes" '.data.attributes.whatsNew == $notes' \
+            "${RUNNER_TEMP}/external-beta-notes.json" >/dev/null
+
       - name: Assign and submit external Beta App Review
         run: |
           build_id="${{ needs.prepare.outputs.build_id }}"
