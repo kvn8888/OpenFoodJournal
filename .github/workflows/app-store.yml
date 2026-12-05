@@ -69,7 +69,7 @@ jobs:
       prod_build_id: ${{ steps.promotion.outputs.prod_build_id }}
       prod_build_number: ${{ steps.promotion.outputs.prod_build_number }}
       version: ${{ steps.promotion.outputs.version }}
-      store_metadata_source: ${{ steps.store_metadata.outputs.source }}
+      store_metadata_source: ${{ steps.store_metadata.outputs.source || 'preserve-existing' }}
 
     steps:
       - name: Check out App Store source and tags
@@ -159,14 +159,23 @@ jobs:
           printf 'version=%s\n' "${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Collect product-page evidence
+        id: store_evidence
         run: |
           locale="$(jq -r '.primaryLocale' ci/release-config.json)"
 
-          # The reviewed What's New already describes this release in
-          # user-facing terms and was validated before the Preview tag was
-          # cut, so it is the evidence of record for the rest of the page.
-          cp "${RUNNER_TEMP}/promotion-manifest/whats-new.txt" \
-            "${RUNNER_TEMP}/store-evidence.txt"
+          # A release-wide public note may cover several UAT builds. Keep
+          # the immutable Preview/RC notes unchanged for provenance checks.
+          preview_tag="${{ steps.promotion.outputs.preview_tag }}"
+          override="metadata/app-store/${preview_tag//\//-}.${locale}.txt"
+          notes="${RUNNER_TEMP}/promotion-manifest/app-store-whats-new.txt"
+          if [[ -f "${override}" ]]; then
+            cp "${override}" "${notes}"
+            echo "reviewed_override=true" >> "${GITHUB_OUTPUT}"
+          else
+            cp "${RUNNER_TEMP}/promotion-manifest/whats-new.txt" "${notes}"
+          fi
+          bash .github/scripts/validate-release-notes.sh "${notes}" "${locale}"
+          cp "${notes}" "${RUNNER_TEMP}/store-evidence.txt"
 
           # `asc metadata pull` writes this tree. Without a committed snapshot
           # the generator writes fresh copy rather than editing what is live,
@@ -183,7 +192,7 @@ jobs:
           fi
 
       - name: Draft product-page copy with the agentic harness
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.ANTHROPIC_API_KEY != '' && steps.store_evidence.outputs.reviewed_override != 'true'
         continue-on-error: true
         uses: anthropics/claude-code-action@cf44f7fa4886f7aea5dae9774caef8ae6ccebf81 # v1.0.211
         with:
@@ -208,6 +217,7 @@ jobs:
             else, create no branch, and open no pull request.
 
       - name: Resolve App Store product-page copy
+        if: steps.store_evidence.outputs.reviewed_override != 'true'
         id: store_metadata
         env:
           BIFROST_BASE_URL: ${{ vars.BIFROST_BASE_URL }}
@@ -252,8 +262,12 @@ jobs:
               echo "- Also distribute prod RC to internal TestFlight: ${{ inputs.distribute_prod_testflight == true && 'yes' || 'no' }}"
             fi
             echo "- Requested action: ${{ inputs.submit_for_review == true && 'validate and submit staged build to App Review' || 'stage and validate only' }}"
-            echo "- Release-note source: \`$(jq -r '.releaseNotes.source' "${manifest}")\`"
-            echo "- Product-page source: \`${{ steps.store_metadata.outputs.source }}\`"
+            if [[ "${{ steps.store_evidence.outputs.reviewed_override }}" == "true" ]]; then
+              echo "- Release-note source: reviewed release-wide repository copy"
+            else
+              echo "- Release-note source: \`$(jq -r '.releaseNotes.source' "${manifest}")\`"
+            fi
+            echo "- Product-page source: \`${{ steps.store_metadata.outputs.source || 'preserve-existing' }}\`"
             echo
             store="${RUNNER_TEMP}/promotion-manifest/store-metadata.json"
             if [[ -s "${store}" ]]; then
@@ -284,7 +298,7 @@ jobs:
             fi
             echo "### Reviewed What's New (${{ steps.promotion.outputs.version }})"
             echo
-            cat "${RUNNER_TEMP}/promotion-manifest/whats-new.txt"
+            cat "${RUNNER_TEMP}/promotion-manifest/app-store-whats-new.txt"
             echo
             echo
             echo "Approve the protected \`app-store-production\` environment only if this exact UAT-verified commit and text are ready for production."
@@ -618,29 +632,23 @@ jobs:
             --output json \
             --pretty > "${RUNNER_TEMP}/app-store-stage.json"
 
-      - name: Apply reviewed release notes from the manifest
+      - name: Apply reviewed App Store release notes
         run: |
           app_id="$(jq -r '.appStoreAppID' ci/release-config.json)"
-          manifest="${RUNNER_TEMP}/promotion-manifest/release-manifest.json"
-          locale="$(jq -r '.primaryLocale' "${manifest}")"
-          metadata_dir="${RUNNER_TEMP}/metadata"
-          metadata_file="${metadata_dir}/version/${{ needs.prepare.outputs.version }}/${locale}.json"
-          mkdir -p "$(dirname "${metadata_file}")"
-          store="${RUNNER_TEMP}/promotion-manifest/store-metadata.json"
-          if [[ -s "${store}" ]]; then
-            jq -s '{whatsNew: .[0].whatsNew} + .[1]' "${manifest}" "${store}" \
-              > "${metadata_file}"
+          locale="$(jq -r '.primaryLocale' "${RUNNER_TEMP}/promotion-manifest/release-manifest.json")"
+          notes="${RUNNER_TEMP}/promotion-manifest/app-store-whats-new.txt"
+          preview_tag="${{ needs.prepare.outputs.preview_tag }}"
+          override="metadata/app-store/${preview_tag//\//-}.${locale}.txt"
+          if [[ -f "${override}" ]]; then
+            cmp "${override}" "${notes}"
+            # A reviewed What's New override changes only that field.
+            store=""
           else
-            jq '{whatsNew: .whatsNew}' "${manifest}" > "${metadata_file}"
+            cmp "${RUNNER_TEMP}/promotion-manifest/whats-new.txt" "${notes}"
+            store="${RUNNER_TEMP}/promotion-manifest/store-metadata.json"
           fi
-          asc metadata validate --dir "${metadata_dir}" --output json
-          asc metadata push \
-            --app "${app_id}" \
-            --version "${{ needs.prepare.outputs.version }}" \
-            --platform IOS \
-            --dir "${metadata_dir}" \
-            --output json \
-            --pretty > "${RUNNER_TEMP}/metadata-push.json"
+          bash .github/scripts/apply-store-notes.sh \
+            "${app_id}" "${{ needs.prepare.outputs.version }}" "${locale}" "${notes}" "${store}"
 
       - name: Run strict submission readiness checks
         run: |
