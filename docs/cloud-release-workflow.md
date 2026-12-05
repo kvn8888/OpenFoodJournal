@@ -215,6 +215,13 @@ After cloud CI succeeds, it:
 12. Prepares a private `vX.Y` GitHub release draft targeting the manifest commit, with the immutable TestFlight manifest and hash-bound “What’s New” text attached.
 13. Submits to App Review only when a manual dispatch explicitly sets `submit_for_review=true` and the protected job is approved.
 
+For a public release spanning multiple Preview builds, an exact-source override at
+`metadata/app-store/preview-<version>-<build>.<locale>.txt` supplies the App Store
+What's New field without rewriting the immutable Preview/production RC notes
+or changing the product-page copy. The approval plan retains the selected copy.
+Update the existing version localization directly and read back What's New;
+never enable bulk metadata deletes just to update a release note.
+
 A normal push is the required staging run: it requests approval to stage and validate with `submit_for_review=false`. Public submission requires a separate intentional manual dispatch and protected-environment approval. The submission lane assumes the version is already prepared, skips `asc release stage`, reapplies reviewed metadata idempotently, validates strictly, and uses `asc review submit`. Neither path recompiles the app.
 
 ### `.github/workflows/app-store-release-sync.yml`
