@@ -73,7 +73,7 @@ struct MacrosApp: App {
             // outlives each launch. Start clean unless a test checks persistence.
             if !ProcessInfo.processInfo.arguments.contains("-ofj-keep-assistant-prompts") {
                 for key in [AssistantSavedPromptStore.promptsKey, AssistantSavedPromptStore.startersHiddenKey,
-                            AssistantCustomInstructions.enabledKey, AssistantCustomInstructions.textKey] {
+                            AssistantCustomInstructions.enabledKey, AssistantCustomInstructions.textKey, FoodIconInstructions.textKey] {
                     defaults.removeObject(forKey: key)
                 }
             }

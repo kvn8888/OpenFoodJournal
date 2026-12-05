@@ -7,3 +7,13 @@ CloudKit sync
 Where: OFJ Preview on two devices signed into the same iCloud account, then Saved Foods.
 Test: Using a disposable saved food, add it to Shelf on one device and confirm the other shows the suffix. Remove it on that device and verify the first reflects the change. Log a small disposable sample if needed to check Last Used ordering.
 Expected: Shelf pin time and membership synchronize across devices. Adding to Shelf does not change Last Used ordering. Existing foods, artwork and journal records remain intact.
+
+Choose a style for generated food icons
+Where: Journal → Settings → AI & Models → Assistant → Instructions.
+Test: Expand Food icon style under Default instructions to read the built-in prompt. Turn on Use custom instructions and expand the Food icon style editor. Tap Start from Default or enter your own style, such as “Paint the food in watercolor.” Leave the Assistant instructions empty, leave Settings, and return to check your edit. Turn the switch off and on again to check that your text is retained.
+Expected: You can customize either field independently. An empty field uses its own default. Turning the switch off uses both defaults and keeps your edits. Restore Default asks before clearing both fields.
+
+Generate an icon using your style
+Where: With food image generation enabled and your image provider configured, long-press a food in Saved Foods → Generate Image or Regenerate Image.
+Test: Generate an image for one food with your custom style. If you use direct OpenAI, select GPT-Image-2.6 Flare or Sunburst and check the icon in light and dark appearances. With Gemini Lite, try a pale food such as rice or a dark food such as a blackberry. Regenerating an image uses your provider account.
+Expected: The next generation uses your style, food name and brand. Supported OpenAI models return a cutout that can sit on either appearance. For the other generators the app requests a contrasting backdrop and uses subject lifting. Changing the style by itself leaves existing icons in place.

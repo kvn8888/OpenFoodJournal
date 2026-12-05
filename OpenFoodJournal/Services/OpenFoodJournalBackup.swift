@@ -724,6 +724,7 @@ struct AppSettingsRecord: Codable {
     var assistantStarterPromptsHidden: Bool?
     var assistantCustomInstructionsEnabled: Bool?
     var assistantCustomInstructions: String?
+    var foodIconStyle: String?
 
     init(
         accentTheme: String = OFJAccentTheme.defaultTheme.rawValue,
@@ -769,7 +770,8 @@ struct AppSettingsRecord: Codable {
         assistantSavedPrompts: [AssistantSavedPrompt]? = nil,
         assistantStarterPromptsHidden: Bool? = nil,
         assistantCustomInstructionsEnabled: Bool? = nil,
-        assistantCustomInstructions: String? = nil
+        assistantCustomInstructions: String? = nil,
+        foodIconStyle: String? = nil
     ) {
         self.accentTheme = OFJAccentTheme.resolved(from: accentTheme).rawValue
         self.aiProvider = aiProvider
@@ -815,6 +817,7 @@ struct AppSettingsRecord: Codable {
         self.assistantStarterPromptsHidden = assistantStarterPromptsHidden
         self.assistantCustomInstructionsEnabled = assistantCustomInstructionsEnabled
         self.assistantCustomInstructions = assistantCustomInstructions
+        self.foodIconStyle = foodIconStyle
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -862,6 +865,7 @@ struct AppSettingsRecord: Codable {
         case assistantStarterPromptsHidden
         case assistantCustomInstructionsEnabled
         case assistantCustomInstructions
+        case foodIconStyle
     }
 
     init(from decoder: Decoder) throws {
@@ -915,5 +919,6 @@ struct AppSettingsRecord: Codable {
         assistantStarterPromptsHidden = try container.decodeIfPresent(Bool.self, forKey: .assistantStarterPromptsHidden)
         assistantCustomInstructionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .assistantCustomInstructionsEnabled)
         assistantCustomInstructions = try container.decodeIfPresent(String.self, forKey: .assistantCustomInstructions)
+        foodIconStyle = try container.decodeIfPresent(String.self, forKey: .foodIconStyle)
     }
 }

@@ -13,8 +13,9 @@ final class ScreenshotTests: XCTestCase {
         let whatsNewScreens: Set<String> = ["whats-new", "whats-new-previous"]
         let galleryScreens = Set(["journal", "scan", "food-bank", "history", "assistant", "settings", "log-food"])
             .union(hubScreens).union(whatsNewScreens)
+        let iconScreens: Set<String> = ["food-icon-default", "food-icon-editor"]
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about", "shelf-expiry", "shelf-expiry-archive"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -324,7 +325,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Failed · save food"].waitForExistence(timeout: 5))
             capture("assistant-serving-error")
         }
-        if screens.contains("settings") || screens.contains("settings-about") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens)) {
+        if screens.contains("settings") || screens.contains("settings-about") || !screens.isDisjoint(with: hubScreens.union(whatsNewScreens).union(iconScreens)) {
             // iPad has no tab bar; the Journal is already showing after launch.
             let settingsButton = app.buttons["journal.settings"]
             if !(settingsButton.exists && settingsButton.isHittable) { tab("Journal") }
@@ -347,6 +348,36 @@ final class ScreenshotTests: XCTestCase {
                 verify()
                 app.navigationBars[title].buttons.element(boundBy: 0).tap()
                 XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+            }
+            if !screens.isDisjoint(with: iconScreens) {
+                func tapRow(_ id: String) {
+                    let row = app.descendants(matching: .any)[id].firstMatch
+                    for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+                    XCTAssertTrue(row.isHittable, id)
+                    row.tap()
+                }
+                tapRow("settings.hub.ai")
+                tapRow("settings.hub.assistant")
+                tapRow("settings.assistant.instructions")
+                if screens.contains("food-icon-default") {
+                    tapRow("settings.food-icon.default-style.toggle")
+                    XCTAssertTrue(app.staticTexts["settings.food-icon.default-style"].exists)
+                    // Capture the fully expanded native disclosure.
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+                    capture("food-icon-default")
+                    tapRow("settings.food-icon.default-style.toggle")
+                }
+                if screens.contains("food-icon-editor") {
+                    let toggle = app.switches["settings.assistant.custom-instructions.toggle"]
+                    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                    tapRow("settings.food-icon.style.disclosure")
+                    tapRow("settings.food-icon.style.start-default")
+                    let editor = app.textViews["settings.food-icon.style.editor"]
+                    XCTAssertTrue((editor.value as? String)?.contains("3D emoji") == true)
+                    capture("food-icon-editor")
+                }
+                for _ in 0..<3 { app.navigationBars.buttons.element(boundBy: 0).tap() }
+                XCTAssertTrue(settingsVisible())
             }
             if screens.contains("settings-ai") {
                 openHub("settings.hub.ai", title: "AI & Models", screen: "settings-ai")
