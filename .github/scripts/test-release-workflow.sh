@@ -579,4 +579,6 @@ grep -Fq "IPA contains an unexpected, unverified extension." "${fixture_root}/ex
 
 bash .github/scripts/test-apply-store-notes.sh
 
+bash .github/scripts/test-app-store-draft.sh
+
 echo "Release workflow contract tests passed."

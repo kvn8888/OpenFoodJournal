@@ -42,8 +42,11 @@ existing_release="$(
 )"
 
 if [[ -n "${existing_release}" ]]; then
+  # Shell command substitution strips trailing newlines. Normalize both
+  # bodies identically so staging followed by submission is idempotent.
   existing_body="$(jq -r '.body // empty' <<< "${existing_release}")"
-  if ! cmp -s <(printf '%s\n' "${existing_body}") "${github_notes}"; then
+  expected_body="$(cat "${github_notes}")"
+  if [[ "${existing_body}" != "${expected_body}" ]]; then
     echo "${release_tag} already exists with different release notes." >&2
     exit 1
   fi
