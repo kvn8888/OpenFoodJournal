@@ -699,3 +699,40 @@ extension ChatToolTests {
         #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 1)
     }
 }
+
+extension ChatToolTests {
+    @Test func containerToolsRejectInvalidStartsLegacyLinksAndDuplicateIDs() async throws {
+        let harness = try ChatTestHarness()
+        let food = SavedFood(name: "Oats", calories: 100, protein: 10, carbs: 12, fat: 2)
+        harness.context.insert(food)
+        let invalid = try #require(await harness.runTool("start_container", args: .object([
+            "food_id": .string(food.id.uuidString), "start_g": .number(0), "grams_per_serving": .number(50)
+        ])))
+        #expect(invalid.status == .failed)
+        #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 0)
+
+        let legacy = TrackedContainer.from(food, startWeight: 500, gramsPerServing: 50)
+        legacy.finalWeight = 350
+        legacy.completedDate = .now
+        harness.context.insert(legacy)
+        let ordinary = try #require(legacy.toNutritionEntry())
+        harness.nutritionStore.log(ordinary, to: .now)
+        let id = JSONValue.string(legacy.id.uuidString)
+        let correction = try #require(await harness.runTool("record_container_weight", args: .object([
+            "container_id": id, "previous_final_g": .number(350), "final_g": .number(360)
+        ])))
+        #expect(correction.status == .failed)
+        #expect(legacy.finalWeight == 350)
+        #expect(ordinary.calories == 300)
+        #expect(harness.nutritionStore.fetchAllEntries().count == 1)
+
+        let duplicate = TrackedContainer.from(food, startWeight: 500, gramsPerServing: 50)
+        duplicate.id = legacy.id
+        harness.context.insert(duplicate)
+        try harness.context.save()
+        let deletion = try #require(await harness.runTool("delete_container", args: .object(["container_id": id])))
+        #expect(deletion.status == .failed)
+        #expect(harness.permissions.requests.isEmpty)
+        #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 2)
+    }
+}
