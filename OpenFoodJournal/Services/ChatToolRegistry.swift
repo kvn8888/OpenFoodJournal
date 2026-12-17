@@ -218,6 +218,35 @@ nonisolated enum ChatToolRegistry {
 
     /// The complete tool catalog. Order matters only for readability.
     static let all: [ChatToolSpec] = [
+        ChatToolSpec(
+            name: "list_containers",
+            description: "List active containers and completed weight history with IDs. Ask which if multiple match.",
+            parameters: obj([:]), isWrite: false
+        ),
+        ChatToolSpec(
+            name: "start_container",
+            description: "Start tracking an existing saved food without logging. Ask for the gross start weight.",
+            parameters: obj([
+                "food_id": str("Saved food UUID from search_food_bank"),
+                "start_g": num("User-supplied gross starting grams"),
+                "grams_per_serving": num("Only if unknown, ask the user for grams per full serving. Never guess.")
+            ], required: ["food_id", "start_g"]), isWrite: true
+        ),
+        ChatToolSpec(
+            name: "record_container_weight",
+            description: "Complete and log today, or correct one linked entry in place. Never add a separate log.",
+            parameters: obj([
+                "container_id": str("Exact UUID from list_containers"),
+                "final_g": num("User-supplied ending gross grams"),
+                "previous_final_g": num("For corrections only, current final_g from list_containers")
+            ], required: ["container_id", "final_g"]), isWrite: true
+        ),
+        ChatToolSpec(
+            name: "delete_container",
+            description: "After confirmation delete only the selected tracking record. Keep journal entries.",
+            parameters: obj(["container_id": str("Exact UUID from list_containers")], required: ["container_id"]),
+            isWrite: true
+        ),
         // MARK: Reads
         ChatToolSpec(
             name: "get_daily_summary",
@@ -442,6 +471,7 @@ nonisolated enum ChatToolRegistry {
     static let readOnlyBundle: [ChatToolSpec] = all.filter { !$0.isWrite }
     static let journalWriteBundle: [ChatToolSpec] = all.filter {
         [
+            "start_container", "record_container_weight", "delete_container",
             "log_entry", "update_entry", "delete_entry", "save_food",
             "log_saved_food", "update_food", "update_goals",
         ].contains($0.name)
@@ -508,6 +538,10 @@ nonisolated enum ChatToolRegistry {
             return "Logged: \(args["name"]?.stringValue ?? "food")"
         case "update_entry":
             return "Updated journal entry"
+        case "list_containers": return "Container history"
+        case "start_container": return "Start tracking"
+        case "record_container_weight": return "Container weigh-in"
+        case "delete_container": return "Delete container"
         case "delete_entry":
             return "Deleted journal entry"
         case "save_food":
@@ -538,7 +572,8 @@ nonisolated enum ChatToolRegistry {
         case "fetch_url": "arrow.down.doc"
         case "read_conversation_source": "doc.text.magnifyingglass"
         case "log_entry", "update_entry", "log_saved_food": "square.and.pencil"
-        case "delete_entry": "trash"
+        case "delete_entry", "delete_container": "trash"
+        case "start_container", "record_container_weight", "list_containers": "scalemass"
         case "save_food", "update_food": "tray.and.arrow.down"
         case "create_calculator", "update_calculator": "plusminus.circle"
         default: "wrench"

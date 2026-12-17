@@ -3121,10 +3121,13 @@ final class ChatService {
 
             // Invalid serving drafts must never reach an approval card. The
             // failure is a durable tool result, not a repaired write proposal.
+            let proposal: AssistantContainerAction?
             do {
                 try validateServingWrite(call)
-            } catch let error as AssistantServingError {
-                let outcome = Self.servingFailure(error)
+                proposal = try AssistantContainerAction.prepare(call.name, args: call.args, store: nutritionStore)
+            } catch {
+                let outcome = (error as? AssistantServingError).map(Self.servingFailure)
+                    ?? Self.persistenceFailure(error.localizedDescription)
                 ledger.status = .failed
                 ledger.resultJSON = outcome.result.jsonString
                 agentRun.state = .running
@@ -3133,7 +3136,7 @@ final class ChatService {
             }
 
             transition(to: .awaitingApproval, run: agentRun)
-            let request = permissionRequest(for: call)
+            let request = proposal?.review ?? permissionRequest(for: call)
             pendingPermission = request
             agentRun.state = .awaitingApproval
             agentRun.approvalState = "pending:\(call.callID)"
@@ -3224,7 +3227,17 @@ final class ChatService {
 
             do {
                 try Task.checkCancellation()
-                let outcome = try await runWithDeadline(call, thread: thread)
+                let outcome: ToolOutcome
+                if proposal != nil {
+                    try enforceActiveRunDeadline()
+                    guard let current = try AssistantContainerAction.prepare(call.name, args: call.args, store: nutritionStore),
+                          current.review.detailLines == request.detailLines else {
+                        throw ContainerFailure("Container details changed. Review again before saving.")
+                    }
+                    outcome = ToolOutcome(result: try current.perform())
+                } else {
+                    outcome = try await runWithDeadline(call, thread: thread)
+                }
                 ledger.resultJSON = outcome.result.jsonString
                 ledger.status = outcome.status == .completed ? .completed : .failed
                 try? modelContext.save()
@@ -3328,6 +3341,7 @@ final class ChatService {
     private func run(_ call: PendingCall, thread: ChatThread) async throws -> ToolOutcome {
         try Task.checkCancellation()
         switch call.name {
+        case "list_containers": return ToolOutcome(result: try AssistantContainerAction.list(in: modelContext))
         case "get_daily_summary": return getDailySummary(call.args)
         case "query_entries": return queryEntries(call.args)
         case "search_food_bank": return searchFoodBank(call.args)
@@ -4901,6 +4915,7 @@ final class ChatService {
 
     ## Tools
     Use tools instead of guessing. Request independent read-only tools together in one model turn so the app can run them concurrently. Prefer get_nutrition_context when journal totals, goals, entries, micronutrients, and optional Apple Health energy are all needed. Durable source IDs can be reopened with read_conversation_source after context compaction. Fetched PDFs and images are attached to the conversation for direct analysis.
+    - For tracked containers use list_containers first. If multiple match, show starts, weights and IDs and ask which one before any write. Never guess measurements or IDs. Use record_container_weight for completion or correction, never journal tools. Explain the journal effect. Deleting tracking keeps nutrition. Journal edits do not change weights.
     - Every valid write action shows an approval card. Never claim an action happened unless the tool result confirms it; if denied, accept it and move on.
     \(AssistantCustomInstructions.servingEquivalenceGuidance)
     - When parsing a nutrition document into a calculator, extract every ingredient and portion with its nutrition exactly as published.

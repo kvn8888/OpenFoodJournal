@@ -356,6 +356,7 @@ final class ChatTestHarness {
             for: NutritionEntry.self,
             DailyLog.self,
             SavedFood.self,
+            TrackedContainer.self,
             GeminiScanLog.self,
             GeminiCostAccumulator.self,
             ChatThread.self,

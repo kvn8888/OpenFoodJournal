@@ -23,6 +23,7 @@ struct CompleteContainerSheet: View {
     @State private var selectedMealType: MealType = .snack
     @State private var mealTypeWasEdited = false
     @State private var didApplyDefaultMealType = false
+    @State private var saveError: String?
     @State private var showResults = false
     @State private var isWeightFocused = false
 
@@ -152,6 +153,7 @@ struct CompleteContainerSheet: View {
         }
         .onAppear { isWeightFocused = true }
         .onChange(of: finalWeightText) {
+            saveError = nil
             showResults = false
         }
     }
@@ -231,16 +233,14 @@ struct CompleteContainerSheet: View {
 
             // Log button — saves final weight and creates nutrition entry
             Button {
-                // Save the final weight to the container
-                container.finalWeight = finalWeight
-                container.completedDate = .now
-
-                // Create a NutritionEntry for the consumed amount and log it
-                if let entry = container.toNutritionEntry(mealType: mealTypeForLog) {
-                    nutritionStore.log(entry, to: logDate)
+                do {
+                    try nutritionStore.recordWeight(
+                        id: container.id, final: finalWeight, meal: mealTypeForLog, date: logDate
+                    )
+                    dismiss()
+                } catch {
+                    saveError = error.localizedDescription
                 }
-
-                dismiss()
             } label: {
                 Text("Log to Journal")
                     .font(.headline)
@@ -248,6 +248,11 @@ struct CompleteContainerSheet: View {
                     .padding(.vertical, 12)
             }
             .buttonStyle(.borderedProminent)
+            if let saveError {
+                Label(saveError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
         }
         .transition(.opacity.combined(with: .move(edge: .bottom)))
     }

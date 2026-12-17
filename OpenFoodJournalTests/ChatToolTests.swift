@@ -8,6 +8,7 @@ import Testing
 @MainActor
 struct ChatToolTests {
     private static let expectedTools: Set<String> = [
+        "list_containers", "start_container", "record_container_weight", "delete_container",
         "get_daily_summary", "query_entries", "search_food_bank", "get_goals",
         "get_active_energy", "list_calculators", "get_calculator", "web_search",
         "fetch_url", "log_entry", "update_entry", "delete_entry", "save_food",
@@ -18,12 +19,13 @@ struct ChatToolTests {
 
     @Test func registryContainsExactlyTheCoveredProviderNeutralTools() {
         let specs = ChatToolRegistry.all
-        #expect(specs.count == 20)
+        #expect(specs.count == 24)
         #expect(Set(specs.map(\.name)) == Self.expectedTools)
         #expect(Set(specs.map(\.name)).count == specs.count)
         #expect(specs.allSatisfy { !$0.description.isEmpty })
         #expect(specs.allSatisfy { !ChatToolRegistry.icon(for: $0.name).isEmpty })
         #expect(Set(specs.filter(\.isWrite).map(\.name)) == [
+            "start_container", "record_container_weight", "delete_container",
             "log_entry", "update_entry", "delete_entry", "save_food",
             "log_saved_food", "update_food",
             "update_goals", "create_calculator", "update_calculator",
@@ -604,5 +606,133 @@ struct ChatToolTests {
                 ])
             ]),
         ])
+    }
+}
+
+extension ChatToolTests {
+    @Test func containerLifecycleKeepsOtherRecordsSeparate() async throws {
+        let harness = try ChatTestHarness()
+        let food = SavedFood(name: "Oats", calories: 100, protein: 10, carbs: 12, fat: 2)
+        harness.context.insert(food)
+        let ordinary = Self.entry(name: "Oats")
+        ordinary.savedFoodID = food.id
+        harness.nutritionStore.log(ordinary, to: .now)
+        let start: JSONValue = .object([
+            "food_id": .string(food.id.uuidString), "start_g": .number(500), "grams_per_serving": .number(50)
+        ])
+        let first = try #require(await harness.runTool("start_container", args: start))
+        let id = try #require(Self.result(first)?["container_id"])
+        let second = try #require(await harness.runTool("start_container", args: start))
+        #expect(Self.result(second)?["container_id"] != id)
+        #expect(harness.nutritionStore.fetchAllEntries().count == 1)
+
+        let approvals = harness.permissions.requests.count
+        let ambiguous = try #require(await harness.runTool("delete_container", args: .object(["name": .string("Oats")])))
+        #expect(ambiguous.status == .failed)
+        #expect(harness.permissions.requests.count == approvals)
+        let target: JSONValue = .object(["container_id": id])
+        let denied = try #require(await harness.runTool("delete_container", args: target, permission: .denied))
+        #expect(denied.status == .denied)
+        #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 2)
+
+        let finish: JSONValue = .object(["container_id": id, "final_g": .number(350)])
+        let done = try #require(await harness.runTool("record_container_weight", args: finish))
+        let retry = try #require(await harness.runTool("record_container_weight", args: finish))
+        #expect(done.status == .completed)
+        #expect(Self.result(retry)?["journal_effect"]?.stringValue == "unchanged")
+        let entries = harness.nutritionStore.fetchAllEntries()
+        #expect(entries.count == 2)
+        let linked = try #require(entries.first { $0.id != ordinary.id })
+        #expect(linked.servingQuantity == 150)
+        #expect(linked.calories == 300)
+        let correction = try #require(await harness.runTool("record_container_weight", args: .object([
+            "container_id": id, "previous_final_g": .number(350), "final_g": .number(360)
+        ])))
+        #expect(Self.result(correction)?["entry_id"]?.stringValue == linked.id.uuidString)
+        #expect(linked.servingQuantity == 140)
+        #expect(linked.calories == 280)
+        #expect(ordinary.calories == 200)
+        let history = try #require(await harness.runTool("list_containers"))
+        let rows = try #require(Self.result(history)?["containers"]?.arrayValue)
+        #expect(rows.count == 2)
+        #expect(rows.first { $0["container_id"] == id }?["final_g"]?.doubleValue == 360)
+        #expect(rows.filter { $0["status"]?.stringValue == "active" }.count == 1)
+        let deleted = try #require(await harness.runTool("delete_container", args: target))
+        #expect(deleted.status == .completed)
+        #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 1)
+        #expect(harness.nutritionStore.fetchAllEntries().count == 2)
+    }
+
+    @Test func containerFailuresDoNotCommitPartialChanges() async throws {
+        let harness = try ChatTestHarness()
+        let food = SavedFood(name: "Oats", calories: 100, protein: 10, carbs: 12, fat: 2)
+        harness.context.insert(food)
+        let row = TrackedContainer.from(food, startWeight: 500, gramsPerServing: 50)
+        harness.context.insert(row)
+        try harness.context.save()
+        let id = JSONValue.string(row.id.uuidString)
+        for weight in [-1.0, 500, 501] {
+            let invalid = try #require(await harness.runTool("record_container_weight", args: .object([
+                "container_id": id, "final_g": .number(weight)
+            ])))
+            #expect(invalid.status == .failed)
+        }
+        #expect(harness.permissions.requests.isEmpty)
+        harness.nutritionStore.saveHandler = { _ in throw CocoaError(.fileWriteUnknown) }
+        let failed = try #require(await harness.runTool("record_container_weight", args: .object([
+            "container_id": id, "final_g": .number(350)
+        ])))
+        #expect(failed.status == .failed)
+        #expect(row.isActive && row.completedDate == nil)
+        #expect(harness.nutritionStore.fetchAllEntries().isEmpty)
+        harness.nutritionStore.saveHandler = nil
+        let linked = try harness.nutritionStore.recordWeight(id: row.id, final: 350, meal: .lunch, date: .now)
+        harness.nutritionStore.saveHandler = { _ in throw CocoaError(.fileWriteUnknown) }
+        let correction = try #require(await harness.runTool("record_container_weight", args: .object([
+            "container_id": id, "previous_final_g": .number(350), "final_g": .number(360)
+        ])))
+        #expect(correction.status == .failed)
+        #expect(row.finalWeight == 350)
+        #expect(linked.calories == 300)
+        let deletion = try #require(await harness.runTool("delete_container", args: .object(["container_id": id])))
+        #expect(deletion.status == .failed)
+        #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 1)
+    }
+}
+
+extension ChatToolTests {
+    @Test func containerToolsRejectInvalidStartsLegacyLinksAndDuplicateIDs() async throws {
+        let harness = try ChatTestHarness()
+        let food = SavedFood(name: "Oats", calories: 100, protein: 10, carbs: 12, fat: 2)
+        harness.context.insert(food)
+        let invalid = try #require(await harness.runTool("start_container", args: .object([
+            "food_id": .string(food.id.uuidString), "start_g": .number(0), "grams_per_serving": .number(50)
+        ])))
+        #expect(invalid.status == .failed)
+        #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 0)
+
+        let legacy = TrackedContainer.from(food, startWeight: 500, gramsPerServing: 50)
+        legacy.finalWeight = 350
+        legacy.completedDate = .now
+        harness.context.insert(legacy)
+        let ordinary = try #require(legacy.toNutritionEntry())
+        harness.nutritionStore.log(ordinary, to: .now)
+        let id = JSONValue.string(legacy.id.uuidString)
+        let correction = try #require(await harness.runTool("record_container_weight", args: .object([
+            "container_id": id, "previous_final_g": .number(350), "final_g": .number(360)
+        ])))
+        #expect(correction.status == .failed)
+        #expect(legacy.finalWeight == 350)
+        #expect(ordinary.calories == 300)
+        #expect(harness.nutritionStore.fetchAllEntries().count == 1)
+
+        let duplicate = TrackedContainer.from(food, startWeight: 500, gramsPerServing: 50)
+        duplicate.id = legacy.id
+        harness.context.insert(duplicate)
+        try harness.context.save()
+        let deletion = try #require(await harness.runTool("delete_container", args: .object(["container_id": id])))
+        #expect(deletion.status == .failed)
+        #expect(harness.permissions.requests.isEmpty)
+        #expect(try harness.context.fetchCount(FetchDescriptor<TrackedContainer>()) == 2)
     }
 }
