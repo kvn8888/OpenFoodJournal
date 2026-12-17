@@ -611,11 +611,12 @@ final class NutritionStore {
     }
 
     /// Save an entry's edits locally
-    func saveEntry(_ entry: NutritionEntry) {
+    @discardableResult
+    func saveEntry(_ entry: NutritionEntry) -> Bool {
         markHealthKitSyncStaleIfNeeded(entry)
-        if save() {
-            scheduleHealthSync(for: entry)
-        }
+        guard save() else { return false }
+        scheduleHealthSync(for: entry)
+        return true
     }
 
     // MARK: - Serving Mapping Propagation
@@ -1007,10 +1008,12 @@ final class NutritionStore {
         return log
     }
 
+    @ObservationIgnored var saveHandler: ((ModelContext) throws -> Void)?
+
     @discardableResult
-    private func save(mirrorReason: String = "nutrition_store_save") -> Bool {
+    func save(mirrorReason: String = "nutrition_store_save") -> Bool {
         do {
-            try modelContext.save()
+            try (saveHandler ?? { try $0.save() })(modelContext)
             tursoMirror?.scheduleMirror(reason: mirrorReason)
             changeCount += 1
             return true

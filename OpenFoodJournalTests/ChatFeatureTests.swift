@@ -80,7 +80,7 @@ struct ChatFeatureTests {
         #expect(turn.model == "test-primary")
         #expect(turn.apiKey == "test-api-key")
         #expect(turn.request.tools.map(\.name) == ChatToolRegistry.all.map(\.name))
-        #expect(turn.request.tools.count == 20)
+        #expect(turn.request.tools.count == 24)
         #expect(turn.request.systemPrompt.contains("OpenFoodJournal Assistant"))
         #expect(turn.request.messages == [
             ChatModelMessage(role: .user, parts: [.text("How am I doing today?")])
