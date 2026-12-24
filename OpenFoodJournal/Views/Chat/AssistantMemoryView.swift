@@ -38,23 +38,25 @@ struct AssistantMemoryView: View {
                             }
                         }.disabled(!draft.valid)
                     } footer: {
-                        Text("Suggest sends your last message and topic names to your Assistant provider. Review before saving. Preferences stay on this device for your iCloud account. Relevant preferences go to the provider in regular chats. Temporary chats never use them.")
+                        Text("Suggest shares your last message and topics with your provider. Saved rules stay on this device for your iCloud account. Only regular chats share matching rules.")
                     }
-                    Section("Remembered") {
-                        ForEach(snapshot.rules) { rule in
-                            Button {
-                                editing = rule.id
-                                draft = rule
-                            } label: {
-                                VStack(alignment: .leading, spacing: OFJSpace.s8) {
-                                    Text(rule.topic).font(.headline)
-                                    Text(rule.preference).foregroundStyle(.secondary)
-                                }
-                            }.swipeActions {
-                                Button("Forget", role: .destructive) {
-                                    perform {
-                                        self.snapshot = try await memory.change(snapshot, removing: rule.id)
-                                        clear()
+                    if !snapshot.rules.isEmpty {
+                        Section("Remembered") {
+                            ForEach(snapshot.rules) { rule in
+                                Button {
+                                    editing = rule.id
+                                    draft = rule
+                                } label: {
+                                    VStack(alignment: .leading, spacing: OFJSpace.s8) {
+                                        Text(rule.topic).font(.headline)
+                                        Text(rule.preference).foregroundStyle(.secondary)
+                                    }
+                                }.swipeActions {
+                                    Button("Forget", role: .destructive) {
+                                        perform {
+                                            self.snapshot = try await memory.change(snapshot, removing: rule.id)
+                                            clear()
+                                        }
                                     }
                                 }
                             }

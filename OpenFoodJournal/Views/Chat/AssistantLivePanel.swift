@@ -14,9 +14,22 @@ struct AssistantLivePanel: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var sample: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["OFJ_SCREENSHOT_MODE"] == "1" && env["OFJ_LIVE_FIXTURE"] == "1"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: OFJSpace.s8) {
-            AssistantLivePreview(camera: camera)
+            ZStack {
+                if sample {
+                    Image(uiImage: AssistantComposerDemo.sampleImage(index: 0))
+                        .resizable().scaledToFill()
+                } else {
+                    AssistantLivePreview(camera: camera)
+                }
+            }
+                .frame(maxWidth: .infinity)
                 .frame(height: camera.video && !waiting ? 214 : 0)
                 .clipShape(.rect(cornerRadius: 22))
                 .accessibilityHidden(true)
@@ -26,12 +39,17 @@ struct AssistantLivePanel: View {
             switch camera.phase {
             case .idle:
                 Text("GPT Live 1.2").font(.headline)
-                Text("Your microphone goes to OpenAI. Turn on video separately. Review requests and photos before saving them to chat and sharing the result with Live. Usage is billed.")
+                Text("OpenAI receives your voice. Camera starts off. Review before saving requests to chat and sharing replies with Live. Usage is billed.")
                     .font(.footnote).foregroundStyle(.secondary)
                 HStack {
                     Button("Cancel", action: dismiss)
                     Spacer()
-                    Button("Start voice", systemImage: "waveform") { camera.start() }
+                    Button("Start voice", systemImage: "waveform") {
+                        if sample {
+                            camera.video = true
+                            camera.phase = .active
+                        } else { camera.start() }
+                    }
                         .buttonStyle(.glassProminent)
                 }
             case .connecting, .ending:
@@ -44,22 +62,31 @@ struct AssistantLivePanel: View {
             case .ended:
                 Button("Close Live", action: dismiss)
             case .active:
-                Text((camera.video ? "Camera on" : "Camera off") + " · " + (camera.muted ? "Muted" : "Mic on"))
+                if sample {
+                    Label("Sample camera · No connection", systemImage: "photo")
+                        .font(.subheadline.weight(.medium))
+                } else {
+                    Text((camera.video ? "Camera on" : "Camera off") + " · " + (camera.muted ? "Muted" : "Mic on"))
                     .font(.subheadline.weight(.medium))
                     .accessibilityAddTraits(.updatesFrequently)
+                }
                 HStack(spacing: OFJSpace.s8) {
                     control(camera.video ? "Stop video" : "Share camera", camera.video ? "video.slash" : "video") {
-                        camera.command("video")
+                        if sample { camera.video.toggle() } else { camera.command("video") }
                     }
                     control(camera.muted ? "Unmute" : "Mute", camera.muted ? "mic.slash" : "mic") {
-                        camera.command("mic")
+                        if sample { camera.muted.toggle() } else { camera.command("mic") }
                     }
                     if camera.video {
-                        control("Add angle", "camera") { camera.command("frame") }
+                        control("Add angle", "camera") {
+                            if sample, let data = AssistantPhotoHandoffEncoder.jpegData(for: AssistantComposerDemo.sampleImage(index: 0)) {
+                                camera.frames.append(ChatDraftAttachment(data: data, mimeType: "image/jpeg", filename: "sample.jpg"))
+                            } else { camera.command("frame") }
+                        }
                             .disabled(camera.frames.count >= AssistantImageLimits.maximumImages || waiting)
                     }
                     Spacer()
-                    Button("End", role: .destructive) { end() }.buttonStyle(.glass)
+                    Button("End", role: .destructive) { if sample { dismiss() } else { end() } }.buttonStyle(.glass)
                 }
                 if camera.delegation != nil && !waiting {
                     HStack {
@@ -77,7 +104,7 @@ struct AssistantLivePanel: View {
                         }
                     }
                 } else if !camera.frames.isEmpty {
-                    Text("\(camera.frames.count) photos ready to review").font(.footnote)
+                    Text(camera.frames.count == 1 ? "1 photo ready to review" : "\(camera.frames.count) photos ready to review").font(.footnote)
                 }
             }
         }
