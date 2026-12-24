@@ -124,6 +124,9 @@ struct ChatView: View {
     @Environment(AssistantSavedPromptStore.self) private var savedPrompts
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var composerText = AssistantComposerTextController()
+    #if DEBUG
+    @State private var showingMemory = false
+    #endif
     @State private var savedPromptSheet: SavedPromptSheet?
     @State private var keyboardVisible = false
 
@@ -240,6 +243,13 @@ struct ChatView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             setKeyboardVisible(false)
         }
+        #if DEBUG
+        .sheet(isPresented: $showingMemory) {
+            if let memory = chatService.memory, composerCapabilities.persistentContext {
+                AssistantMemoryView(memory: memory, latest: messages.last { $0.role == .user }?.text ?? "")
+            }
+        }
+        #endif
         .sheet(item: $savedPromptSheet) { sheet in
             switch sheet {
             case .edit(let prompt):
@@ -306,6 +316,12 @@ struct ChatView: View {
                     }
                 }
                 #if DEBUG
+                if composerCapabilities.persistentContext && chatService.memory != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Memory", systemImage: "bookmark") { showingMemory = true }
+                            .disabled(chatService.hasActiveRun)
+                    }
+                }
                 if composerCapabilities.persistentContext && AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
