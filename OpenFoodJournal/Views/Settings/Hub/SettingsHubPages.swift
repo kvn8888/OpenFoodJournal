@@ -179,7 +179,7 @@ struct SettingsHubAppearancePage: View {
                 }
             }
 
-            SettingsHubModule("Log Food", footer: "Larger food images open expanded. Turn this on to switch sizes by tapping the image or name.") {
+            SettingsHubModule("Log Food", footer: "Log Food opens expanded. Turn this on to switch sizes by tapping the image or name.") {
                 SettingsHubToggleRow(icon: .image, title: "Tap to resize food artwork", isOn: $manualArtworkResize, identifier: "settings.hub.artwork-resize")
             }
 
