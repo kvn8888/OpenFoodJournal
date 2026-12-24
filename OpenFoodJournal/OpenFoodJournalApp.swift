@@ -237,6 +237,13 @@ struct MacrosApp: App {
 
         if !isTest && !container.configurations.contains(where: { $0.isStoredInMemoryOnly }) {
             let root = URL.cachesDirectory.appendingPathComponent("AssistantPhotos", isDirectory: true)
+            #if DEBUG
+            let cloud = AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier)
+            _chatService.wrappedValue.memory = AssistantMemory(
+                root: URL.applicationSupportDirectory.appendingPathComponent("ReviewedPreferences"),
+                owner: { try await cloud.owner() }
+            )
+            #endif
             _chatService.wrappedValue.photoStore = AssistantPhotoStore(
                 context: container.mainContext, cache: AssistantPhotoCache(root: root),
                 remote: AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier),

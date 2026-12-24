@@ -230,6 +230,28 @@ final class ChatService {
 
     // MARK: Dependencies
 
+    #if DEBUG
+    @ObservationIgnored var memory: AssistantMemory?
+
+    func proposePreference(from text: String, topics: [String]) async throws -> AssistantPreference {
+        guard temporarySession == nil, !hasActiveRun, !text.isEmpty, text.count <= 1500 else {
+            throw AssistantMemory.Failure.unavailable
+        }
+        let proxy = try modelProxyFactory(requestConfigProvider(nil).primary)
+        let request = ChatModelRequest(systemPrompt: """
+        Extract only an explicitly requested stable assistant behavior from the user's message.
+        Never infer health facts, identity, goals, or one-off task details. Never copy the transcript.
+        Return {} if uncertain. Otherwise return only a JSON object with strings:
+        topic (short stable key, reuse a matching key for corrections), preference (short behavioral rule),
+        keywords (space-separated trigger words and synonyms, empty only for global preferences).
+        Existing topic keys: \(topics)
+        """, messages: [ChatModelMessage(role: .user, parts: [.text(text)])], tools: [])
+        let turn = try await proxy.streamTurn(request: request) { _ in }
+        guard turn.calls.isEmpty, let rule = try? JSONDecoder().decode(AssistantPreference.self, from: Data(turn.text.utf8)),
+              rule.valid else { throw AssistantMemory.Failure.invalid }
+        return rule
+    }
+    #endif
     @ObservationIgnored var photoStore: AssistantPhotoStore?
     @ObservationIgnored private let modelContext: ModelContext
     @ObservationIgnored private let nutritionStore: NutritionStore
@@ -1102,7 +1124,12 @@ final class ChatService {
             return
         }
 
+        #if DEBUG
+        let query = thread.safeMessages.last { $0.role == .user }?.text ?? ""
+        let system = systemPrompt() + (await memory?.context(for: query) ?? "")
+        #else
         let system = systemPrompt()
+        #endif
         var producedText = false
 
         do {
