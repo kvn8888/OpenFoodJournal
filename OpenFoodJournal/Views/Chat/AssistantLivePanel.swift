@@ -124,7 +124,7 @@ struct AssistantLivePanel: View {
                     Section {
                         TextField("Request", text: $request, axis: .vertical)
                     } footer: {
-                        Text("This text and the photos below will be saved in this chat and sent to your Assistant provider. The reply goes to OpenAI for speech. Changes still need approval.")
+                        Text("These are earlier snapshots. Only the text and photos you submit are saved in chat. Your Assistant provider receives them and OpenAI receives the reply for speech. Changes still need approval.")
                     }
                     ForEach(camera.frames) { frame in
                         if let image = UIImage(data: frame.data) {

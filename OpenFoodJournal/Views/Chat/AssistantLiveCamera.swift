@@ -10,6 +10,7 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
     enum Phase { case idle, connecting, active, ending, ended }
     var phase: Phase = .idle
     var notice = ""
+    private var generation = 0
     var video = false
     var muted = false
     var spoken = ""
@@ -102,6 +103,10 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
                                didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.webView === web,
               let event = message.body as? [String: Any], let type = event["type"] as? String else { return }
+        receive(event, type: type)
+    }
+
+    func receive(_ event: [String: Any], type: String) {
         if type == "session.closed" {
             command("release")
             phase = .ended
@@ -112,7 +117,10 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
         case "offer":
             if let sdp = event["sdp"] as? String { Task { await exchange(sdp) } }
         case "session.started": phase = .active
-        case "video": video = event["on"] as? Bool == true
+        case "video":
+            guard let epoch = event["epoch"] as? Int, epoch > generation else { return }
+            generation = epoch
+            video = event["on"] as? Bool == true
         case "mic": muted = event["muted"] as? Bool == true
         case "session.input_transcript.delta":
             if let delta = event["delta"] as? String { spoken = String((spoken + delta).suffix(1500)) }
@@ -125,7 +133,7 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
             }
             delegation = id
         case "frame":
-            if video, frames.count < AssistantImageLimits.maximumImages,
+            if video, event["epoch"] as? Int == generation, frames.count < AssistantImageLimits.maximumImages,
                let text = event["data"] as? String, let bytes = Data(base64Encoded: text),
                let image = UIImage(data: bytes), let jpeg = AssistantPhotoHandoffEncoder.jpegData(for: image) {
                 frames.append(ChatDraftAttachment(data: jpeg, mimeType: "image/jpeg", filename: "angle.jpg"))
@@ -143,7 +151,15 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
     <script>
     const post = data => webkit.messageHandlers.live.postMessage(data)
     const preview = document.querySelector('video')
-    let pc, channel, mic, camera, sender, stopped = false
+    let pc, channel, mic, camera, sender, stopped = false, epoch = 0, switching = false
+    function reportVideo() {
+      post({type:'video',on:!!camera,epoch:++epoch})
+      channel.send(JSON.stringify({
+        type:'session.thinking.append',event_id:crypto.randomUUID(),delegation_id:null,
+        content:camera ? 'Sharing started. Only new frames show the current view.' :
+          'Sharing stopped. Earlier and buffered frames are historical. You cannot see a current view. Continue voice only.'
+      }))
+    }
     async function control(action, value) {
       if (action === 'stop' || action === 'release') {
         stopped = true
@@ -171,7 +187,8 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
       if (action === 'answer') await pc.setRemoteDescription({type:'answer',sdp:value})
       if (action === 'send') channel.send(value)
       if (action === 'mic') { mic.enabled = !mic.enabled; post({type:'mic',muted:!mic.enabled}) }
-      if (action === 'video') {
+      if (action === 'video' && !switching) {
+        switching = true
         if (camera) {
           camera.stop()
           camera = null
@@ -182,17 +199,25 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
           const next = stream.getVideoTracks()[0]
           if (stopped || camera) return next.stop()
           camera = next
+          next.onended = () => {
+            if (camera === next && !stopped) {
+              camera = null
+              preview.srcObject = null
+              reportVideo()
+            }
+          }
           preview.srcObject = stream
           await sender.replaceTrack(camera)
         }
-        post({type:'video',on:!!camera})
+        switching = false
+        if (!stopped) reportVideo()
       }
-      if (action === 'frame' && camera && preview.videoWidth) {
+      if (action === 'frame' && !switching && camera && preview.readyState >= 2 && preview.videoWidth) {
         const c = document.createElement('canvas')
         c.width = preview.videoWidth
         c.height = preview.videoHeight
         c.getContext('2d').drawImage(preview,0,0)
-        post({type:'frame',data:c.toDataURL('image/jpeg',0.85).split(',')[1]})
+        post({type:'frame',epoch,data:c.toDataURL('image/jpeg',0.85).split(',')[1]})
       }
     }
     </script>

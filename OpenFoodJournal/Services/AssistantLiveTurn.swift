@@ -23,9 +23,13 @@ final class AssistantLiveTurn {
         guard !closed, !Task.isCancelled else { throw Failure.closed }
         guard !id.isEmpty, !handled.contains(id) else { throw Failure.duplicate }
         guard running == nil, !service.hasActiveRun, service.temporarySession == nil else { throw Failure.busy }
+        let context = images.isEmpty
+            ? "No new camera images. Any previous photos are historical."
+            : "These are user-selected stills in capture order, not a current camera feed. Only use visible or verified nutrient values."
+        let message = reviewedText + "\n\n[Live: " + context + "]"
         guard !reviewedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               images.allSatisfy(\.isImage),
-              case .accepted(let runID, _) = service.submit(reviewedText, attachments: images, in: thread)
+              case .accepted(let runID, _) = service.submit(message, attachments: images, in: thread)
         else { throw Failure.rejected }
         handled.insert(id)
         running = runID
