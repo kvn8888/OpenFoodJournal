@@ -1,4 +1,5 @@
 #if DEBUG
+import Foundation
 import SwiftData
 import Testing
 @testable import OpenFoodJournal
