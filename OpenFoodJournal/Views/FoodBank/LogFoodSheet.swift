@@ -30,8 +30,8 @@ struct LogFoodSheet: View {
     @State private var selectedMealType: MealType?
     @State private var didApplyLastUsedServing = false
     @AppStorage(LogFoodArtworkLayout.manualResizeKey) private var manualResize = false
-    @State private var artworkLayout: LogFoodArtworkLayout
-    private var expanded: Bool { artworkLayout.expanded(manualEnabled: manualResize) }
+    @State private var artworkLayout = LogFoodArtworkLayout()
+    private var expanded: Bool { artworkLayout.expanded }
     @State private var fullIcon: UIImage?
     @State private var headerScroll = LogFoodHeaderScrollState()
     @State private var readingPosition = LogFoodEditReadingPosition()
@@ -77,11 +77,6 @@ struct LogFoodSheet: View {
         startsEditing: Bool = false
     ) {
         self.food = food
-        let artwork = LogFoodArtworkSource(food: food, useGenerated: FoodBankEmojiSettings.usesGeneratedImages())
-        _artworkLayout = State(initialValue: LogFoodArtworkLayout(
-            inlinePixels: LogFoodArtworkSource.pixelLength(artwork.inline),
-            isEditing: startsEditing && food.kind == .single
-        ))
         _isEditing = State(initialValue: startsEditing && food.kind == .single)
         _draft = State(initialValue: LogFoodEditDraft(food: food))
         let clock = Calendar.current.dateComponents([.hour, .minute, .second], from: AppPresentationDate.now)
@@ -185,7 +180,7 @@ struct LogFoodSheet: View {
             }
             .task(id: artworkSource) { await resolveArtwork(artworkSource) }
             .onChange(of: manualResize) { _, enabled in
-                if !enabled { artworkLayout.manual = nil }
+                if !enabled { artworkLayout.expanded = true }
             }
             .onAppear {
                 applyLastUsedServingIfNeeded()
@@ -317,9 +312,6 @@ struct LogFoodSheet: View {
 
                 }
                 .accessibilityIdentifier("log-food.scroll")
-                .onScrollPhaseChange { _, phase in
-                    if phase == .interacting { artworkLayout.isLocked = true }
-                }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { _, offset in
@@ -356,7 +348,6 @@ struct LogFoodSheet: View {
             }
         }
         .onChange(of: quantityIsFocused) { _, focused in
-            if focused { artworkLayout.isLocked = true }
             if !focused && (OFJNumericInput.parse(quantityText).map { $0 >= 0 } != true) {
                 quantityText = formattedQuantity(quantity)
             }
@@ -489,9 +480,8 @@ struct LogFoodSheet: View {
     private var resizeButton: some View {
         Button {
             quantityIsFocused = false
-            artworkLayout.isLocked = true
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.6, bounce: 0.15)) {
-                artworkLayout.manual = !expanded
+                artworkLayout.expanded.toggle()
             }
         } label: {
             Color.clear
@@ -513,14 +503,12 @@ struct LogFoodSheet: View {
         let inlinePixels = LogFoodArtworkSource.pixelLength(source.inline)
         guard source.hasOriginal, let bytes = try? await nutritionStore.iconStore?.iconOriginal(for: food),
               !Task.isCancelled, let image = UIImage(data: bytes) else {
-            if !Task.isCancelled { artworkLayout.resolve(pixels: inlinePixels) }
             return
         }
         let originalPixels = LogFoodArtworkSource.pixelLength(bytes)
         if originalPixels >= inlinePixels {
             fullIcon = image
         }
-        artworkLayout.resolve(pixels: max(inlinePixels, originalPixels))
     }
 
     private func foodArt(size: CGFloat) -> some View {
@@ -641,7 +629,6 @@ struct LogFoodSheet: View {
 
     private func beginEditing() {
         guard food.kind == .single else { showEditFood = true; return }
-        artworkLayout.isLocked = true
         readingPosition.remember()
         draft = LogFoodEditDraft(food: food)
         withAnimation(editAnimation) { isEditing = true }

@@ -239,21 +239,10 @@ final class ScreenshotTests: XCTestCase {
             }
             if screens.contains("log-food") {
                 app.openGalleryLogFood(food)
-                XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
-                capture("log-food")
                 let header = app.buttons["log-food.header"].firstMatch
                 XCTAssertTrue(header.waitForExistence(timeout: 5))
-                XCTAssertEqual(header.label, "Show larger food image")
-                header.tap()
-                let collapse = XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "exists == true AND label == %@", "Show smaller food image"),
-                    object: header
-                )
-                XCTAssertEqual(XCTWaiter.wait(for: [collapse], timeout: 5), .completed)
-                let expanded = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                expanded.name = "Expanded Log Food " + appearance
-                expanded.lifetime = .keepAlways
-                add(expanded)
+                XCTAssertEqual(header.label, "Show smaller food image")
+                capture("log-food")
                 header.tap()
                 let expand = XCTNSPredicateExpectation(
                     predicate: NSPredicate(format: "exists == true AND label == %@", "Show larger food image"),
