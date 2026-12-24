@@ -252,6 +252,13 @@ struct MacrosApp: App {
         }
 
         #if DEBUG
+        if ProcessInfo.processInfo.environment["OFJ_SCREENSHOT_MODE"] == "1",
+           ProcessInfo.processInfo.environment["OFJ_MEMORY_FIXTURE"] == "1" {
+            _chatService.wrappedValue.memory = AssistantMemory(
+                root: URL.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                owner: { "fixture" }
+            )
+        }
         if AssistantPhotoStorageFixture.isRequested {
             let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             let fixtureStore = AssistantPhotoStore(

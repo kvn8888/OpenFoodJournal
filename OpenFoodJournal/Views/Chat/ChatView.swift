@@ -126,6 +126,7 @@ struct ChatView: View {
     @State private var composerText = AssistantComposerTextController()
     #if DEBUG
     @State private var showingMemory = false
+    @State private var showingLive = false
     #endif
     @State private var savedPromptSheet: SavedPromptSheet?
     @State private var keyboardVisible = false
@@ -1410,6 +1411,19 @@ struct ChatView: View {
     private var motionInputBar: some View {
         let scope = temporarySessionID
         return VStack(spacing: 6) {
+            #if DEBUG
+            if showingLive && composerCapabilities.persistentContext && isSelected {
+                AssistantLivePanel(service: chatService, thread: {
+                    if let currentThread { return currentThread }
+                    let thread = ChatThread()
+                    modelContext.insert(thread)
+                    activeThread = thread
+                    return thread
+                }, dismiss: { withAnimation(composerSurfaceAnimation) { showingLive = false } })
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+                .onDisappear { showingLive = false }
+            }
+            #endif
             if composerState.showsScanSuggestionTray,
                let scanHandoffContext,
                scanHandoffContext.isVisible(with: pendingAttachments) {
@@ -1546,11 +1560,18 @@ struct ChatView: View {
     }
 
     private var attachmentMenuOptions: [AssistantAttachmentMenuOption] {
-        AssistantAttachmentMenuOption.options(
+        var items = AssistantAttachmentMenuOption.options(
             remainingImageSlots: remainingImageAttachmentSlots,
             cameraAvailable: composerCameraAvailable,
             isSample: AssistantComposerDemo.isActive && AssistantComposerDemo.mode != .menuReview
         )
+        #if DEBUG
+        if composerCapabilities.persistentContext && !AssistantComposerDemo.isActive {
+            items.append(.init(action: .live, title: "Live camera", subtitle: "Talk and show food",
+                               systemImage: "video", isEnabled: !showingLive && !chatService.hasActiveRun))
+        }
+        #endif
+        return items
     }
 
     /// Opens or folds the `+` surface. One spring value drives the morph;
@@ -1644,6 +1665,13 @@ struct ChatView: View {
         let request = AttachmentRequest(sessionID: temporarySessionID)
         pickerRequest = request
         switch action {
+        #if DEBUG
+        case .live:
+            pickerRequest = nil
+            dismissComposerOverlay()
+            inputFocused = false
+            withAnimation(composerSurfaceAnimation) { showingLive = true }
+        #endif
         case .camera:
             if usesMotionComposer { openComposerCamera() }
             else {

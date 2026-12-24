@@ -15,7 +15,7 @@ final class ScreenshotTests: XCTestCase {
             .union(hubScreens).union(whatsNewScreens)
         let iconScreens: Set<String> = ["food-icon-default", "food-icon-editor"]
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["assistant-memory", "assistant-live", "log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about", "shelf-expiry", "shelf-expiry-archive"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -31,6 +31,7 @@ final class ScreenshotTests: XCTestCase {
         if screens.contains("settings-onboarding-gradient") || screens.contains("settings-onboarding-weight-loss") || screens.contains("settings-food-icons") {
             app.launchEnvironment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] = "1"
         }
+        if screens.contains("assistant-memory") { app.launchEnvironment["OFJ_MEMORY_FIXTURE"] = "1" }
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
         app.launchEnvironment["OFJ_SCREENSHOT_MODE"] = "1"
         if environment["OFJ_SCREENSHOT_RECORD_VIDEO"] == "1" {
@@ -282,6 +283,28 @@ final class ScreenshotTests: XCTestCase {
             tab("History")
             XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))
             capture("history")
+        }
+        if screens.contains("assistant-live") || screens.contains("assistant-memory") {
+            tab("Assistant")
+            if screens.contains("assistant-memory") {
+                let memory = app.buttons["Memory"].firstMatch
+                XCTAssertTrue(memory.waitForExistence(timeout: 10))
+                memory.tap()
+                XCTAssertTrue(app.textFields["Topic"].waitForExistence(timeout: 8))
+                capture("assistant-memory")
+                app.buttons["Done"].firstMatch.tap()
+            }
+            if screens.contains("assistant-live") {
+                let add = app.buttons["assistant.attach"].firstMatch
+                XCTAssertTrue(add.waitForExistence(timeout: 8))
+                add.tap()
+                let live = app.buttons["assistant.attach.live"].firstMatch
+                XCTAssertTrue(live.waitForExistence(timeout: 8))
+                live.tap()
+                XCTAssertTrue(app.buttons["Start voice"].firstMatch.waitForExistence(timeout: 8))
+                capture("assistant-live")
+                app.buttons["Cancel"].firstMatch.tap()
+            }
         }
         if screens.contains("assistant") || screens.contains("assistant-column") {
             tab("Assistant")

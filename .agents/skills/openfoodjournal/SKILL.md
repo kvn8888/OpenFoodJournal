@@ -749,3 +749,5 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 
 ### Debug experiment — reviewed Assistant preferences
 The Memory sheet requests a proposal only on user action. The active provider gets one selected user message and existing topic names, without tools. Saving is a separate explicit action. AssistantMemory stores short reviewed rules by CloudKit owner in protected local files excluded from backup, outside SwiftData, iCloud sync and Turso. Regular turns rank matching keywords alongside global preferences. Preferences never authorize writes or supply nutrient evidence. Temporary sessions bypass memory entirely. No production or Preview rollout before privacy and account-change UAT.
+
+Debug Live uses client delegation through AssistantLiveTurn and ChatService.submit. The loopback relay owns the project key, selects gpt-live-1.2 and accepts only paired simulator requests. Never reuse this loopback transport for distribution. See docs/assistant-live-memory.md for limitations.

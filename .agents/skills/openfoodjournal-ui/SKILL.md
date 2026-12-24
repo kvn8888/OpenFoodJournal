@@ -588,3 +588,5 @@ The native Assistant text view applies focus when the request changes. Begin/end
 On the Instructions page, one switch enables independent Assistant instructions and Food icon style editors. Each has a matching read-only default disclosure and can start from its own default. Restore Default clears both after confirmation.
 
 Debug Assistant Memory lives in the persistent conversation toolbar. Use a native form for review, topic replacement, editing and swipe-to-forget. Leave temporary mode free of preference controls.
+
+Debug Live enters through the motion composer's attachment panel. Keep camera off until the user opts in, show microphone and video status separately and keep End reachable. Selected angles and text require review before persistent submission. Hosted screenshot routes assistant-memory and assistant-live capture only the management and preflight states.

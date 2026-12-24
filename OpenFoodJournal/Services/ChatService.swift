@@ -232,6 +232,10 @@ final class ChatService {
 
     #if DEBUG
     @ObservationIgnored var memory: AssistantMemory?
+    func waitForSubmittedTurn(_ id: UUID) async {
+        guard activeRunID == id else { return }
+        await activeRunTask?.value
+    }
 
     func proposePreference(from text: String, topics: [String]) async throws -> AssistantPreference {
         guard temporarySession == nil, !hasActiveRun, !text.isEmpty, text.count <= 1500 else {

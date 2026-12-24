@@ -476,6 +476,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenFoodJournal/Info.plist;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Live sends your voice to OpenAI while the call is active.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "OpenFoodJournal uses the camera to scan food items and nutrition labels.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenFoodJournal reads your active energy data to help track your daily calorie balance.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "OpenFoodJournal writes nutrition data to help you track your food intake.";
