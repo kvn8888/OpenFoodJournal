@@ -320,7 +320,7 @@ struct ChatView: View {
                 if composerCapabilities.persistentContext && chatService.memory != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Memory", systemImage: "bookmark") { showingMemory = true }
-                            .disabled(chatService.hasActiveRun)
+                            .disabled(chatService.hasActiveRun || showingLive)
                     }
                 }
                 if composerCapabilities.persistentContext && AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
@@ -717,7 +717,10 @@ struct ChatView: View {
                         scrollToBottom(proxy)
                     }
                 }
-                .onChange(of: currentThread?.id) {
+                .onChange(of: currentThread?.id) { previous, _ in
+                    #if DEBUG
+                    if previous != nil { showingLive = false }
+                    #endif
                     guard composerCapabilities.persistentContext else { return }
                     focusAfterCapture = nil
                     sendFlight.cancel()

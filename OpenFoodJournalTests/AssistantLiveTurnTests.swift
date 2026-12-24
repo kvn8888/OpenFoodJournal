@@ -42,6 +42,24 @@ struct AssistantLiveTurnTests {
         ])
     }
 
+    @Test func endingDuringApprovalCannotCommitAWrite() async throws {
+        let harness = try ChatTestHarness(automaticallyDecidesPermissions: false)
+        let live = AssistantLiveTurn(service: harness.service)
+        let thread = harness.makeThread()
+        harness.enqueueToolCall("update_goals", args: .object(["calories": .number(2300)]))
+        let job = Task { @MainActor in
+            try await live.submit(id: "pending", reviewedText: "Update goal", images: [], thread: thread)
+        }
+        for _ in 0..<200 where harness.service.pendingPermission == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(harness.service.pendingPermission != nil)
+        live.close()
+        await #expect(throws: AssistantLiveTurn.Failure.closed) { try await job.value }
+        #expect(harness.service.pendingPermission == nil)
+        #expect(harness.goals.dailyCalories == 2000)
+    }
+
     @Test func rejectsInvalidArgumentsAndClosedSession() async throws {
         let harness = try ChatTestHarness()
         let live = AssistantLiveTurn(service: harness.service)

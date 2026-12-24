@@ -22,6 +22,20 @@ struct AssistantMemoryTests {
         await harness.service.send("What should I cook?", in: harness.makeThread())
         #expect(harness.proxy.turns.last?.request.systemPrompt.contains("List substitutions first") == true)
         #expect(await restored.context(for: "Yesterday's total").isEmpty)
+        let live = AssistantLiveTurn(service: harness.service)
+        harness.proxy.enqueue(ChatModelTurn(text: "Try beans."))
+        _ = try await live.submit(id: "recipe", reviewedText: "Suggest a recipe", images: [], thread: harness.makeThread())
+        #expect(harness.proxy.turns.last?.request.systemPrompt.contains("List substitutions first") == true)
+        #expect(harness.service.beginTemporaryChat())
+        let temporary = try #require(harness.service.temporarySession)
+        harness.proxy.enqueue(ChatModelTurn(text: "Try rice."))
+        #expect(temporary.send("Suggest a recipe"))
+        for _ in 0..<200 where temporary.isStreaming { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(harness.proxy.turns.last?.request.systemPrompt == AssistantTemporarySession.instructions)
+        await #expect(throws: AssistantMemory.Failure.unavailable) {
+            try await harness.service.proposePreference(from: "Remember this", topics: [])
+        }
+        harness.service.endTemporaryChat()
         let other = AssistantMemory(root: root, owner: { "two" })
         #expect(await other.context(for: "recipe").isEmpty)
         await #expect(throws: AssistantMemory.Failure.self) { try await other.change(first, saving: rule) }

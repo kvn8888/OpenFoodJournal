@@ -49,6 +49,9 @@ struct AssistantMemory {
                 saving rule: AssistantPreference? = nil) async throws -> Snapshot {
         var current = try await read()
         guard current.file == snapshot.file, current.rules == snapshot.rules else { throw Failure.changed }
+        if let id, let rule, id != rule.id, current.rules.contains(where: { $0.id == rule.id }) {
+            throw Failure.invalid
+        }
         current.rules.removeAll { $0.id == id || $0.id == rule?.id }
         if let rule {
             guard rule.valid, current.rules.count < 30 else { throw Failure.invalid }

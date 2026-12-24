@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import CloudKit
 
 struct AssistantLivePanel: View {
     let service: ChatService
@@ -85,6 +86,7 @@ struct AssistantLivePanel: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.32), value: camera.video)
         .onAppear { bridge = AssistantLiveTurn(service: service) }
         .onDisappear { end() }
+        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in end() }
         .onChange(of: scene) { _, phase in if phase == .background { end() } }
         .onChange(of: camera.phase) { _, phase in
             if phase == .ending || phase == .ended { reviewing = false; bridge?.close() }
