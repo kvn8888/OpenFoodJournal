@@ -25,6 +25,24 @@ struct LogFoodArtworkSource: Equatable {
 
 struct LogFoodArtworkLayout {
     static let expandedSide: CGFloat = 156
+    /// Clear space between the whole illustration and the nutrition card.
+    static let cardClearance: CGFloat = 22
+    /// Food name to the top of the sheet: the system grabber plus breathing room.
+    static let titleTop: CGFloat = 36
+
+    /// Where the header starts, relative to the navigation bar's safe area.
+    /// Logging has no bar buttons, so its header moves up under the grabber.
+    /// With a close button on screen the header stays below the bar.
+    static func headerTop(safeAreaTop: CGFloat, showsBarButtons: Bool) -> CGFloat {
+        guard !showsBarButtons, safeAreaTop > titleTop else { return OFJSpace.s12 }
+        return titleTop - safeAreaTop
+    }
+
+    /// Lines the stepper's center up with the middle of the illustration.
+    static func stepperTop(stepperHeight: CGFloat) -> CGFloat {
+        max(0, (expandedSide - stepperHeight) / 2)
+    }
+
     static let manualResizeKey = "appearance.tapToResizeFoodArtwork"
 
     var expanded = true

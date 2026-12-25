@@ -42,7 +42,7 @@ extension ScreenshotTests {
                 XCTAssertEqual(resize.label, "Show smaller food image")
                 resize.tap()
                 XCTAssertEqual(resize.label, "Show larger food image")
-                app.buttons["log-food.close"].tap()
+                app.closeLogFood()
                 app.openGalleryLogFood(food)
                 XCTAssertEqual(resize.label, "Show smaller food image")
             } else {
