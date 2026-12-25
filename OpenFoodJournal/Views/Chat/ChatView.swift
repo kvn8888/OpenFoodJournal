@@ -124,6 +124,12 @@ struct ChatView: View {
     @Environment(AssistantSavedPromptStore.self) private var savedPrompts
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var composerText = AssistantComposerTextController()
+    #if DEBUG || PREVIEW
+    @State private var showingMemory = false
+    @State private var showingLive = false
+    /// Bumped when the Live card changes shape, so the latest reply can move clear of it.
+    @State private var liveLayoutChanges = 0
+    #endif
     @State private var savedPromptSheet: SavedPromptSheet?
     @State private var keyboardVisible = false
 
@@ -240,6 +246,13 @@ struct ChatView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             setKeyboardVisible(false)
         }
+        #if DEBUG || PREVIEW
+        .sheet(isPresented: $showingMemory) {
+            if let memory = chatService.memory, composerCapabilities.persistentContext {
+                AssistantMemoryView(memory: memory, latest: messages.last { $0.role == .user }?.text ?? "")
+            }
+        }
+        #endif
         .sheet(item: $savedPromptSheet) { sheet in
             switch sheet {
             case .edit(let prompt):
@@ -695,12 +708,24 @@ struct ChatView: View {
                 .onChange(of: chatService.pendingPermission?.id) {
                     scrollToBottom(proxy)
                 }
+                #if DEBUG || PREVIEW
+                .onChange(of: showingLive) { liveLayoutChanges += 1 }
+                .task(id: liveLayoutChanges) {
+                    guard liveLayoutChanges > 0 else { return }
+                    // Scroll once the card has settled at its new height.
+                    try? await Task.sleep(for: .milliseconds(380))
+                    if !Task.isCancelled { scrollToBottom(proxy) }
+                }
+                #endif
                 .onChange(of: inputFocused) { _, focused in
                     if focused {
                         scrollToBottom(proxy)
                     }
                 }
-                .onChange(of: currentThread?.id) {
+                .onChange(of: currentThread?.id) { previous, _ in
+                    #if DEBUG || PREVIEW
+                    if previous != nil { showingLive = false }
+                    #endif
                     guard composerCapabilities.persistentContext else { return }
                     focusAfterCapture = nil
                     sendFlight.cancel()
@@ -1394,6 +1419,20 @@ struct ChatView: View {
     private var motionInputBar: some View {
         let scope = temporarySessionID
         return VStack(spacing: 6) {
+            #if DEBUG || PREVIEW
+            if showingLive && composerCapabilities.persistentContext && isSelected {
+                AssistantLivePanel(service: chatService, viewfinderHeight: liveViewfinderHeight, thread: {
+                    if let currentThread { return currentThread }
+                    let thread = ChatThread()
+                    modelContext.insert(thread)
+                    activeThread = thread
+                    return thread
+                }, onLayoutChange: { liveLayoutChanges += 1 },
+                   dismiss: { withAnimation(composerSurfaceAnimation) { showingLive = false } })
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+                .onDisappear { showingLive = false }
+            }
+            #endif
             if composerState.showsScanSuggestionTray,
                let scanHandoffContext,
                scanHandoffContext.isVisible(with: pendingAttachments) {
@@ -1487,6 +1526,14 @@ struct ChatView: View {
         .animation(composerSurfaceAnimation, value: showsSavedPromptsBar)
     }
 
+    #if DEBUG || PREVIEW
+    /// Leaves room for the latest reply on short screens and above the keyboard.
+    private var liveViewfinderHeight: CGFloat {
+        guard stageSize.height > 0 else { return 240 }
+        return keyboardVisible ? 140 : min(312, max(150, stageSize.height * 0.38))
+    }
+    #endif
+
     private var composerBottomGap: CGFloat {
         keyboardVisible ? AssistantMotionComposerMetrics.keyboardBottomGap : AssistantMotionComposerMetrics.restingBottomGap
     }
@@ -1530,11 +1577,18 @@ struct ChatView: View {
     }
 
     private var attachmentMenuOptions: [AssistantAttachmentMenuOption] {
-        AssistantAttachmentMenuOption.options(
+        var items = AssistantAttachmentMenuOption.options(
             remainingImageSlots: remainingImageAttachmentSlots,
             cameraAvailable: composerCameraAvailable,
             isSample: AssistantComposerDemo.isActive && AssistantComposerDemo.mode != .menuReview
         )
+        #if DEBUG || PREVIEW
+        if composerCapabilities.persistentContext && !AssistantComposerDemo.isActive {
+            items.append(.init(action: .live, title: "Live", subtitle: "Talk and show food",
+                               systemImage: "waveform", isEnabled: !showingLive && !chatService.hasActiveRun))
+        }
+        #endif
+        return items
     }
 
     /// Opens or folds the `+` surface. One spring value drives the morph;
@@ -1628,6 +1682,13 @@ struct ChatView: View {
         let request = AttachmentRequest(sessionID: temporarySessionID)
         pickerRequest = request
         switch action {
+        #if DEBUG || PREVIEW
+        case .live:
+            pickerRequest = nil
+            dismissComposerOverlay()
+            inputFocused = false
+            withAnimation(composerSurfaceAnimation) { showingLive = true }
+        #endif
         case .camera:
             if usesMotionComposer { openComposerCamera() }
             else {
@@ -2286,6 +2347,18 @@ struct ChatView: View {
         AssistantSidebarMotion.travel(forWidth: stageSize.width)
     }
 
+    /// Memory lives with the chats. It stays out of temporary chats and waits
+    /// for a running reply or Live call to finish.
+    private var memoryAction: (() -> Void)? {
+        #if DEBUG || PREVIEW
+        guard composerCapabilities.persistentContext, chatService.memory != nil,
+              !chatService.hasActiveRun, !showingLive else { return nil }
+        return { showingMemory = true }
+        #else
+        return nil
+        #endif
+    }
+
     private var threadColumn: some View {
         AssistantThreadColumn(
             activeThread: Binding(get: { activeThread }, set: { thread in
@@ -2293,6 +2366,7 @@ struct ChatView: View {
                 closeSidebar()
             }),
             currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
+            onMemory: memoryAction,
             onNewThread: {
                 startNewThread()
                 closeSidebar()
@@ -2323,6 +2397,7 @@ struct ChatView: View {
                 progress: sidebarProgress,
                 currentThreadID: composerCapabilities.persistentContext ? currentThread?.id : nil,
                 canStartNewChat: !chatService.isStreaming,
+                onMemory: memoryAction,
                 closeGesture: sidebarClosePan,
                 onSelect: { thread in
                     selectThread(thread)

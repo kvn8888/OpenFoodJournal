@@ -271,6 +271,12 @@ nonisolated enum ChatToolRegistry {
             isWrite: false
         ),
         ChatToolSpec(
+            name: "list_brands",
+            description: "List the brands in the user's saved foods, with how many foods each has and any other spellings in use. Use it when the user asks about brands or cleaning them up. Spellings that differ only in capitals, accents or punctuation are already treated as one brand. Similar names, such as a store brand and its longer form, may be different brands: ask before changing any.",
+            parameters: nil,
+            isWrite: false
+        ),
+        ChatToolSpec(
             name: "get_goals",
             description: "Get the user's daily calorie and macro goals.",
             parameters: nil,
@@ -516,6 +522,8 @@ nonisolated enum ChatToolRegistry {
             return "Read journal: \(start) – \(end)"
         case "search_food_bank":
             return "Searched Saved Foods: “\(args["query"]?.stringValue ?? "")”"
+        case "list_brands":
+            return "Listed brands"
         case "get_goals":
             return "Read goals"
         case "get_active_energy":
@@ -565,7 +573,7 @@ nonisolated enum ChatToolRegistry {
     static func icon(for name: String) -> String {
         switch name {
         case "get_daily_summary", "query_entries", "get_nutrition_context": "book.pages"
-        case "search_food_bank", "list_calculators", "get_calculator": "refrigerator"
+        case "search_food_bank", "list_brands", "list_calculators", "get_calculator": "refrigerator"
         case "get_goals", "update_goals": "target"
         case "get_active_energy": "flame"
         case "web_search": "globe"

@@ -476,9 +476,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenFoodJournal/Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "OpenFoodJournal uses the camera to scan food items and nutrition labels.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "OpenFoodJournal uses the camera to scan food items and nutrition labels, and shares video with OpenAI when you turn on the camera in a Live call.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenFoodJournal reads your active energy data to help track your daily calorie balance.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "OpenFoodJournal writes nutrition data to help you track your food intake.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Live sends your voice to OpenAI while the microphone is on.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIBackgroundModes = "remote-notification";
@@ -520,6 +521,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "OpenFoodJournal uses the camera to scan food items and nutrition labels.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenFoodJournal reads your active energy data to help track your daily calorie balance.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "OpenFoodJournal writes nutrition data to help you track your food intake.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "OpenFoodJournal uses the microphone only for voice calls you start.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIBackgroundModes = "remote-notification";
@@ -557,9 +559,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenFoodJournal/Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "OpenFoodJournal uses the camera to scan food items and nutrition labels.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "OpenFoodJournal uses the camera to scan food items and nutrition labels, and shares video with OpenAI when you turn on the camera in a Live call.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenFoodJournal reads your active energy data to help track your daily calorie balance.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "OpenFoodJournal writes nutrition data to help you track your food intake.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Live sends your voice to OpenAI while the microphone is on.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIBackgroundModes = "remote-notification";

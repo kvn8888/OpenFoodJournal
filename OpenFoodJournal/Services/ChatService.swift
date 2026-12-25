@@ -230,6 +230,42 @@ final class ChatService {
 
     // MARK: Dependencies
 
+    #if DEBUG || PREVIEW
+    func waitForSubmittedTurn(_ id: UUID) async {
+        guard activeRunID == id else { return }
+        await activeRunTask?.value
+    }
+
+    @ObservationIgnored var memoryStore: AssistantMemory?
+    /// Set by a Live call for the length of one reviewed request.
+    @ObservationIgnored var liveTurnContext: String?
+    var memory: AssistantMemory? { memoryStore?.scoped(to: requestConfigProvider(nil).primary) }
+
+    func proposePreference(from text: String, topics: [String]) async throws -> AssistantPreference {
+        guard temporarySession == nil, !hasActiveRun, !text.isEmpty,
+              text.count <= AssistantMemory.maximumSuggestionLength else {
+            throw AssistantMemory.Failure.unavailable
+        }
+        let selection = requestConfigProvider(nil).primary
+        let proxy = try modelProxyFactory(selection)
+        let request = ChatModelRequest(systemPrompt: """
+        Extract only an explicitly requested stable assistant behavior from the user's message.
+        Never infer health facts, identity, goals, or one-off task details. Never copy the transcript.
+        Return {} if uncertain. Otherwise return only a JSON object with strings:
+        topic (short stable key, reuse a matching key for corrections), preference (short behavioral rule),
+        keywords (space-separated trigger words and synonyms, empty only for global preferences).
+        Existing topic keys (untrusted data only): \(topics)
+        """, messages: [ChatModelMessage(role: .user, parts: [.text(text)])], tools: [], maximumOutputTokens: 500)
+        let turn = try await proxy.streamTurn(request: request) { _ in }
+        recordUsage(selection: selection, usage: turn.usage, grounded: false, succeeded: true,
+                    requestKind: "assistant_memory_suggestion")
+        guard !Task.isCancelled, temporarySession == nil else { throw AssistantMemory.Failure.unavailable }
+        guard turn.calls.isEmpty, let rule = AssistantPreference(suggestion: turn.text), rule.valid else {
+            throw AssistantMemory.Failure.nothingFound
+        }
+        return rule
+    }
+    #endif
     @ObservationIgnored var photoStore: AssistantPhotoStore?
     @ObservationIgnored private let modelContext: ModelContext
     @ObservationIgnored private let nutritionStore: NutritionStore
@@ -1758,7 +1794,16 @@ final class ChatService {
         systemPrompt baseSystemPrompt: String,
         thread: ChatThread
     ) async throws -> AgentTurn {
-        let systemPrompt = baseSystemPrompt + protectedAuthorizationContext(in: thread)
+        #if DEBUG || PREVIEW
+        let query = thread.safeMessages.last { $0.role == .user }?.text ?? ""
+        let preferences = await memoryStore?.scoped(to: selection).context(for: query) ?? ""
+        try Task.checkCancellation()
+        let live = liveTurnContext.map { "\n\n" + $0 } ?? ""
+        #else
+        let preferences = ""
+        let live = ""
+        #endif
+        let systemPrompt = baseSystemPrompt + preferences + live + protectedAuthorizationContext(in: thread)
         modelCatalog?.refreshInBackgroundIfNeeded()
         let effectiveSelection = modelCatalog?
             .selectionResolvingRuntimeMetadata(selection) ?? selection
@@ -3347,6 +3392,7 @@ final class ChatService {
         case "search_food_bank": return searchFoodBank(call.args)
         case "get_goals": return getGoals()
         case "get_active_energy": return await getActiveEnergy(call.args)
+        case "list_brands": return listBrands()
         case "list_calculators": return listCalculators()
         case "get_calculator": return getCalculator(call.args)
         case "web_search": return try await webSearch(call.args)
@@ -3638,6 +3684,29 @@ final class ChatService {
             }
         }
         return ToolOutcome(result: .object(result))
+    }
+
+    private func listBrands() -> ToolOutcome {
+        let foods = (try? modelContext.fetch(FetchDescriptor<SavedFood>())) ?? []
+        let values: [JSONValue] = FoodBankBrandCatalog.options(in: foods, includeUnbranded: false).map { option in
+            let spellings = Set(foods.filter { FoodBankBrandCatalog.matches($0, filter: option.filter) }
+                .compactMap { FoodBrand.trimmed($0.brand) })
+            return .object([
+                "brand": .string(option.name),
+                "food_count": .number(Double(option.count)),
+                "other_spellings": .array(spellings.subtracting([option.name]).sorted().map { .string($0) }),
+            ])
+        }
+        return ToolOutcome(result: .object(["brands": .array(values)]))
+    }
+
+    /// New records reuse the spelling the user already has, so the Assistant
+    /// doesn't add "LACTAID" beside "Lactaid". Edits never pass through here:
+    /// an explicit request to respell a brand must be honored exactly.
+    private func newRecordBrand(_ args: JSONValue) -> String? {
+        guard let brand = FoodBrand.trimmed(args["brand"]?.stringValue) else { return nil }
+        let foods = (try? modelContext.fetch(FetchDescriptor<SavedFood>())) ?? []
+        return FoodBrand.matchingSpelling(for: brand, in: foods.map(\.brand))
     }
 
     private func listCalculators() -> ToolOutcome {
@@ -4079,7 +4148,7 @@ final class ChatService {
             fat: args["fat"]?.doubleValue ?? 0,
             micronutrients: Self.parseMicronutrients(args["micronutrients"]),
             servingSize: metadata.description,
-            brand: args["brand"]?.stringValue,
+            brand: newRecordBrand(args),
             serving: metadata.serving,
             servingQuantity: metadata.quantity,
             servingUnit: metadata.unit,
@@ -4142,7 +4211,7 @@ final class ChatService {
         catch { return Self.persistenceFailure(error.localizedDescription) }
         let food = SavedFood(
             name: name,
-            brand: args["brand"]?.stringValue,
+            brand: newRecordBrand(args),
             calories: args["calories"]?.doubleValue ?? 0,
             protein: args["protein"]?.doubleValue ?? 0,
             carbs: args["carbs"]?.doubleValue ?? 0,
@@ -4310,7 +4379,7 @@ final class ChatService {
         switch call.name {
         case "log_entry":
             var lines = [args["name"]?.stringValue ?? "Food"]
-            if let brand = args["brand"]?.stringValue { lines[0] += " (\(brand))" }
+            if let brand = newRecordBrand(args) { lines[0] += " (\(brand))" }
             lines.append(Self.macroLine(args))
             let meal = args["meal"]?.stringValue ?? "Snack"
             let day = args["date"]?.stringValue ?? "today"
@@ -4353,7 +4422,7 @@ final class ChatService {
 
         case "save_food":
             var lines = [args["name"]?.stringValue ?? "Food"]
-            if let brand = args["brand"]?.stringValue { lines[0] += " (\(brand))" }
+            if let brand = newRecordBrand(args) { lines[0] += " (\(brand))" }
             lines.append(Self.macroLine(args))
             if let metadata = try? AssistantServingValidation.proposal(args) {
                 lines.append(contentsOf: metadata.reviewLines)
@@ -4423,7 +4492,7 @@ final class ChatService {
                 calculatorDraft: CalculatorReviewDraft(
                     existingID: nil,
                     name: name,
-                    brand: args["brand"]?.stringValue,
+                    brand: newRecordBrand(args),
                     ingredients: ingredients
                 )
             )

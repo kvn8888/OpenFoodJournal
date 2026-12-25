@@ -380,12 +380,42 @@ final class AssistantSidebarAnimator: NSObject {
     }
 }
 
+// MARK: - Memory row
+
+/// Opens Memory from either chat list, shaped like the chat rows under it.
+struct AssistantMemoryRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: OFJSpace.s12) {
+                Image(systemName: "bookmark").accessibilityHidden(true)
+                Text("Memory")
+                Spacer(minLength: OFJSpace.s8)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .font(.body)
+            .padding(.horizontal, OFJSpace.s12)
+            .frame(maxWidth: .infinity, minHeight: OFJLayout.minimumHitTarget)
+            .contentShape(.rect(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Memory")
+        .accessibilityIdentifier("assistant.memory")
+    }
+}
+
 // MARK: - Sidebar view
 
 struct AssistantHistorySidebar: View {
     let progress: CGFloat
     let currentThreadID: UUID?
     let canStartNewChat: Bool
+    /// Present only where Memory is available.
+    var onMemory: (() -> Void)? = nil
     let closeGesture: AssistantHorizontalPan
     let onSelect: (ChatThread) -> Void
     let onNewChat: () -> Void
@@ -458,6 +488,10 @@ struct AssistantHistorySidebar: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 header
+                if let onMemory, !isSearching {
+                    AssistantMemoryRow(action: onMemory)
+                        .padding(.horizontal, OFJSpace.s8)
+                }
                 list
                 bottomBar
             }
