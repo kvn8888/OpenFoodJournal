@@ -41,6 +41,7 @@ struct LogFoodSheet: View {
     @State private var expandedStepperWidth: CGFloat = 132
     @ScaledMetric(relativeTo: .title3) private var expandedStepperHeight: CGFloat = 44
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     static let assistantHintSeenKey = "logFood.assistantMicronutrientHintSeen"
     @AppStorage(LogFoodSheet.assistantHintSeenKey) private var assistantHintSeen = false
     @Environment(OFJToastCenter.self) private var toastCenter
@@ -130,7 +131,6 @@ struct LogFoodSheet: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 logButton
                     .padding(.horizontal, OFJSpace.s16)
-                    .padding(.top, OFJSpace.s12)
                     .padding(.bottom, OFJSpace.s8)
                     .ofjToastAnchor(toastAnchor)
             }
@@ -145,21 +145,15 @@ struct LogFoodSheet: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: close) { Label("Cancel", systemImage: "xmark") }
-                        .accessibilityIdentifier("log-food.close")
-                        .labelStyle(.iconOnly)
-                        .confirmationDialog("Discard changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
-                            Button("Discard Changes", role: .destructive, action: endEditing)
-                            Button("Keep Editing", role: .cancel) {}
-                        }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if !isEditing {
-                        Button(action: beginEditing) {
-                            Label("Edit", systemImage: "pencil").labelStyle(.iconOnly)
-                        }
-                        .accessibilityIdentifier("log-food.edit")
-                        .transition(.identity)
+                    if showsCloseButton {
+                        Button(action: close) { Label("Cancel", systemImage: "xmark") }
+                            .accessibilityIdentifier("log-food.close")
+                            .labelStyle(.iconOnly)
+                            .confirmationDialog("Discard changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                                Button("Discard Changes", role: .destructive, action: endEditing)
+                                Button("Keep Editing", role: .cancel) {}
+                            }
+                            .transition(.identity)
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -187,6 +181,7 @@ struct LogFoodSheet: View {
                 applyLastUsedServingIfNeeded()
             }
         }
+        .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(isEditing && draft.hasChanges)
         .onChange(of: isEditing, initial: true) { _, editing in
             if editing { showAssistantHint() } else { toastCenter.cancel(placement: .above(toastAnchor)) }
@@ -242,6 +237,11 @@ struct LogFoodSheet: View {
     private static let compactArtSize: CGFloat = 62
     private static let expandedArtSize = LogFoodArtworkLayout.expandedSide
 
+    /// Logging closes with the grabber. Editing keeps its X, which cancels and
+    /// anchors the discard question, and iPad keeps it because a form sheet
+    /// there has no reliable grabber.
+    private var showsCloseButton: Bool { isEditing || horizontalSizeClass == .regular }
+
     // MARK: - Header and Scroll
 
     private var foodBrand: String? {
@@ -249,8 +249,23 @@ struct LogFoodSheet: View {
         return brand?.isEmpty == false ? brand : nil
     }
 
+    /// Logging shows the whole illustration. Editing lets the card cover its
+    /// lower part, which leaves more room for the fields above the keyboard.
     private var expandedArtRowHeight: CGFloat {
-        max(100, pinnedControlsHeight + OFJSpace.s12)
+        if isEditing { return max(100, pinnedControlsHeight + OFJSpace.s12) }
+        let art = LogFoodArtworkLayout.expandedSide
+        let controls = LogFoodArtworkLayout.stepperTop(stepperHeight: expandedStepperTotalHeight) + pinnedControlsHeight
+        // The stack adds its own gap before the card.
+        return max(art, controls) + LogFoodArtworkLayout.cardClearance - OFJSpace.s16
+    }
+
+    private var expandedStepperTotalHeight: CGFloat { max(44, expandedStepperHeight) }
+
+    private func headerTop(_ viewport: GeometryProxy) -> CGFloat {
+        LogFoodArtworkLayout.headerTop(
+            safeAreaTop: viewport.safeAreaInsets.top,
+            showsBarButtons: showsCloseButton || !expanded
+        )
     }
 
     private var expandedHeaderHeight: CGFloat {
@@ -259,10 +274,12 @@ struct LogFoodSheet: View {
 
     private var scrollBody: some View {
         GeometryReader { viewport in
+            let headerTop = headerTop(viewport)
             ZStack(alignment: .top) {
-                headerArtwork(viewportWidth: viewport.size.width)
+                headerArtwork(viewportWidth: viewport.size.width, headerTop: headerTop,
+                              safeAreaTop: viewport.safeAreaInsets.top)
                 if expanded && !isEditing {
-                    expandedPinnedHeader
+                    expandedPinnedHeader(top: headerTop)
                         .transition(.identity)
                 }
 
@@ -303,8 +320,8 @@ struct LogFoodSheet: View {
                         }
                     }
                     .padding(.horizontal, OFJSpace.s16)
-                    .padding(.top, OFJSpace.s12)
-                    .padding(.bottom, OFJSpace.s24)
+                    .padding(.top, headerTop)
+                    .padding(.bottom, OFJSpace.s16)
                     // On short content, still allow travel far enough for
                     // the macro card to pass over the pinned header.
                     .frame(minHeight: expanded
@@ -337,7 +354,8 @@ struct LogFoodSheet: View {
                         if height > 0 { pinnedControlsHeight = height }
                     }
                     .modifier(LogFoodPinnedControlsMotion(scroll: headerScroll))
-                    .padding(.top, OFJSpace.s12 + expandedTitleHeight + OFJSpace.s8 + OFJSpace.s12)
+                    .padding(.top, headerTop + expandedTitleHeight + OFJSpace.s8
+                             + LogFoodArtworkLayout.stepperTop(stepperHeight: expandedStepperTotalHeight))
                     .padding(.trailing, OFJSpace.s16)
                     .transition(.identity)
                 }
@@ -358,7 +376,7 @@ struct LogFoodSheet: View {
         }
     }
 
-    private func headerArtwork(viewportWidth: CGFloat) -> some View {
+    private func headerArtwork(viewportWidth: CGFloat, headerTop: CGFloat, safeAreaTop: CGFloat) -> some View {
         let large = expanded
         let art = foodArt(size: Self.expandedArtSize)
         let scale = large ? 1 : Self.compactArtSize / Self.expandedArtSize
@@ -371,14 +389,16 @@ struct LogFoodSheet: View {
         .scaleEffect(scale, anchor: .top)
         .modifier(LogFoodArtScrollMotion(scroll: headerScroll, expanded: large, artHeight: Self.expandedArtSize))
         .frame(width: large ? viewportWidth : Self.compactArtSize + 2 * OFJSpace.s16)
-        .offset(y: top + OFJSpace.s12)
+        .offset(y: top + headerTop + safeAreaTop)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
+        // Clip at the top of the sheet, not below the bar, so the glow is whole.
+        .padding(.top, -safeAreaTop)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private var expandedPinnedHeader: some View {
+    private func expandedPinnedHeader(top: CGFloat) -> some View {
         VStack(spacing: OFJSpace.s3) {
             Text(food.name)
                 .font(.title.weight(.bold))
@@ -402,7 +422,7 @@ struct LogFoodSheet: View {
         }
         .modifier(LogFoodPinnedNameMotion(scroll: headerScroll))
         .padding(.horizontal, OFJSpace.s16)
-        .padding(.top, OFJSpace.s12)
+        .padding(.top, top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -528,8 +548,14 @@ struct LogFoodSheet: View {
             currentDayTotals: dayTotals,
             accentColor: accentTheme.accentColor,
             editDraft: isEditing ? draft : nil,
-            scaledMicronutrients: scaledMicronutrients
+            scaledMicronutrients: scaledMicronutrients,
+            onEdit: editAction
         )
+    }
+
+    private var editAction: (() -> Void)? {
+        guard !isEditing else { return nil }
+        return { beginEditing() }
     }
 
     private var mealTypeForLog: MealType { selectedMealType ?? preferredMealType ?? mealTimeSettings.mealType(for: entryDate) }
@@ -588,7 +614,7 @@ struct LogFoodSheet: View {
         Button {
             if isEditing { _ = saveChanges() } else { logFood() }
         } label: {
-            Text(isEditing ? "Save Changes" : "Add to \(mealTypeForLog.rawValue.capitalized) · \(Int(scaledCalories.rounded())) kcal")
+            Text(isEditing ? "Save Changes" : "Add to \(mealTypeForLog.rawValue.capitalized)")
                 .contentTransition(.opacity)
                 .transaction(value: isEditing) { transaction in
                     transaction.animation = nil
@@ -798,7 +824,7 @@ struct LogFoodSheet: View {
                 quantityAdjustmentButton(systemImage: "plus", accessibilityLabel: "Increase quantity",
                                          width: 44, expanded: true, action: incrementQuantity)
             }
-            .frame(height: max(44, expandedStepperHeight))
+            .frame(height: expandedStepperTotalHeight)
             .fixedSize(horizontal: true, vertical: false)
             .glassEffect(.regular.interactive(), in: .capsule)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
