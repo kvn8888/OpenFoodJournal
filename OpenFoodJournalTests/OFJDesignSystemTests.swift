@@ -67,9 +67,9 @@ struct OFJDesignSystemTests {
 
         let calendar = OFJLayout.calendarListRowInsets
         #expect(calendar.top == 0)
-        #expect(calendar.leading == 16)
+        #expect(calendar.leading + OFJLayout.calendarStripMargin == standard.leading)
         #expect(calendar.bottom == 0)
-        #expect(calendar.trailing == 16)
+        #expect(calendar.trailing + OFJLayout.calendarStripMargin == standard.trailing)
 
         #expect(OFJLayout.minimumHitTarget >= 44)
         #expect(OFJLayout.assistantComposerRestingHeight == 48)
@@ -77,6 +77,10 @@ struct OFJDesignSystemTests {
         #expect(OFJLayout.calendarDayControlHeight >= OFJLayout.minimumHitTarget)
         #expect(OFJLayout.calendarDayRingSize < OFJLayout.calendarDayControlHeight)
         #expect(OFJLayout.calendarRingLineWidth > 0)
+        // The ring sits evenly inside the pill's rounded end, and the pill
+        // stays upright.
+        #expect(OFJLayout.calendarDayRingSize + 2 * OFJLayout.calendarDayRingInset <= OFJLayout.calendarDayPillWidth)
+        #expect(OFJLayout.calendarDayPillWidth < OFJLayout.calendarDayControlHeight)
         #expect(OFJLayout.cameraTopBarInset == OFJSpace.s16)
         #expect(OFJLayout.cameraTopControlSize >= OFJLayout.minimumHitTarget)
         #expect(OFJLayout.cameraUtilityControlSize >= OFJLayout.minimumHitTarget)

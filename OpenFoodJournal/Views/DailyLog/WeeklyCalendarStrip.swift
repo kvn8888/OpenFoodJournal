@@ -13,9 +13,9 @@
 //   • The Journal toolbar owns the "Today" jump and selected month/year title
 //
 // Day cell states drive visual appearance:
-//   1. Selected (active day) — rounded rectangle, bold text, progress ring
-//   2. Past (default)        — secondary text, progress ring shows intake
-//   3. Future                — dimmed text, empty dashed progress ring
+//   1. Selected (active day) — solid lifted pill, bold text, progress ring
+//   2. Past (default)        — glass pill, secondary text, progress ring
+//   3. Future                — outlined pill, dimmed text, dashed empty ring
 
 import SwiftUI
 
@@ -200,7 +200,7 @@ struct WeeklyCalendarStrip: View {
 
     /// Renders 7 day cells in a horizontal row for one week.
     private func weekRow(for week: WeekID) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: OFJLayout.calendarDaySpacing) {
             ForEach(week.dates, id: \.self) { date in
                 CalendarDayButton(
                     date: date,
@@ -210,7 +210,7 @@ struct WeeklyCalendarStrip: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, OFJSpace.s4)
+        .padding(.horizontal, OFJLayout.calendarStripMargin)
     }
 
     // MARK: - Helpers
@@ -267,7 +267,8 @@ private struct CalendarDayButton: View {
         }
         .buttonStyle(
             CalendarDayButtonStyle(
-                isHighlighted: !state.isFuture && (state.isSelected || isHovering)
+                isHighlighted: !state.isFuture && (state.isSelected || isHovering),
+                isFuture: state.isFuture
             )
         )
         .disabled(state.isFuture)
@@ -287,46 +288,53 @@ private struct CalendarDayButton: View {
 
 private struct CalendarDayButtonStyle: ButtonStyle {
     let isHighlighted: Bool
+    let isFuture: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        let showRectangle = isHighlighted || configuration.isPressed
+        let showSolidPill = isHighlighted || configuration.isPressed
 
         configuration.label
-            .frame(
-                maxWidth: .infinity,
-                minHeight: OFJLayout.calendarDayControlHeight
-            )
-            .background {
-                RoundedRectangle(
-                    cornerRadius: OFJRadius.compactCard,
-                    style: .continuous
-                )
-                .fill(.regularMaterial)
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: OFJRadius.compactCard,
-                        style: .continuous
-                    )
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                }
-                .shadow(
-                    color: Color.black.opacity(showRectangle ? 0.09 : 0),
-                    radius: 8,
-                    y: 3
-                )
-                .opacity(showRectangle ? 1 : 0)
-                .padding(.horizontal, OFJSpace.s2)
-            }
-            .contentShape(
-                .rect(cornerRadius: OFJRadius.compactCard)
-            )
-            // Card and label share one timeline that matches the selection
+            .frame(minHeight: OFJLayout.calendarDayControlHeight, alignment: .bottom)
+            .frame(maxWidth: OFJLayout.calendarDayPillWidth)
+            .background { CalendarDayPill(isSolid: showSolidPill, isFuture: isFuture) }
+            .frame(maxWidth: .infinity)
+            // The whole column stays tappable when it is wider than the pill.
+            .contentShape(.rect)
+            // Pill and label share one timeline that matches the selection
             // animation in CalendarDayButton, so the highlight and the day's
             // colors can't land on different clocks.
-            .animation(OFJMotion.standardSpring, value: showRectangle)
+            .animation(OFJMotion.standardSpring, value: showSolidPill)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             // Press feedback stays quick and is scoped to the scale alone.
             .animation(OFJMotion.quickSpring, value: configuration.isPressed)
+    }
+}
+
+/// The capsule behind one day, matching `FoodMacroPill`: neutral glass at
+/// rest, solid and lifted when selected. Future days keep only an outline.
+/// The glass stays mounted and the solid layer fades over it, so choosing a
+/// day never rebuilds glass in the middle of an animation.
+private struct CalendarDayPill: View {
+    let isSolid: Bool
+    let isFuture: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            if isFuture {
+                Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            } else {
+                Color.clear.glassEffect(.regular, in: .capsule)
+            }
+            Capsule()
+                // In dark mode a light wash over the glass keeps the background's
+                // warmth and stays brighter than the days beside it.
+                .fill(.white.opacity(colorScheme == .dark ? 0.26 : 1))
+                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1) }
+                .shadow(color: .black.opacity(0.13), radius: 7, y: 4)
+                .opacity(isSolid ? 1 : 0)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -337,12 +345,14 @@ private struct CalendarDayButtonStyle: ButtonStyle {
 private struct DayCellView: View {
     @Environment(\.journalPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let date: Date
     let state: DayCellState
 
-    /// 3-letter day abbreviation (e.g. "Mon", "Tue")
+    /// "MON", or "M" at accessibility sizes, where three letters can't fit
+    /// inside the pill. VoiceOver always reads the full date.
     private var dayAbbreviation: String {
-        date.formatted(.dateTime.weekday(.abbreviated)).uppercased()
+        date.formatted(.dateTime.weekday(dynamicTypeSize.isAccessibilitySize ? .narrow : .abbreviated)).uppercased()
     }
 
     /// Day-of-month number (e.g. "13", "7")
@@ -355,6 +365,8 @@ private struct DayCellView: View {
             // Day abbreviation (e.g. "Mon")
             Text(dayAbbreviation)
                 .font(OFJType.calendarWeekday)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(dayTextColor)
 
             // Date number inside a progress ring
@@ -404,14 +416,18 @@ private struct DayCellView: View {
                 Text(dayNumber)
                     .font(OFJType.calendarDay)
                     .fontWeight(state.isSelected ? .bold : .regular)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, OFJSpace.s5)
                     .foregroundStyle(dateTextColor)
                     .transaction { $0.animation = nil }
             }
-            .frame(
-                width: OFJLayout.calendarDayRingSize,
-                height: OFJLayout.calendarDayRingSize
-            )
+            // Shrinks a little on narrow phones so its gap to the pill stays even.
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: OFJLayout.calendarDayRingSize, maxHeight: OFJLayout.calendarDayRingSize)
         }
+        .padding(.top, OFJSpace.s9)
+        .padding([.horizontal, .bottom], OFJLayout.calendarDayRingInset)
     }
 
     // MARK: - State-Driven Styling
