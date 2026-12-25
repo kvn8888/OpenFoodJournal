@@ -17,7 +17,6 @@ struct AssistantLivePanel: View {
     @State private var camera = AssistantLiveCamera()
     @State private var bridge: AssistantLiveTurn?
     @State private var sheet: Sheet?
-    @State private var request = ""
     /// Text the user edited but hasn't sent, kept across a failed send.
     @State private var edited: String?
     @State private var waiting = false
@@ -99,7 +98,15 @@ struct AssistantLivePanel: View {
         }
         .sheet(item: $sheet, onDismiss: refreshKey) { sheet in
             switch sheet {
-            case .review: review
+            case .review:
+                AssistantLiveReview(
+                    camera: camera,
+                    service: service,
+                    waiting: waiting,
+                    text: edited ?? camera.spoken.trimmingCharacters(in: .whitespacesAndNewlines),
+                    onEdit: { edited = $0 },
+                    onSend: submit
+                )
             case .key:
                 NavigationStack {
                     SettingsHubDestination(route: .key(.openAI))
@@ -352,7 +359,7 @@ struct AssistantLivePanel: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Live needs your OK").font(.footnote).foregroundStyle(.secondary)
-                    Text(requestPreview).lineLimit(1).truncationMode(.head)
+                    Text(requestPreview).lineLimit(2).truncationMode(.head)
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
@@ -380,70 +387,6 @@ struct AssistantLivePanel: View {
     private var requestPreview: String {
         let text = (edited ?? camera.spoken).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? "Add what you’d like to do" : text
-    }
-
-    private var canSend: Bool {
-        camera.delegation != nil && !waiting && !service.hasActiveRun
-            && !request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var review: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("What would you like to do?", text: $request, axis: .vertical)
-                        .lineLimit(2...8)
-                        .ofjEditableField()
-                        .accessibilityIdentifier("assistant.live.request")
-                } header: {
-                    Text("Request")
-                } footer: {
-                    if camera.delegation == nil {
-                        Text("Ask Live to do something with these photos, then send it from here.")
-                    } else if service.hasActiveRun {
-                        Text("You can send this when the current reply finishes.")
-                    }
-                }
-                Section {
-                    if camera.frames.isEmpty {
-                        Text("No photos").foregroundStyle(.secondary)
-                    }
-                    ForEach(Array(camera.frames.enumerated()), id: \.element.id) { index, frame in
-                        if let image = UIImage(data: frame.data) {
-                            HStack(spacing: OFJSpace.s12) {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 96, height: 96)
-                                    .clipShape(.rect(cornerRadius: AssistantMotionComposerMetrics.tileRadius, style: .continuous))
-                                    .accessibilityLabel("Photo \(index + 1)")
-                                Spacer()
-                                Button("Remove photo \(index + 1)", systemImage: "trash", role: .destructive) {
-                                    remove(frame.id)
-                                }
-                                .labelStyle(.iconOnly)
-                                .buttonStyle(.borderless)
-                                .frame(minWidth: OFJLayout.minimumHitTarget, minHeight: OFJLayout.minimumHitTarget)
-                            }
-                            .swipeActions { Button("Remove", role: .destructive) { remove(frame.id) } }
-                        }
-                    }
-                } header: {
-                    Text("Photos")
-                } footer: {
-                    Text("\(service.providerDisplayName) gets this text and these photos, and they’re saved in your chat. OpenAI gets the reply so it can read it aloud. Changes still need your approval.")
-                }
-            }
-            .navigationTitle("Review")
-            .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: request) { _, text in edited = text }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Back") { sheet = nil } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Send", action: submit).fontWeight(.semibold).disabled(!canSend)
-                }
-            }
-        }
     }
 
     // MARK: Controls
@@ -542,12 +485,7 @@ struct AssistantLivePanel: View {
         }
     }
 
-    private func openReview() {
-        request = edited ?? camera.spoken.trimmingCharacters(in: .whitespacesAndNewlines)
-        sheet = .review
-    }
-
-    private func remove(_ id: UUID) { camera.frames.removeAll { $0.id == id } }
+    private func openReview() { sheet = .review }
 
     private func skip() {
         guard let id = camera.delegation else { return }
@@ -556,15 +494,15 @@ struct AssistantLivePanel: View {
         edited = nil
     }
 
-    private func submit() {
-        guard let id = camera.delegation, let bridge, camera.phase == .active, canSend else { return }
+    private func submit(_ text: String) {
+        guard let id = camera.delegation, let bridge, camera.phase == .active, !waiting else { return }
         sheet = nil
         guard !sample else {
             camera.clearRequest()
             edited = nil
             return
         }
-        let text = request
+        edited = text
         let images = camera.frames
         let destination = thread()
         waiting = true
@@ -585,6 +523,83 @@ struct AssistantLivePanel: View {
                     camera.reply("The request was not confirmed. Check chat before retrying.", id: id)
                 } else if camera.phase == .active {
                     camera.notice = "That didn’t send. Your text and photos are still here."
+                }
+            }
+        }
+    }
+}
+
+/// A view of its own so Send always reflects the current text and call state.
+private struct AssistantLiveReview: View {
+    let camera: AssistantLiveCamera
+    let service: ChatService
+    let waiting: Bool
+    @State var text: String
+    let onEdit: (String) -> Void
+    let onSend: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var canSend: Bool {
+        camera.delegation != nil && !waiting && !service.hasActiveRun
+            && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func remove(_ id: UUID) { camera.frames.removeAll { $0.id == id } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What would you like to do?", text: $text, axis: .vertical)
+                        .lineLimit(2...8)
+                        .ofjEditableField()
+                        .accessibilityIdentifier("assistant.live.request")
+                } header: {
+                    Text("Request")
+                } footer: {
+                    if camera.delegation == nil {
+                        Text("Ask Live to do something with these photos, then send it from here.")
+                    } else if service.hasActiveRun {
+                        Text("You can send this when the current reply finishes.")
+                    }
+                }
+                Section {
+                    if camera.frames.isEmpty {
+                        Text("No photos").foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(camera.frames.enumerated()), id: \.element.id) { index, frame in
+                        if let image = UIImage(data: frame.data) {
+                            HStack(spacing: OFJSpace.s12) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 96, height: 96)
+                                    .clipShape(.rect(cornerRadius: AssistantMotionComposerMetrics.tileRadius, style: .continuous))
+                                    .accessibilityLabel("Photo \(index + 1)")
+                                Spacer()
+                                Button("Remove photo \(index + 1)", systemImage: "trash", role: .destructive) {
+                                    remove(frame.id)
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .frame(minWidth: OFJLayout.minimumHitTarget, minHeight: OFJLayout.minimumHitTarget)
+                            }
+                            .swipeActions { Button("Remove", role: .destructive) { remove(frame.id) } }
+                        }
+                    }
+                } header: {
+                    Text("Photos")
+                } footer: {
+                    Text("\(service.providerDisplayName) gets this text and these photos, and they’re saved in your chat. OpenAI gets the reply so it can read it aloud. Changes still need your approval.")
+                }
+            }
+            .navigationTitle("Review")
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: text) { _, value in onEdit(value) }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send") { onSend(text) }.fontWeight(.semibold).disabled(!canSend)
                 }
             }
         }

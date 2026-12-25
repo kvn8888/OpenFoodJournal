@@ -129,6 +129,6 @@ Saving a preference is optional. Regular Assistant requests send matching rules 
 
 ### Optional Live sessions in Preview
 
-Live uses a private server you control to create a paid OpenAI voice session. The server receives connection details and a pairing token. Keep the project key on your server. The device stores the pairing in Keychain for the active account. Forgetting it removes this copy only. Revoke it on the server to invalidate other copies.
+Live uses the OpenAI key you saved in the App to start a paid OpenAI voice call. The key goes from your device to OpenAI and nowhere else.
 
-OpenAI receives live audio and, when enabled, video. Turning off video stops new capture but earlier frames can remain in session context. The relay requests no stored session recording. Provider retention policies still apply. Only reviewed requests and selected photos submitted to Assistant enter the normal chat and sync flow. Your configured Assistant provider receives that context and the resulting answer can go back to OpenAI for speech.
+OpenAI receives live audio and, when enabled, video. Turning off video stops new capture but earlier frames can remain in session context. The App asks OpenAI not to store the session. Provider retention policies still apply. Only reviewed requests and selected photos submitted to Assistant enter the normal chat and sync flow. Your configured Assistant provider receives that context and the resulting answer can go back to OpenAI for speech.

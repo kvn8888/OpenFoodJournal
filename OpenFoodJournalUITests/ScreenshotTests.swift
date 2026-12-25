@@ -327,6 +327,12 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(app.buttons["Review 1 photo"].waitForExistence(timeout: 8))
                 XCTAssertTrue(app.buttons["assistant.live.review"].waitForExistence(timeout: 5))
                 capture("assistant-camera-sample")
+                app.buttons["assistant.live.review"].firstMatch.tap()
+                let send = app.buttons["Send"].firstMatch
+                XCTAssertTrue(send.waitForExistence(timeout: 5))
+                XCTAssertTrue(send.isEnabled)
+                send.tap()
+                XCTAssertTrue(app.buttons["Review 1 photo"].waitForNonExistence(timeout: 5))
                 app.buttons["Mute"].firstMatch.tap()
                 XCTAssertTrue(app.buttons["Unmute"].waitForExistence(timeout: 5))
                 app.buttons["Stop video"].firstMatch.tap()

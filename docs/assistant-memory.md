@@ -1,6 +1,6 @@
 # Reviewed Assistant preferences
 
-This draft can be tested independently of the camera. Debug and Preview use the regular Assistant toolbar bookmark. Release excludes the feature. There is no model or schema change. Without a verified iCloud owner, retrieval is empty and management fails closed. Each selected provider and endpoint has its own namespace. Local protected files are excluded from backup. Forgetting the last rule removes the file.
+This draft can be tested independently of the camera. Debug and Preview open it from the Memory row at the top of the Chats sidebar, or the iPad chat list. Release excludes the feature. There is no model or schema change. Without a verified iCloud owner, retrieval is empty and management fails closed. Each selected provider and endpoint has its own namespace. Local protected files are excluded from backup. Forgetting the last rule removes the file.
 
 The user may enter a behavior manually or confirm a tool-free request to the current provider with the latest message and existing topic names. Suggestions incur model usage, never execute actions and require a second explicit save. Same-topic saves replace the old rule. Renaming into another topic fails. Matching ranks reviewed trigger words plus global preferences and admits six rules at most. It is lexical, so review suggested synonyms. No automatic transcript mining or sensitive inference. Preferences cannot supply missing nutrition information or authorize a tool. Existing provider answers still need review for factual accuracy.
 
