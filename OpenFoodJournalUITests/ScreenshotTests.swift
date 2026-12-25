@@ -15,7 +15,7 @@ final class ScreenshotTests: XCTestCase {
             .union(hubScreens).union(whatsNewScreens)
         let iconScreens: Set<String> = ["food-icon-default", "food-icon-editor"]
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["assistant-camera-sample", "assistant-memory", "assistant-live", "log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["assistant-camera-sample", "assistant-live", "assistant-memory", "log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about", "shelf-expiry", "shelf-expiry-archive"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -242,21 +242,10 @@ final class ScreenshotTests: XCTestCase {
             }
             if screens.contains("log-food") {
                 app.openGalleryLogFood(food)
-                XCTAssertTrue(app.navigationBars["Log food"].waitForExistence(timeout: 10))
-                capture("log-food")
                 let header = app.buttons["log-food.header"].firstMatch
                 XCTAssertTrue(header.waitForExistence(timeout: 5))
-                XCTAssertEqual(header.label, "Show larger food image")
-                header.tap()
-                let collapse = XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "exists == true AND label == %@", "Show smaller food image"),
-                    object: header
-                )
-                XCTAssertEqual(XCTWaiter.wait(for: [collapse], timeout: 5), .completed)
-                let expanded = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                expanded.name = "Expanded Log Food " + appearance
-                expanded.lifetime = .keepAlways
-                add(expanded)
+                XCTAssertEqual(header.label, "Show smaller food image")
+                capture("log-food")
                 header.tap()
                 let expand = XCTNSPredicateExpectation(
                     predicate: NSPredicate(format: "exists == true AND label == %@", "Show larger food image"),
@@ -286,39 +275,53 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))
             capture("history")
         }
-        if cameraSample || screens.contains("assistant-live") || screens.contains("assistant-memory") {
+        if screens.contains("assistant-memory") {
             tab("Assistant")
-            if screens.contains("assistant-memory") {
-                let memory = app.buttons["Memory"].firstMatch
-                XCTAssertTrue(memory.waitForExistence(timeout: 10))
-                memory.tap()
-                XCTAssertTrue(app.textFields["Topic"].waitForExistence(timeout: 8))
-                capture("assistant-memory")
-                app.buttons["Done"].firstMatch.tap()
-            }
-            if cameraSample || screens.contains("assistant-live") {
-                let add = app.buttons["assistant.attach"].firstMatch
-                XCTAssertTrue(add.waitForExistence(timeout: 8))
-                add.tap()
-                let live = app.buttons["assistant.attach.live"].firstMatch
-                XCTAssertTrue(live.waitForExistence(timeout: 8))
-                live.tap()
-                XCTAssertTrue(app.buttons["Start voice"].firstMatch.waitForExistence(timeout: 8))
-                if screens.contains("assistant-live") { capture("assistant-live") }
-                if cameraSample {
-                    app.buttons["Start voice"].firstMatch.tap()
-                    let photo = app.buttons["Add angle"].firstMatch
-                    XCTAssertTrue(photo.waitForExistence(timeout: 8))
-                    photo.tap()
-                    XCTAssertTrue(app.staticTexts["1 photo ready to review"].waitForExistence(timeout: 8))
-                    capture("assistant-camera-sample")
-                    app.buttons["Mute"].firstMatch.tap()
-                    XCTAssertTrue(app.buttons["Unmute"].waitForExistence(timeout: 5))
-                    app.buttons["Stop video"].firstMatch.tap()
-                    XCTAssertTrue(app.buttons["Share camera"].waitForExistence(timeout: 5))
-                    app.buttons["End"].firstMatch.tap()
-                } else { app.buttons["Cancel"].firstMatch.tap() }
-            }
+            let memory = app.buttons["Memory"].firstMatch
+            XCTAssertTrue(memory.waitForExistence(timeout: 10))
+            memory.tap()
+            let topic = app.textFields["Topic"].firstMatch
+            XCTAssertTrue(topic.waitForExistence(timeout: 8))
+            capture("assistant-memory")
+            topic.tap()
+            topic.typeText("Recipe style")
+            let preference = app.descendants(matching: .any)["memory.preference"].firstMatch
+            preference.tap()
+            preference.typeText("Put substitutions first")
+            app.buttons["Remember"].firstMatch.tap()
+            let done = app.buttons["Done"].firstMatch
+            done.tap()
+            memory.tap()
+            let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recipe style")).firstMatch
+            XCTAssertTrue(saved.waitForExistence(timeout: 8))
+            saved.swipeLeft()
+            app.buttons["Forget"].firstMatch.tap()
+            XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
+            done.tap()
+        }
+        if cameraSample || screens.contains("assistant-live") {
+            tab("Assistant")
+            let add = app.buttons["assistant.attach"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 8))
+            add.tap()
+            let live = app.buttons["assistant.attach.live"].firstMatch
+            XCTAssertTrue(live.waitForExistence(timeout: 8))
+            live.tap()
+            XCTAssertTrue(app.buttons["Start voice"].firstMatch.waitForExistence(timeout: 8))
+            if screens.contains("assistant-live") { capture("assistant-live") }
+            if cameraSample {
+                app.buttons["Start voice"].firstMatch.tap()
+                let photo = app.buttons["Add angle"].firstMatch
+                XCTAssertTrue(photo.waitForExistence(timeout: 8))
+                photo.tap()
+                XCTAssertTrue(app.staticTexts["1 photo ready to review"].waitForExistence(timeout: 8))
+                capture("assistant-camera-sample")
+                app.buttons["Mute"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["Unmute"].waitForExistence(timeout: 5))
+                app.buttons["Stop video"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["Share camera"].waitForExistence(timeout: 5))
+                app.buttons["End"].firstMatch.tap()
+            } else { app.buttons["Cancel"].firstMatch.tap() }
         }
         if screens.contains("assistant") || screens.contains("assistant-column") {
             tab("Assistant")

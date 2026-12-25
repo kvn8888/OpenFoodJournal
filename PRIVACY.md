@@ -122,3 +122,7 @@ We may update this policy when the App's data practices change. Updates are post
 The source code is available at [github.com/kvn8888/OpenFoodJournal](https://github.com/kvn8888/OpenFoodJournal).
 
 For privacy questions, requests, or concerns, open an issue at [github.com/kvn8888/OpenFoodJournal/issues](https://github.com/kvn8888/OpenFoodJournal/issues).
+
+### Reviewed Assistant memory in Preview
+
+Saving a preference is optional. Regular Assistant requests send matching rules to the selected provider. Suggestion requests share your last message and saved topic names only after confirmation. No conversation is automatically copied into memory. Rules are local to this installation, iCloud account, provider and endpoint. They are excluded from device backups, app exports, CloudKit sync and the Turso mirror. Temporary chats bypass memory. To forget a rule, open Memory in a regular chat and swipe the rule. This does not erase previous messages, responses or data already supplied to a provider.

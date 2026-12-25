@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || PREVIEW
 import Foundation
 
 /// Only reviewed rules, never a chat transcript. A topic is a replacement key.
@@ -11,6 +11,7 @@ struct AssistantPreference: Codable, Equatable, Identifiable {
     var valid: Bool {
         !id.isEmpty && topic.count <= 60 && !preference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && preference.count <= 240 && keywords.count <= 120
+            && (keywords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !Self.words(keywords).isEmpty)
     }
 
     func relevance(to words: Set<String>) -> Int {
@@ -35,9 +36,19 @@ struct AssistantMemory {
     let root: URL
     let owner: () async throws -> String
 
+    func scoped(to selection: AssistantModelSelection) -> Self {
+        let scope = selection.provider.rawValue + "|" + (selection.endpoint?.absoluteString ?? "")
+        return Self(root: root.appendingPathComponent(ChatService.sha256(Data(scope.utf8))), owner: owner)
+    }
+
+    func validate(_ snapshot: Snapshot) async throws {
+        let current = try await read()
+        guard current.file == snapshot.file, current.rules == snapshot.rules else { throw Failure.changed }
+    }
+
     func read() async throws -> Snapshot {
         let identity = try await owner()
-        guard !identity.isEmpty else { throw Failure.unavailable }
+        guard !Task.isCancelled, !identity.isEmpty else { throw Failure.unavailable }
         let file = root.appendingPathComponent(ChatService.sha256(Data(identity.utf8)))
         let rules = FileManager.default.fileExists(atPath: file.path)
             ? try JSONDecoder().decode([AssistantPreference].self, from: Data(contentsOf: file)) : []
@@ -56,6 +67,12 @@ struct AssistantMemory {
         if let rule {
             guard rule.valid, current.rules.count < 30 else { throw Failure.invalid }
             current.rules.insert(rule, at: 0)
+        }
+        if current.rules.isEmpty {
+            if FileManager.default.fileExists(atPath: current.file.path) {
+                try FileManager.default.removeItem(at: current.file)
+            }
+            return current
         }
         var directory = root
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

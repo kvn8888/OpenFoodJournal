@@ -39,22 +39,21 @@ extension ScreenshotTests {
             let resize = app.buttons["log-food.header"].firstMatch
             if isSettings {
                 XCTAssertTrue(resize.waitForExistence(timeout: 10))
-                XCTAssertEqual(resize.label, "Show larger food image")
-                resize.tap()
                 XCTAssertEqual(resize.label, "Show smaller food image")
+                resize.tap()
+                XCTAssertEqual(resize.label, "Show larger food image")
                 app.buttons["log-food.close"].tap()
                 app.openGalleryLogFood(food)
-                XCTAssertEqual(resize.label, "Show larger food image")
+                XCTAssertEqual(resize.label, "Show smaller food image")
             } else {
-                let layout = screen == "log-food-art-high" ? "expanded" : "compact"
-                let identity = app.descendants(matching: .any)["log-food.artwork." + layout].firstMatch
+                let identity = app.descendants(matching: .any)["log-food.artwork.expanded"].firstMatch
                 XCTAssertTrue(identity.waitForExistence(timeout: 10))
                 XCTAssertTrue(identity.label.contains("Berry yogurt bowl"))
                 XCTAssertFalse(resize.exists)
                 identity.tap()
                 XCTAssertTrue(identity.exists)
                 if screens.contains(screen) { capture(screen) }
-                if screens.contains("log-food-art-high-edit") && layout == "expanded" {
+                if screens.contains("log-food-art-high-edit") && screen == "log-food-art-high" {
                     app.buttons["log-food.edit"].tap()
                     let name = app.descendants(matching: .any)["log-food.edit.name"].firstMatch
                     let kcal = app.staticTexts["kcal"].firstMatch

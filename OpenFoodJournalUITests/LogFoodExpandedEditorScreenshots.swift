@@ -32,8 +32,6 @@ extension ScreenshotTests {
         let kcal = app.staticTexts["kcal"].firstMatch
         let scroll = app.scrollViews["log-food.scroll"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10))
-        XCTAssertEqual(header.label, "Show larger food image")
-        header.tap()
         XCTAssertEqual(header.label, "Show smaller food image")
         // The header's spring and the scroll view's deceleration can still be
         // moving when the accessibility label changes. Compare resting frames.

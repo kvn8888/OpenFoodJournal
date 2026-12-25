@@ -9,15 +9,17 @@ struct AssistantMemoryTests {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let harness = try ChatTestHarness()
-        let store = AssistantMemory(root: root, owner: { "one" })
+        let storage = AssistantMemory(root: root, owner: { "one" })
+        harness.service.memoryStore = storage
+        let store = try #require(harness.service.memory)
         let empty = try await store.read()
         harness.proxy.enqueue(ChatModelTurn(text: #"{"topic":"Recipe format","preference":"List substitutions first","keywords":"recipe recipes cook"}"#))
         let rule = try await harness.service.proposePreference(
             from: "From now on, start recipes with substitutions.", topics: [])
         #expect(try await store.read().rules.isEmpty)
         let first = try await store.change(empty, saving: rule)
-        let restored = AssistantMemory(root: root, owner: { "one" })
-        harness.service.memory = restored
+        harness.service.memoryStore = AssistantMemory(root: root, owner: { "one" })
+        let restored = try #require(harness.service.memory)
         harness.proxy.enqueue(ChatModelTurn(text: "Try oats."))
         await harness.service.send("What should I cook?", in: harness.makeThread())
         #expect(harness.proxy.turns.last?.request.systemPrompt.contains("List substitutions first") == true)
@@ -36,13 +38,19 @@ struct AssistantMemoryTests {
             try await harness.service.proposePreference(from: "Remember this", topics: [])
         }
         harness.service.endTemporaryChat()
-        let other = AssistantMemory(root: root, owner: { "two" })
+        let secondProvider = try ChatTestHarness(provider: .openAI)
+        secondProvider.service.memoryStore = storage
+        let isolated = try #require(secondProvider.service.memory)
+        #expect(await isolated.context(for: "recipe").isEmpty)
+        harness.service.memoryStore = AssistantMemory(root: root, owner: { "two" })
+        let other = try #require(harness.service.memory)
         #expect(await other.context(for: "recipe").isEmpty)
         await #expect(throws: AssistantMemory.Failure.self) { try await other.change(first, saving: rule) }
         var updated = rule
         updated.preference = "List substitutions last"
         let second = try await restored.change(first, saving: updated)
         #expect(second.rules == [updated])
+        await #expect(throws: AssistantMemory.Failure.changed) { try await restored.change(first, saving: rule) }
         #expect(await restored.context(for: "recipes").contains("substitutions last"))
         _ = try await restored.change(second, removing: rule.id)
         #expect(await store.context(for: "cook").isEmpty)
