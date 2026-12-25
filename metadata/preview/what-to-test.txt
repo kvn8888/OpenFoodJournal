@@ -21,7 +21,7 @@ Expected: Nutrition Calculator is now called Restaurant Menu. Existing menus and
 Live voice and camera
 Where: OFJ Preview → Assistant → + → Live. Needs your saved OpenAI key with GPT Live access.
 Test: Set an OpenAI spending limit first. Start a call, talk, turn the camera on, capture a label, review the request and send it. Refuse the camera once, then end the call.
-Expected: OpenAI bills your key for calls. The camera starts off. Refusing it keeps the voice call going. Nothing is logged until you approve it in the chat. Live has not been tried on a paid account yet.
+Expected: OpenAI bills your key for calls. The camera starts off. Refusing it keeps the voice call going. Nothing is logged until you approve it in the chat. A paid call worked from a Mac with sample audio and video, but nobody has tried it on an iPhone yet.
 
 Assistant memory
 Where: OFJ Preview → Assistant → chat history → Memory.

@@ -21,7 +21,7 @@ Live uses the OpenAI key already saved in Settings → AI & models. There is no 
 
 OpenAI's guides show a trusted server because most apps would otherwise ship the developer's key to every user. OFJ is bring-your-own-key: the key belongs to the person holding the phone, and Assistant chat and food images already send it from the device. If OFJ ever offers Live without a user's own key, it needs a server again.
 
-Set a spending limit on the OpenAI project before testing. The project needs access to `gpt-live-1.2`. A direct call from a phone has not been tested against a paid account yet.
+Set a spending limit on the OpenAI project before testing. The project needs access to `gpt-live-1.2`. On 2026-12-25 the bundled page and the same request body made a paid call from desktop Chrome with a recorded voice and a sample label video. OpenAI returned 201, negotiated H.264, transcribed the whole request, sent one client delegation, spoke a reply and closed cleanly. The native Swift request, WebKit on a phone, microphone and speaker routing, and permission prompts have not been tested against a paid account yet.
 
 ## Device release gates
 
