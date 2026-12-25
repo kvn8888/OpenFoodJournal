@@ -13,11 +13,50 @@
 //   • The Journal toolbar owns the "Today" jump and selected month/year title
 //
 // Day cell states drive visual appearance:
-//   1. Selected (active day) — solid lifted pill, bold text, progress ring
-//   2. Past (default)        — glass pill, secondary text, progress ring
-//   3. Future                — outlined pill, dimmed text, dashed empty ring
+//   1. Selected (active day) — highlighted, bold text, progress ring
+//   2. Past (default)        — secondary text, progress ring shows intake
+//   3. Future                — dimmed text, empty dashed progress ring
+//
+// Settings → Experiments (Preview and Debug) switches the look:
+//   Classic — a rounded rectangle behind the selected day only
+//   Pills   — every day in a glass capsule; the selected one is solid
 
 import SwiftUI
+
+// MARK: - Style experiment
+
+/// Device-local choice from Settings → Experiments. Release always uses the
+/// classic strip, whatever an earlier Preview install may have stored.
+enum JournalCalendarStyle: String, CaseIterable, Identifiable {
+    case classic, pills
+
+    static let storageKey = "experiments.journalCalendarStyle"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: "Classic"
+        case .pills: "Pills"
+        }
+    }
+
+    static func resolved(stored: String?, in environment: OFJBuildEnvironment = .current) -> Self {
+        guard environment != .release else { return .classic }
+        return stored.flatMap(Self.init(rawValue:)) ?? .classic
+    }
+
+    /// Margin inside the scroll viewport. Pills line up with the cards below;
+    /// the classic strip keeps its original 4 pt inset from them.
+    var margin: CGFloat {
+        self == .pills ? OFJLayout.calendarStripMargin : OFJLayout.calendarStripMargin + OFJSpace.s4
+    }
+
+    var daySpacing: CGFloat { self == .pills ? OFJLayout.calendarDaySpacing : 0 }
+}
+
+private extension EnvironmentValues {
+    @Entry var journalCalendarStyle: JournalCalendarStyle = .classic
+}
 
 // MARK: - Day Cell State
 
@@ -111,6 +150,9 @@ struct WeeklyCalendarStrip: View {
     /// Calendar used for all date math
     private let calendar = Calendar.current
 
+    @AppStorage(JournalCalendarStyle.storageKey) private var storedStyle = JournalCalendarStyle.classic.rawValue
+    private var style: JournalCalendarStyle { .resolved(stored: storedStyle) }
+
     init(
         selectedDate: Binding<Date>,
         calorieProgressByDate: [Date: Double]
@@ -148,6 +190,7 @@ struct WeeklyCalendarStrip: View {
 
     var body: some View {
         weekScroller
+            .environment(\.journalCalendarStyle, style)
     }
 
     // MARK: - Week Scroller
@@ -200,7 +243,7 @@ struct WeeklyCalendarStrip: View {
 
     /// Renders 7 day cells in a horizontal row for one week.
     private func weekRow(for week: WeekID) -> some View {
-        HStack(spacing: OFJLayout.calendarDaySpacing) {
+        HStack(spacing: style.daySpacing) {
             ForEach(week.dates, id: \.self) { date in
                 CalendarDayButton(
                     date: date,
@@ -210,7 +253,7 @@ struct WeeklyCalendarStrip: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, OFJLayout.calendarStripMargin)
+        .padding(.horizontal, style.margin)
     }
 
     // MARK: - Helpers
@@ -255,6 +298,7 @@ private struct CalendarDayButton: View {
     @Binding var selectedDate: Date
 
     @State private var isHovering = false
+    @Environment(\.journalCalendarStyle) private var style
 
     var body: some View {
         Button {
@@ -268,7 +312,8 @@ private struct CalendarDayButton: View {
         .buttonStyle(
             CalendarDayButtonStyle(
                 isHighlighted: !state.isFuture && (state.isSelected || isHovering),
-                isFuture: state.isFuture
+                isFuture: state.isFuture,
+                style: style
             )
         )
         .disabled(state.isFuture)
@@ -289,12 +334,61 @@ private struct CalendarDayButton: View {
 private struct CalendarDayButtonStyle: ButtonStyle {
     let isHighlighted: Bool
     let isFuture: Bool
+    let style: JournalCalendarStyle
 
     func makeBody(configuration: Configuration) -> some View {
+        switch style {
+        case .classic: classic(configuration)
+        case .pills: pill(configuration)
+        }
+    }
+
+    private func classic(_ configuration: Configuration) -> some View {
+        let showRectangle = isHighlighted || configuration.isPressed
+
+        return configuration.label
+            .frame(
+                maxWidth: .infinity,
+                minHeight: OFJLayout.calendarDayControlHeight
+            )
+            .background {
+                RoundedRectangle(
+                    cornerRadius: OFJRadius.compactCard,
+                    style: .continuous
+                )
+                .fill(.regularMaterial)
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: OFJRadius.compactCard,
+                        style: .continuous
+                    )
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+                .shadow(
+                    color: Color.black.opacity(showRectangle ? 0.09 : 0),
+                    radius: 8,
+                    y: 3
+                )
+                .opacity(showRectangle ? 1 : 0)
+                .padding(.horizontal, OFJSpace.s2)
+            }
+            .contentShape(
+                .rect(cornerRadius: OFJRadius.compactCard)
+            )
+            // Card and label share one timeline that matches the selection
+            // animation in CalendarDayButton, so the highlight and the day's
+            // colors can't land on different clocks.
+            .animation(OFJMotion.standardSpring, value: showRectangle)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            // Press feedback stays quick and is scoped to the scale alone.
+            .animation(OFJMotion.quickSpring, value: configuration.isPressed)
+    }
+
+    private func pill(_ configuration: Configuration) -> some View {
         let showSolidPill = isHighlighted || configuration.isPressed
 
-        configuration.label
-            .frame(minHeight: OFJLayout.calendarDayControlHeight, alignment: .bottom)
+        return configuration.label
+            .frame(minHeight: OFJLayout.calendarDayPillHeight, alignment: .bottom)
             .frame(maxWidth: OFJLayout.calendarDayPillWidth)
             .background { CalendarDayPill(isSolid: showSolidPill, isFuture: isFuture) }
             .frame(maxWidth: .infinity)
@@ -346,13 +440,15 @@ private struct DayCellView: View {
     @Environment(\.journalPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.journalCalendarStyle) private var style
     let date: Date
     let state: DayCellState
 
-    /// "MON", or "M" at accessibility sizes, where three letters can't fit
-    /// inside the pill. VoiceOver always reads the full date.
+    /// "MON", or "M" in a pill at accessibility sizes, where three letters
+    /// can't fit. VoiceOver always reads the full date.
     private var dayAbbreviation: String {
-        date.formatted(.dateTime.weekday(dynamicTypeSize.isAccessibilitySize ? .narrow : .abbreviated)).uppercased()
+        let narrow = style == .pills && dynamicTypeSize.isAccessibilitySize
+        return date.formatted(.dateTime.weekday(narrow ? .narrow : .abbreviated)).uppercased()
     }
 
     /// Day-of-month number (e.g. "13", "7")
@@ -365,8 +461,8 @@ private struct DayCellView: View {
             // Day abbreviation (e.g. "Mon")
             Text(dayAbbreviation)
                 .font(OFJType.calendarWeekday)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .lineLimit(style == .pills ? 1 : nil)
+                .minimumScaleFactor(style == .pills ? 0.6 : 1)
                 .foregroundStyle(dayTextColor)
 
             // Date number inside a progress ring
@@ -416,18 +512,16 @@ private struct DayCellView: View {
                 Text(dayNumber)
                     .font(OFJType.calendarDay)
                     .fontWeight(state.isSelected ? .bold : .regular)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .padding(.horizontal, OFJSpace.s5)
+                    .lineLimit(style == .pills ? 1 : nil)
+                    .minimumScaleFactor(style == .pills ? 0.5 : 1)
+                    .padding(.horizontal, style == .pills ? OFJSpace.s5 : 0)
                     .foregroundStyle(dateTextColor)
                     .transaction { $0.animation = nil }
             }
-            // Shrinks a little on narrow phones so its gap to the pill stays even.
-            .aspectRatio(1, contentMode: .fit)
-            .frame(maxWidth: OFJLayout.calendarDayRingSize, maxHeight: OFJLayout.calendarDayRingSize)
+            .modifier(CalendarRingSize(style: style))
         }
-        .padding(.top, OFJSpace.s9)
-        .padding([.horizontal, .bottom], OFJLayout.calendarDayRingInset)
+        .padding(.top, style == .pills ? OFJSpace.s9 : 0)
+        .padding([.horizontal, .bottom], style == .pills ? OFJLayout.calendarDayRingInset : 0)
     }
 
     // MARK: - State-Driven Styling
@@ -446,6 +540,47 @@ private struct DayCellView: View {
         case .past: .secondary
         case .future: .secondary.opacity(0.42)
         }
+    }
+}
+
+private struct CalendarRingSize: ViewModifier {
+    let style: JournalCalendarStyle
+
+    func body(content: Content) -> some View {
+        switch style {
+        case .classic:
+            content.frame(width: OFJLayout.calendarDayRingSize, height: OFJLayout.calendarDayRingSize)
+        case .pills:
+            // Shrinks a little on narrow phones so its gap to the pill stays even.
+            content
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: OFJLayout.calendarDayPillRingSize, maxHeight: OFJLayout.calendarDayPillRingSize)
+        }
+    }
+}
+
+// MARK: - Settings sample
+
+/// Three fixed days drawn with the real cells, for Settings → Experiments.
+struct JournalCalendarStyleSample: View {
+    let style: JournalCalendarStyle
+
+    var body: some View {
+        let calendar = Calendar.current
+        let states: [DayCellState] = [.past(progress: 0.9), .selected(progress: 0.67), .future]
+        HStack(spacing: OFJLayout.calendarDaySpacing) {
+            ForEach(Array(states.enumerated()), id: \.offset) { index, state in
+                CalendarDayButton(
+                    date: calendar.date(from: DateComponents(year: 2026, month: 8, day: 11 + index)) ?? .now,
+                    state: state,
+                    selectedDate: .constant(.now)
+                )
+                .frame(width: 50)
+            }
+        }
+        .environment(\.journalCalendarStyle, style)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

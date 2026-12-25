@@ -74,6 +74,13 @@ struct SettingsHubView: View {
                         SettingsHubEnvironmentBadge(text: badge, isDebug: environment == .debug)
                     }
                 }
+                SettingsHubNavigationRow(
+                    icon: .settings,
+                    title: "Experiments",
+                    subtitle: "Try designs before they ship",
+                    route: .experiments,
+                    identifier: "settings.hub.experiments"
+                )
             }
         }
 

@@ -127,7 +127,7 @@ GlassEffectContainer(spacing: 20) {
 3. Use `.interactive()` only on tappable/focusable elements
 4. Use `.glassEffectID(_:in:)` + `@Namespace` for morphing transitions
 5. Prefer `.glassEffect()` over `.background(.ultraThinMaterial)` for new UI
-6. `WeeklyCalendarStrip` deliberately has no outer glass card; each day's capsule is its own glass surface
+6. `WeeklyCalendarStrip` deliberately has no outer glass card; the selected-day rectangle (Classic) or each day's capsule (Pills) is the only local material surface
 
 See the `swiftui-liquid-glass` skill for the complete Liquid Glass API reference.
 
@@ -186,8 +186,9 @@ The optional `Generate Screenshots` workflow captures real simulator views using
 - The Today action moves into the navigation toolbar whenever the selected date is not today.
 - Today and Settings are separate native trailing `ToolbarItem`s with stable string IDs. Only Today is conditionally inserted; Settings remains alive while iOS animates the surrounding Liquid Glass regrouping. Do not wrap them in one hand-built `HStack` or disable the Settings transaction animation.
 - `WeeklyCalendarStrip` remains a horizontally paged Sun–Sat week scroller, but does not draw an outer glass box or a duplicate month header.
-- Every selectable day is a real `Button` with a 44+ pt target, drawn as an upright capsule that matches `FoodMacroPill` (owner-approved 2026-12-24): neutral glass at rest, solid and lifted when selected, pressed or hovered. Keep the glass mounted and fade the solid layer over it. The 42 pt ring sits evenly in the pill's rounded end and shrinks on narrow phones; pills stop growing at 52 pt so they stay upright on iPad. Weekdays use one letter at accessibility text sizes. The first and last pills line up with the cards below: the list row gives up `calendarStripMargin` (8 pt) and the strip adds it back **inside** its scroll viewport, with 12 pt above and 16 pt below, so shadows are not clipped. Keep the calendar list row’s vertical insets at zero.
-- Future days are disabled and dimmed, with an outline-only pill and an empty dashed progress-ring track.
+- Every selectable day is a real `Button` with a 44+ pt target. Two styles share one strip through `JournalCalendarStyle` (Settings → Experiments, Preview and Debug; Release always resolves to Classic). **Classic** highlights only the selected, pressed or hovered day with a rounded rectangular material. **Pills** draws every day as an upright capsule that matches `FoodMacroPill`: neutral glass at rest, solid and lifted when highlighted. Keep that glass mounted and fade the solid layer over it. The pill's 42 pt ring shrinks on narrow phones, pills stop growing at 52 pt so they stay upright on iPad, and weekdays use one letter at accessibility sizes. The list row gives up `calendarStripMargin` and each style adds its own margin back **inside** the scroll viewport, with 12 pt above and 16 pt below, so shadows are not clipped. Keep the calendar list row’s vertical insets at zero.
+- Settings → Experiments holds designs under trial. Each option shows a sample drawn with the real component, stores a device-local value, defaults to the shipping design, and is ignored in Release. Remove the losing option once the owner decides.
+- Future days are disabled and dimmed, with an empty dashed progress-ring track (Pills adds an outline-only capsule).
 - Ring and background states come from `OFJColor.JournalCalorieState`; do not duplicate threshold or hex logic in the view.
 - Calendar progress is required value input from `DailyLogView`'s shared query-backed `JournalDayTotals`, also used by the macro bar. Do not add per-cell store fetches, `@State` total caches, or `.id` refresh hacks. Animate only the ring's progress/color on data changes, respect Reduce Motion, and preserve the nonanimated date-number weight transition.
 

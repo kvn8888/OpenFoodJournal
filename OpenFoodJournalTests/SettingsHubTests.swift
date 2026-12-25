@@ -138,6 +138,11 @@ struct SettingsHubTests {
     func searchEnvironment() {
         #expect(SettingsHubSearchIndex.results(for: "bundle", in: .preview).map(\.route) == [.environment])
         #expect(SettingsHubSearchIndex.results(for: "bundle", in: .release).isEmpty)
+        #expect(SettingsHubSearchIndex.results(for: "calendar pills", in: .preview).map(\.route) == [.experiments])
+        #expect(SettingsHubSearchIndex.results(for: "calendar pills", in: .release).isEmpty)
+        #expect(JournalCalendarStyle.resolved(stored: nil, in: .preview) == .classic)
+        #expect(JournalCalendarStyle.resolved(stored: "pills", in: .preview) == .pills)
+        #expect(JournalCalendarStyle.resolved(stored: "pills", in: .release) == .classic)
         #expect(SettingsHubSearchIndex.results(for: "bundle", in: .debug).map(\.route) == [.environment])
     }
 

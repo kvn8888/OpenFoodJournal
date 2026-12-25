@@ -464,12 +464,15 @@ enum OFJLayout {
     static let assistantComposerRestingHeight: CGFloat = 48
     static let listHorizontalInset = OFJSpace.s16
     static let listVerticalInset = OFJSpace.s8
-    static let calendarDayControlHeight: CGFloat = 76
+    static let calendarDayControlHeight: CGFloat = 72
+    static let calendarDayRingSize: CGFloat = 40
+    // Pill calendar (Settings → Experiments).
+    static let calendarDayPillHeight: CGFloat = 76
     /// Widest a day pill grows, so it stays upright in wide iPad columns.
     static let calendarDayPillWidth: CGFloat = 52
     /// Even gap between the ring and the pill's rounded end.
     static let calendarDayRingInset: CGFloat = 4
-    static let calendarDayRingSize: CGFloat = 42
+    static let calendarDayPillRingSize: CGFloat = 42
     static let calendarRingLineWidth: CGFloat = 3
     /// Shared inset for the scan close/retry row. Top and leading stay equal
     /// so the X is as far from the top safe-area edge as from the left edge.
@@ -493,9 +496,8 @@ enum OFJLayout {
     }
 
     static var calendarListRowInsets: EdgeInsets {
-        // The strip adds this margin back inside its scroll viewport, which
-        // leaves room for the selected pill's shadow and lines the first and
-        // last pills up with the cards below.
+        // The strip adds its margin back inside its scroll viewport, which
+        // leaves room for the selected day's shadow.
         EdgeInsets(
             top: 0,
             leading: listHorizontalInset - calendarStripMargin,

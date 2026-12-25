@@ -15,6 +15,7 @@ struct SettingsHubDestination: View {
     var body: some View {
         switch route {
         case .environment: SettingsHubEnvironmentPage()
+        case .experiments: SettingsHubExperimentsPage()
         case .appearance: SettingsHubAppearancePage()
         case .journalBackground: JournalBackgroundPresetsPage()
         case .goalsMeals: SettingsHubGoalsMealsPage()
@@ -75,6 +76,45 @@ private struct PreviewSampleJournalModule: View {
 #endif
 
 // MARK: - Build Environment
+
+/// Designs under trial in Preview and Debug. Choices stay on this device and
+/// Release ignores them.
+struct SettingsHubExperimentsPage: View {
+    @AppStorage(JournalCalendarStyle.storageKey) private var storedStyle = JournalCalendarStyle.classic.rawValue
+
+    var body: some View {
+        SettingsHubPage(title: "Experiments") {
+            SettingsHubModule(
+                "Journal calendar",
+                footer: "Changes the week strip at the top of Journal on this device. Classic is the App Store design.",
+                iconRows: false
+            ) {
+                ForEach(JournalCalendarStyle.allCases) { style in
+                    let selected = JournalCalendarStyle.resolved(stored: storedStyle) == style
+                    Button { storedStyle = style.rawValue } label: {
+                        HStack(spacing: SettingsHubMetrics.rowSpacing) {
+                            Text(style.title)
+                                .font(.body)
+                                .foregroundStyle(SettingsHubColor.primaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            JournalCalendarStyleSample(style: style)
+                                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                                .padding(.vertical, 10)
+                            SettingsHubIconView(.check, scale: 20 / 22)
+                                .foregroundStyle(.tint)
+                                .opacity(selected ? 1 : 0)
+                        }
+                        .settingsHubRowFrame()
+                    }
+                    .buttonStyle(SettingsHubRowButtonStyle())
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    .accessibilityIdentifier("settings.experiments.calendar.\(style.rawValue)")
+                }
+            }
+        }
+    }
+}
 
 struct SettingsHubEnvironmentPage: View {
     private let environment = OFJBuildEnvironment.current

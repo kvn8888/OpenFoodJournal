@@ -423,6 +423,7 @@ struct SettingsHubWeightedRowLayout: Layout {
 
 enum SettingsHubRoute: Hashable {
     case environment
+    case experiments
     case appearance
     case journalBackground
     case goalsMeals
@@ -492,6 +493,7 @@ enum SettingsHubSearchIndex {
         entries.append(.init(icon: .integrations, title: "Open Food Facts", crumb: "Health & connections", route: .connections, keywords: "contribute upload barcode off"))
         #endif
         if environment != .release {
+            entries.append(.init(icon: .journal, title: "Calendar style", crumb: "Experiments", route: .experiments, keywords: "experiment experimental journal week strip pills classic design"))
             entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
         }
         if AssistantSavedPromptsFeature.isEnabled(in: environment) {
