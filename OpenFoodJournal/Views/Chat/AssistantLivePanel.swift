@@ -1,23 +1,40 @@
 #if DEBUG || PREVIEW
-import SwiftUI
 import CloudKit
+import SwiftUI
 
+/// The Live call card above the composer. It has three shapes: a short setup
+/// card, a viewfinder with its controls on the video, and a single row when
+/// the camera is off. The web view that carries the call stays mounted
+/// through all of them.
 struct AssistantLivePanel: View {
     let service: ChatService
+    /// Height the viewfinder may use without crowding out the transcript.
+    let viewfinderHeight: CGFloat
     let thread: () -> ChatThread
+    let onLayoutChange: () -> Void
     let dismiss: () -> Void
+
     @State private var camera = AssistantLiveCamera()
     @State private var bridge: AssistantLiveTurn?
-    @State private var reviewing = false
+    @State private var sheet: Sheet?
     @State private var request = ""
+    /// Text the user edited but hasn't sent, kept across a failed send.
+    @State private var edited: String?
     @State private var waiting = false
+    @State private var hasKey = false
+    @State private var credentials = SettingsHubCredentialStatus()
+    @State private var flash = false
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @State private var pairing = false
-    @State private var account: String?
-    @State private var domain: String?
-    @State private var checking = false
+    private enum Sheet: String, Identifiable {
+        case review, key
+        var id: String { rawValue }
+    }
+
+    private static let radius: CGFloat = 28
+    private static let control: CGFloat = 48
 
     private var sampleImage: UIImage? {
         #if DEBUG
@@ -30,249 +47,546 @@ struct AssistantLivePanel: View {
     }
 
     private var sample: Bool { sampleImage != nil }
+    private var showsVideo: Bool { camera.phase == .active && camera.video }
+    private var showsRequest: Bool { camera.phase == .active && (camera.delegation != nil || waiting) }
+
+    /// Everything that changes the card's height.
+    private var layout: String { "\(camera.phase)|\(showsVideo)|\(showsRequest)|\(camera.notice.isEmpty)" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OFJSpace.s8) {
-            ZStack {
-                if let sampleImage {
-                    Image(uiImage: sampleImage)
-                        .resizable().scaledToFill()
-                } else {
-                    AssistantLivePreview(camera: camera)
-                }
-            }
-                .frame(maxWidth: .infinity)
-                .frame(height: camera.video && !waiting ? 214 : 0)
-                .clipShape(.rect(cornerRadius: 22))
-                .accessibilityHidden(true)
-            if !camera.notice.isEmpty {
-                Text(camera.notice).font(.footnote).foregroundStyle(.secondary)
-            }
+        VStack(spacing: 0) {
+            viewfinder
             switch camera.phase {
-            case .idle:
-                Text("GPT Live 1.2").font(.headline)
-                Text("OpenAI receives your voice. Camera starts off. Review before saving requests to chat and sharing replies with Live. Usage is billed.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Button(domain ?? "Set up private relay", systemImage: "lock.shield") {
-                    pairing = true
-                }.font(.subheadline).disabled(account == nil)
-                HStack {
-                    Button("Cancel", action: dismiss)
-                    Spacer()
-                    Button("Start voice", systemImage: "waveform") {
-                        if sample {
-                            camera.video = true
-                            camera.phase = .active
-                        } else {
-                            checking = true
-                            Task { await checkPairing(start: true) }
-                        }
-                    }
-                        .buttonStyle(.glassProminent)
-                        .disabled(!sample && (checking || domain == nil))
-                }
-            case .connecting, .ending:
-                HStack {
-                    ProgressView()
-                    Text(camera.phase == .ending ? "Ending…" : "Connecting…")
-                    Spacer()
-                    if camera.phase == .connecting { Button("Cancel") { end() } }
-                }
-            case .ended:
-                Button("Close Live", action: dismiss)
+            case .idle: setup
+            case .connecting: progress("Connecting…", cancel: true)
+            case .ending: progress("Ending…", cancel: false)
             case .active:
-                if sample {
-                    Label("Sample camera · No connection", systemImage: "photo")
-                        .font(.subheadline.weight(.medium))
-                } else {
-                    Text((camera.video ? "Camera on" : "Camera off") + " · " + (camera.muted ? "Muted" : "Mic on"))
-                    .font(.subheadline.weight(.medium))
-                    .accessibilityAddTraits(.updatesFrequently)
-                }
-                HStack(spacing: OFJSpace.s8) {
-                    control(camera.video ? "Stop video" : "Share camera", camera.video ? "video.slash" : "video") {
-                        if sample { camera.video.toggle() } else { camera.command("video") }
-                    }
-                    control(camera.muted ? "Unmute" : "Mute", camera.muted ? "mic.slash" : "mic") {
-                        if sample { camera.muted.toggle() } else { camera.command("mic") }
-                    }
-                    if camera.video {
-                        control("Add angle", "camera") {
-                            if let sampleImage, let data = AssistantPhotoHandoffEncoder.jpegData(for: sampleImage) {
-                                camera.frames.append(ChatDraftAttachment(data: data, mimeType: "image/jpeg", filename: "sample.jpg"))
-                            } else { camera.command("frame") }
-                        }
-                            .disabled(camera.frames.count >= AssistantImageLimits.maximumImages || waiting)
-                    }
-                    Spacer()
-                    Button("End", role: .destructive) { if sample { dismiss() } else { end() } }.buttonStyle(.glass)
-                }
-                if camera.delegation != nil && !waiting {
-                    HStack {
-                        Button("Review request (\(camera.frames.count) photos)") {
-                            request = camera.spoken
-                            reviewing = true
-                        }
-                        Spacer()
-                        Button("Skip") {
-                            if let id = camera.delegation {
-                                camera.reply("User skipped this request. Nothing was submitted.", id: id)
-                                camera.spoken = ""
-                                camera.frames = []
+                if !showsVideo { voiceRow }
+                if showsRequest { requestRow }
+                if !camera.notice.isEmpty { noticeText.padding([.horizontal, .bottom], OFJSpace.s16).padding(.top, OFJSpace.s8) }
+            case .ended: ended
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(.rect(cornerRadius: Self.radius, style: .continuous))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            if reduceTransparency {
+                shape.fill(Color(.secondarySystemBackground))
+            } else {
+                Color.clear.glassEffect(.regular, in: shape)
+            }
+        }
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : OFJMotion.composerSurfaceSpring, value: layout)
+        .sensoryFeedback(.impact(weight: .light), trigger: camera.frames.count) { $1 > $0 }
+        .sensoryFeedback(.impact(flexibility: .soft), trigger: camera.phase)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("assistant.live")
+        .onAppear {
+            bridge = AssistantLiveTurn(service: service)
+            refreshKey()
+        }
+        .onDisappear { end() }
+        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in end() }
+        .onChange(of: scene) { _, phase in if phase == .background { end() } }
+        .onChange(of: layout) { onLayoutChange() }
+        .onChange(of: camera.phase) { _, phase in
+            guard phase == .ending || phase == .ended else { return }
+            if sheet == .review { sheet = nil }
+            bridge?.close()
+            // A clean goodbye needs no extra tap.
+            if phase == .ended, camera.notice.isEmpty { dismiss() }
+        }
+        .sheet(item: $sheet, onDismiss: refreshKey) { sheet in
+            switch sheet {
+            case .review: review
+            case .key:
+                NavigationStack {
+                    SettingsHubDestination(route: .key(.openAI))
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { self.sheet = nil }.fontWeight(.semibold)
                             }
                         }
-                    }
-                } else if !camera.frames.isEmpty {
-                    Text(camera.frames.count == 1 ? "1 photo ready to review" : "\(camera.frames.count) photos ready to review").font(.footnote)
                 }
+                .environment(credentials)
+            }
+        }
+    }
+
+    // MARK: Setup and transitions
+
+    private var setup: some View {
+        VStack(alignment: .leading, spacing: OFJSpace.s12) {
+            HStack {
+                Text("Live voice").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                roundButton("Close", "xmark", action: dismiss)
+            }
+            Text("OpenAI hears you while the mic is on. The camera stays off until you turn it on. You review requests before they reach your chat. Calls are billed to your OpenAI account.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            Button { sheet = .key } label: {
+                HStack(spacing: OFJSpace.s8) {
+                    Label("OpenAI key", systemImage: "key")
+                    Spacer()
+                    Text(hasKey ? "Saved" : "Not added").foregroundStyle(.secondary)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .font(.subheadline)
+                .frame(minHeight: OFJLayout.minimumHitTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("assistant.live.key")
+            Button {
+                if hasKey { start() } else { sheet = .key }
+            } label: {
+                Label(hasKey ? "Start voice" : "Add OpenAI key", systemImage: hasKey ? "waveform" : "key")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: Self.control)
+                    .background(Color.accentColor, in: .capsule)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .disabled(service.hasActiveRun)
+            .opacity(service.hasActiveRun ? 0.5 : 1)
+            if service.hasActiveRun {
+                Text("Live can start when the current reply finishes.").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .padding(OFJSpace.s16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
-        .animation(reduceMotion ? nil : .spring(duration: 0.32), value: camera.video)
-        .onAppear { bridge = AssistantLiveTurn(service: service) }
-        .task { if !sample { await checkPairing(start: false) } }
-        .sheet(isPresented: $pairing) {
-            if let account {
-                AssistantLivePairingView(account: account, domain: $domain)
+    }
+
+    private func progress(_ title: String, cancel: Bool) -> some View {
+        HStack(spacing: OFJSpace.s12) {
+            ProgressView()
+            Text(title).font(.body.weight(.medium))
+            Spacer()
+            if cancel { roundButton("Cancel", "xmark", action: end) }
+        }
+        .padding(.leading, OFJSpace.s20)
+        .padding(.trailing, OFJSpace.s8)
+        .frame(minHeight: 64)
+    }
+
+    private var ended: some View {
+        HStack(spacing: OFJSpace.s12) {
+            noticeText
+            Spacer(minLength: 0)
+            roundButton("Close", "xmark", action: dismiss)
+        }
+        .padding(.leading, OFJSpace.s20)
+        .padding(.trailing, OFJSpace.s8)
+        .padding(.vertical, OFJSpace.s8)
+        .frame(minHeight: 64)
+    }
+
+    private var noticeText: some View {
+        Text(camera.notice)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: Viewfinder
+
+    private var viewfinder: some View {
+        ZStack {
+            if let sampleImage {
+                Image(uiImage: sampleImage).resizable().scaledToFill()
+            } else {
+                AssistantLivePreview(camera: camera)
             }
         }
-        .onDisappear { end() }
-        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in pairing = false; end() }
-        .onChange(of: scene) { _, phase in if phase == .background { end() } }
-        .onChange(of: camera.phase) { _, phase in
-            if phase == .ending || phase == .ended { reviewing = false; bridge?.close() }
+        .frame(maxWidth: .infinity)
+        .frame(height: showsVideo ? viewfinderHeight : 0)
+        .clipped()
+        .accessibilityHidden(true)
+        .overlay {
+            Color.white.opacity(flash ? 0.7 : 0).allowsHitTesting(false).accessibilityHidden(true)
         }
-        .sheet(isPresented: $reviewing) {
-            NavigationStack {
-                Form {
-                    Section {
-                        TextField("Request", text: $request, axis: .vertical)
-                    } footer: {
-                        Text("These are earlier snapshots. Only the text and photos you submit are saved in chat. Your Assistant provider receives them and OpenAI receives the reply for speech. Changes still need approval.")
+        .overlay(alignment: .bottom) {
+            if showsVideo {
+                videoControls
+                    .background(alignment: .bottom) {
+                        LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 130)
+                            .allowsHitTesting(false)
                     }
-                    ForEach(camera.frames) { frame in
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if showsVideo {
+                HStack(spacing: OFJSpace.s6) {
+                    Circle().fill(.red).frame(width: 8, height: 8).accessibilityHidden(true)
+                    status
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, OFJSpace.s12)
+                .padding(.vertical, OFJSpace.s6)
+                .background(.black.opacity(0.52), in: .capsule)
+                .padding(OFJSpace.s12)
+                .transition(.opacity)
+            }
+        }
+        .clipShape(.rect(cornerRadius: showsVideo ? Self.radius : 0, style: .continuous))
+    }
+
+    private var videoControls: some View {
+        HStack(spacing: 0) {
+            overlayButton("Stop video", "video.slash.fill", action: toggleVideo)
+            Spacer(minLength: OFJSpace.s4)
+            overlayButton(camera.muted ? "Unmute" : "Mute", camera.muted ? "mic.slash.fill" : "mic.fill",
+                          inverted: camera.muted, action: toggleMute)
+            Spacer(minLength: OFJSpace.s4)
+            Button(action: capture) {
+                Circle()
+                    .fill(.white.opacity(0.94))
+                    .frame(width: 65, height: 65)
+                    .overlay { Circle().strokeBorder(.white.opacity(0.55), lineWidth: 5) }
+                    .overlay { Circle().inset(by: 5).strokeBorder(.black.opacity(0.25), lineWidth: 1.5) }
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .disabled(atPhotoLimit || waiting)
+            .opacity(atPhotoLimit || waiting ? 0.5 : 1)
+            .accessibilityLabel("Add photo")
+            .accessibilityHint(atPhotoLimit ? "Photo limit reached" : "Keeps this view for your next request")
+            Spacer(minLength: OFJSpace.s4)
+            ZStack {
+                Color.clear
+                photoStack
+            }
+            .frame(width: Self.control, height: Self.control)
+            Spacer(minLength: OFJSpace.s4)
+            endButton
+        }
+        .padding(.horizontal, OFJSpace.s14)
+        .padding(.bottom, OFJSpace.s14)
+    }
+
+    @ViewBuilder
+    private var photoStack: some View {
+        if let last = camera.frames.last, let image = UIImage(data: last.data) {
+            Button(action: openReview) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: Self.control, height: Self.control)
+                    .clipShape(.rect(cornerRadius: OFJRadius.control, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: OFJRadius.control, style: .continuous)
+                            .strokeBorder(.white, lineWidth: 2)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        Text(camera.frames.count, format: .number)
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .frame(minWidth: 21, minHeight: 21)
+                            .background(Color.accentColor, in: .capsule)
+                            .offset(x: 8, y: -8)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(camera.frames.count == 1 ? "Review 1 photo" : "Review \(camera.frames.count) photos")
+            .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+        }
+    }
+
+    // MARK: Voice row
+
+    private var voiceRow: some View {
+        HStack(spacing: OFJSpace.s8) {
+            Image(systemName: "waveform")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(camera.muted ? Color.secondary : Color.accentColor)
+                .symbolEffect(.variableColor.iterative, isActive: !camera.muted && !reduceMotion)
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Live").font(.body.weight(.semibold))
+                status.font(.footnote).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            if !camera.frames.isEmpty { photoStack.padding(.trailing, OFJSpace.s4) }
+            roundButton("Share camera", "video", action: toggleVideo)
+            roundButton(camera.muted ? "Unmute" : "Mute", camera.muted ? "mic.slash.fill" : "mic", action: toggleMute)
+            endButton
+        }
+        .padding(.leading, OFJSpace.s14)
+        .padding([.trailing, .vertical], OFJSpace.s8)
+        .frame(minHeight: 64)
+    }
+
+    private var status: some View {
+        TimelineView(.periodic(from: camera.startedAt ?? .now, by: 1)) { timeline in
+            let seconds = max(0, Int(timeline.date.timeIntervalSince(camera.startedAt ?? timeline.date)))
+            Text(statusText(String(format: "%d:%02d", seconds / 60, seconds % 60)))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+
+    private func statusText(_ elapsed: String) -> String {
+        guard camera.steady else { return "Reconnecting…" }
+        return elapsed + " · " + (camera.muted ? "Muted" : "Mic on")
+    }
+
+    // MARK: Request
+
+    private var requestRow: some View {
+        HStack(spacing: OFJSpace.s12) {
+            if waiting {
+                ProgressView()
+                Text(service.pendingPermission == nil ? "Working on it…" : "Approve this in the chat")
+                    .font(.body)
+                Spacer(minLength: 0)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Live needs your OK").font(.footnote).foregroundStyle(.secondary)
+                    Text(requestPreview).lineLimit(1).truncationMode(.head)
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                roundButton("Skip request", "xmark", action: skip)
+                Button(action: openReview) {
+                    Text("Review")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, OFJSpace.s20)
+                        .frame(minHeight: Self.control)
+                        .background(Color.accentColor, in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("assistant.live.review")
+            }
+        }
+        .padding(.leading, OFJSpace.s20)
+        .padding(.trailing, OFJSpace.s8)
+        .padding(.vertical, OFJSpace.s8)
+        .frame(minHeight: 64)
+        .transition(.opacity)
+    }
+
+    private var requestPreview: String {
+        let text = (edited ?? camera.spoken).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "Add what you’d like to do" : text
+    }
+
+    private var canSend: Bool {
+        camera.delegation != nil && !waiting && !service.hasActiveRun
+            && !request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var review: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What would you like to do?", text: $request, axis: .vertical)
+                        .lineLimit(2...8)
+                        .ofjEditableField()
+                        .accessibilityIdentifier("assistant.live.request")
+                } header: {
+                    Text("Request")
+                } footer: {
+                    if camera.delegation == nil {
+                        Text("Ask Live to do something with these photos, then send it from here.")
+                    } else if service.hasActiveRun {
+                        Text("You can send this when the current reply finishes.")
+                    }
+                }
+                Section {
+                    if camera.frames.isEmpty {
+                        Text("No photos").foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(camera.frames.enumerated()), id: \.element.id) { index, frame in
                         if let image = UIImage(data: frame.data) {
-                            Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 150)
-                                .swipeActions {
-                                    Button("Remove", role: .destructive) { camera.frames.removeAll { $0.id == frame.id } }
+                            HStack(spacing: OFJSpace.s12) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 96, height: 96)
+                                    .clipShape(.rect(cornerRadius: AssistantMotionComposerMetrics.tileRadius, style: .continuous))
+                                    .accessibilityLabel("Photo \(index + 1)")
+                                Spacer()
+                                Button("Remove photo \(index + 1)", systemImage: "trash", role: .destructive) {
+                                    remove(frame.id)
                                 }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .frame(minWidth: OFJLayout.minimumHitTarget, minHeight: OFJLayout.minimumHitTarget)
+                            }
+                            .swipeActions { Button("Remove", role: .destructive) { remove(frame.id) } }
                         }
                     }
+                } header: {
+                    Text("Photos")
+                } footer: {
+                    Text("\(service.providerDisplayName) gets this text and these photos, and they’re saved in your chat. OpenAI gets the reply so it can read it aloud. Changes still need your approval.")
                 }
-                .navigationTitle("Review request")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Back") { reviewing = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Send") { submit() }
-                            .disabled(request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.hasActiveRun)
-                    }
+            }
+            .navigationTitle("Review")
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: request) { _, text in edited = text }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Back") { sheet = nil } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send", action: submit).fontWeight(.semibold).disabled(!canSend)
                 }
             }
         }
     }
 
-    private func control(_ label: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).frame(width: 44, height: 44) }
-            .buttonStyle(.glass).accessibilityLabel(label)
+    // MARK: Controls
+
+    private var endButton: some View {
+        Button { end() } label: {
+            Image(systemName: "phone.down.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: Self.control, height: Self.control)
+                .background(.red, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("End")
+        .accessibilityHint("Ends the Live call")
     }
 
-    private func checkPairing(start: Bool) async {
-        defer { checking = false }
-        guard let owner = try? await service.memoryStore?.owner(), !owner.isEmpty else {
-            camera.notice = "Live requires an available iCloud account."
-            return
+    /// A control on the card's own surface. Quiet fill, not glass on glass.
+    private func roundButton(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: Self.control, height: Self.control)
+                .background(Color.primary.opacity(0.07), in: .circle)
+                .contentShape(.circle)
         }
-        guard !Task.isCancelled, camera.phase == .idle else { return }
-        let key = AssistantLiveRelay.account(owner)
-        let relay = AssistantLiveRelay.load(key)
-        if start {
-            guard account == key, let relay, domain == relay.endpoint.host, !service.hasActiveRun else {
-                end()
-                return
-            }
-            camera.start(relay)
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func overlayButton(_ label: String, _ symbol: String, inverted: Bool = false,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(inverted ? .black : .white)
+                .frame(width: Self.control, height: Self.control)
+                .background(inverted ? Color.white : Color.black.opacity(0.45), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: Actions
+
+    private var atPhotoLimit: Bool { camera.frames.count >= AssistantImageLimits.maximumImages }
+
+    private func refreshKey() {
+        credentials.refresh()
+        hasKey = sample || AssistantLiveConnection.saved() != nil
+    }
+
+    private func start() {
+        guard camera.phase == .idle, !service.hasActiveRun else { return }
+        if sample {
+            camera.phase = .connecting
+            camera.receive([:], type: "session.started")
+        } else if let connection = AssistantLiveConnection.saved() {
+            camera.start(connection)
         } else {
-            account = key
-            domain = relay?.endpoint.host
+            refreshKey()
         }
     }
 
     private func end() {
-        pairing = false
+        sheet = nil
         bridge?.close()
-        camera.end()
+        if sample, camera.phase == .active { camera.receive([:], type: "session.closed") } else { camera.end() }
+    }
+
+    private func toggleVideo() {
+        if sample { camera.video.toggle() } else { camera.command("video") }
+    }
+
+    private func toggleMute() {
+        if sample { camera.muted.toggle() } else { camera.command("mic") }
+    }
+
+    private func capture() {
+        guard !atPhotoLimit, !waiting else { return }
+        if !reduceMotion {
+            withAnimation(.easeOut(duration: 0.04)) { flash = true }
+            withAnimation(.easeIn(duration: 0.16).delay(0.04)) { flash = false }
+        }
+        guard let sampleImage else { return camera.command("frame") }
+        guard let data = AssistantPhotoHandoffEncoder.jpegData(for: sampleImage) else { return }
+        withAnimation(reduceMotion ? nil : OFJMotion.quickSpring) {
+            camera.frames.append(ChatDraftAttachment(data: data, mimeType: "image/jpeg", filename: "sample.jpg"))
+        }
+        if camera.delegation == nil {
+            camera.receive(["delta": "Log one serving of this"], type: "session.input_transcript.delta")
+            camera.receive(["delegation": ["id": UUID().uuidString, "target": "client"]], type: "session.delegation.created")
+        }
+    }
+
+    private func openReview() {
+        request = edited ?? camera.spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+        sheet = .review
+    }
+
+    private func remove(_ id: UUID) { camera.frames.removeAll { $0.id == id } }
+
+    private func skip() {
+        guard let id = camera.delegation else { return }
+        camera.reply("User skipped this request. Nothing was submitted.", id: id)
+        camera.clearRequest()
+        edited = nil
     }
 
     private func submit() {
-        guard let id = camera.delegation, let bridge, camera.phase == .active, !waiting else { return }
+        guard let id = camera.delegation, let bridge, camera.phase == .active, canSend else { return }
+        sheet = nil
+        guard !sample else {
+            camera.clearRequest()
+            edited = nil
+            return
+        }
         let text = request
         let images = camera.frames
         let destination = thread()
-        camera.frames = []
-        camera.spoken = ""
         waiting = true
-        reviewing = false
+        camera.notice = ""
         Task {
+            var accepted = false
             defer { waiting = false }
             do {
-                let answer = try await bridge.submit(id: id, reviewedText: text, images: images, thread: destination)
+                let answer = try await bridge.submit(id: id, reviewedText: text, images: images, thread: destination) {
+                    accepted = true
+                    camera.spoken = ""
+                    camera.frames = []
+                    edited = nil
+                }
                 camera.reply(answer, id: id)
             } catch {
-                camera.reply("The request was not confirmed. Check chat before retrying.", id: id)
-            }
-        }
-    }
-}
-private struct AssistantLivePairingView: View {
-    let account: String
-    @Binding var domain: String?
-    @State private var host = ""
-    @State private var token = ""
-    @State private var failed = false
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("relay.example.com", text: $host)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Pairing token", text: $token)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                } header: {
-                    Text("Private HTTPS relay")
-                } footer: {
-                    Text("Use a server you control. It receives connection details and chooses the media destination. Enter only its ofj_live_ token. Keep your OpenAI key on your server. Pairing stays on this device.")
-                }
-                if let domain {
-                    Button("Forget " + domain, role: .destructive) {
-                        if KeychainService.delete(for: account) {
-                            self.domain = nil
-                            dismiss()
-                        } else { failed = true }
-                    }
-                }
-                if failed { Text("Couldn’t update Keychain. Reopen Live before retrying.") }
-            }
-            .navigationTitle("Live relay")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard let relay = AssistantLiveRelay(domain: host, token: token) else { return }
-                        if relay.save(account) {
-                            domain = relay.endpoint.host
-                            dismiss()
-                        } else { failed = true }
-                    }
-                    .disabled(AssistantLiveRelay(domain: host, token: token) == nil)
+                if accepted {
+                    camera.reply("The request was not confirmed. Check chat before retrying.", id: id)
+                } else if camera.phase == .active {
+                    camera.notice = "That didn’t send. Your text and photos are still here."
                 }
             }
-            .onAppear { host = domain ?? "" }
-            .onDisappear { token = "" }
         }
     }
 }

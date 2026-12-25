@@ -43,6 +43,21 @@ struct AssistantLiveTurnTests {
         ])
     }
 
+    @Test func onlyAnAcceptedRequestReleasesTheDraft() async throws {
+        let harness = try ChatTestHarness()
+        let live = AssistantLiveTurn(service: harness.service)
+        let thread = harness.makeThread()
+        var accepted = 0
+        await #expect(throws: AssistantLiveTurn.Failure.rejected) {
+            try await live.submit(id: "same", reviewedText: "  ", images: [], thread: thread) { accepted += 1 }
+        }
+        #expect(accepted == 0)
+        harness.proxy.enqueue(ChatModelTurn(text: "Done."))
+        _ = try await live.submit(id: "same", reviewedText: "How am I doing?", images: [], thread: thread) { accepted += 1 }
+        #expect(accepted == 1)
+        #expect(thread.safeMessages.first { $0.role == .user }?.text == "How am I doing?")
+    }
+
     @Test func endingDuringApprovalCannotCommitAWrite() async throws {
         let harness = try ChatTestHarness(automaticallyDecidesPermissions: false)
         let live = AssistantLiveTurn(service: harness.service)

@@ -5,6 +5,18 @@ import Testing
 
 @MainActor
 struct AssistantMemoryTests {
+    @Test func suggestionsToleratePackagingAndReportNothingFound() async throws {
+        let fenced = "```json\n{\"topic\":\"Units\",\"preference\":\"Grams first\"}\n```"
+        #expect(AssistantPreference(suggestion: fenced) == AssistantPreference(topic: "Units", preference: "Grams first"))
+        #expect(AssistantPreference(suggestion: "No preference here") == nil)
+        let harness = try ChatTestHarness()
+        harness.service.memoryStore = AssistantMemory(root: URL.temporaryDirectory, owner: { "one" })
+        harness.proxy.enqueue(ChatModelTurn(text: "{}"))
+        await #expect(throws: AssistantMemory.Failure.nothingFound) {
+            try await harness.service.proposePreference(from: "I had toast", topics: [])
+        }
+    }
+
     @Test func reviewedPreferenceSurvivesRelaunchAndIsScoped() async throws {
         let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

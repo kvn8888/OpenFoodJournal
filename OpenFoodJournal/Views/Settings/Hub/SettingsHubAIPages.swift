@@ -535,9 +535,17 @@ struct SettingsHubKeyPage: View {
         self.credential = credential
     }
 
+    private var liveFeature: [String] {
+        #if DEBUG || PREVIEW
+        credential == .openAI ? ["Live"] : []
+        #else
+        []
+        #endif
+    }
+
     var body: some View {
         let saved = credentials.isSaved(credential)
-        let features = choices.usage.features(using: credential)
+        let features = choices.usage.features(using: credential) + liveFeature
         SettingsHubPage(title: "\(credential.displayName) Key") {
             SettingsHubModule(
                 footer: features.isEmpty
