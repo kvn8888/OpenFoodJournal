@@ -463,7 +463,7 @@ struct SettingsHubSearchEntry: Identifiable, Equatable {
 /// About 20 indexed settings, matched when every typed word appears in the
 /// title, breadcrumb, or keywords (case-insensitive).
 enum SettingsHubSearchIndex {
-    static func entries(in environment: OFJBuildEnvironment = .current, collection: FoodCollectionName = .savedFoods) -> [SettingsHubSearchEntry] {
+    static func entries(in environment: OFJBuildEnvironment = .current, collection: FoodCollectionName = .savedFoods, isPad: Bool = UIDevice.current.userInterfaceIdiom == .pad) -> [SettingsHubSearchEntry] {
         var entries: [SettingsHubSearchEntry] = [
             .init(icon: .appearance, title: "Accent color", crumb: "Appearance", route: .appearance, keywords: "color theme blue orange green purple tint"),
             .init(icon: .journal, title: "Journal background gradient", crumb: "Appearance", route: .journalBackground, keywords: "color colour gradient glow background tint calorie state below near met over strength intensity theme ring weight loss"),
@@ -493,6 +493,9 @@ enum SettingsHubSearchIndex {
         entries.append(.init(icon: .integrations, title: "Open Food Facts", crumb: "Health & connections", route: .connections, keywords: "contribute upload barcode off"))
         #endif
         if environment != .release {
+            if isPad {
+                entries.append(.init(icon: .journal, title: "iPad Journal design", crumb: "Experiments", route: .experiments, keywords: "experiment experimental focus table by meal by size side cards layout macro"))
+            }
             entries.append(.init(icon: .journal, title: "Calendar style", crumb: "Experiments", route: .experiments, keywords: "experiment experimental journal week strip pills classic design"))
             entries.append(.init(icon: .buildEnvironment, title: "Build environment", crumb: "Settings", route: .environment, keywords: "bundle icloud preview debug uat container"))
         }
@@ -508,10 +511,10 @@ enum SettingsHubSearchIndex {
         return entries
     }
 
-    static func results(for query: String, in environment: OFJBuildEnvironment = .current, collection: FoodCollectionName = .savedFoods) -> [SettingsHubSearchEntry] {
+    static func results(for query: String, in environment: OFJBuildEnvironment = .current, collection: FoodCollectionName = .savedFoods, isPad: Bool = UIDevice.current.userInterfaceIdiom == .pad) -> [SettingsHubSearchEntry] {
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         guard !terms.isEmpty else { return [] }
-        return entries(in: environment, collection: collection).filter { entry in
+        return entries(in: environment, collection: collection, isPad: isPad).filter { entry in
             let haystack = "\(entry.title) \(entry.crumb) \(entry.keywords)".lowercased()
             return terms.allSatisfy { haystack.contains($0) }
         }

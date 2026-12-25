@@ -584,6 +584,17 @@ Use the `FoodCollectionName` environment for collection and navigation labels (d
 
 On iPad, use the approved day-overview layout: meals and daily targets share wide windows, with stacked goal tiles in medium windows. Keep selection and unsaved edits across rotation. Assistant measures the window independently of device type. With a short-to-long side ratio of at least 0.63, it uses the iPad Chats list. At 600 available points or more the column stays beside the transcript; on a narrower canvas the history button or edge swipe opens the same list as a drawer. Elongated phone windows keep their existing history UI. The composer and send-time peek stay available in either layout. Saved Foods detail uses the same secondary “(on shelf)” suffix as the list.
 
+### Experimental iPad Journal designs
+
+The day-overview layout stays the default. Focus and Table are owner-requested experiments (2026-12-25) in Settings → Experiments, Preview and Debug only.
+
+- **Shared**: full date beside the week strip, then a row of macro cards (ring, label, "47 g left"). Only the selected card has a surface. The chosen nutrient tints the page and sets the amount under every food.
+- **Focus**: large gauge, one factual headline, half-hour bars for when food was eaten, and the day's food list.
+- **Table**: large food pictures with no boxes. By meal uses one picture size for the whole day. By size scales picture *area* with the chosen nutrient and always says so in text. Side cards keeps the macro cards in place while meals scroll.
+- Food stands on a shared line (`VerticalAlignment.foodBase`); names hang below it. Cutouts render uncropped, pictures with a background stay round, then the food's emoji, then a plain symbol.
+- An empty meal is a plate that says "Add dinner" and logs to that meal.
+- Sentences state amounts only and never judge intake. Do not reuse the rejected bento card grid.
+
 The native Assistant text view applies focus when the request changes. Begin/end editing callbacks acknowledge UIKit focus changes, including transcript taps after saving selected text as a prompt.
 
 On the Instructions page, one switch enables independent Assistant instructions and Food icon style editors. Each has a matching read-only default disclosure and can start from its own default. Restore Default clears both after confirmation.

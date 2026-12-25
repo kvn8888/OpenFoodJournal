@@ -46,6 +46,7 @@ struct LogFoodSheet: View {
     @Environment(OFJToastCenter.self) private var toastCenter
     @Environment(AppNavigationRouter.self) private var navigation
     @Environment(\.closeFoodBrowsersForAssistant) private var closeFoodBrowsersForAssistant
+    @Environment(\.preferredMealType) private var preferredMealType
     @Environment(\.foodCollectionName) private var foodCollectionName
     @State private var toastAnchor = UUID()
     @State private var isEditing: Bool
@@ -531,7 +532,7 @@ struct LogFoodSheet: View {
         )
     }
 
-    private var mealTypeForLog: MealType { selectedMealType ?? mealTimeSettings.mealType(for: entryDate) }
+    private var mealTypeForLog: MealType { selectedMealType ?? preferredMealType ?? mealTimeSettings.mealType(for: entryDate) }
 
     // Keep the glass surface mounted as the two mode-specific controls swap.
     // Its position and size travel with the other cards in the shared layout.

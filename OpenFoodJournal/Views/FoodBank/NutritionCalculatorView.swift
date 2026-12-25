@@ -296,6 +296,7 @@ struct NutritionCalculatorBuildView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(MealTimeSettings.self) private var mealTimeSettings
+    @Environment(\.preferredMealType) private var preferredMealType
 
     @Bindable var calculator: SavedFood
     let logDate: Date
@@ -587,12 +588,12 @@ struct NutritionCalculatorBuildView: View {
     }
 
     private var mealTypeForLog: MealType {
-        mealTypeWasEdited ? mealType : mealTimeSettings.mealType()
+        mealTypeWasEdited ? mealType : preferredMealType ?? mealTimeSettings.mealType()
     }
 
     private func applyDefaultMealTypeIfNeeded() {
         guard !didApplyDefaultMealType else { return }
-        mealType = mealTimeSettings.mealType()
+        mealType = preferredMealType ?? mealTimeSettings.mealType()
         didApplyDefaultMealType = true
     }
 

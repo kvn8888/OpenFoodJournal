@@ -27,6 +27,10 @@ struct DailyLogView: View {
     // and which meal was just jumped to from that breakdown.
     @State private var focusedNutrientID = MacroNutrientID.protein.rawValue
     @State private var highlightedMeal: MealType?
+    // Settings → Experiments (Preview and Debug, iPad only).
+    @AppStorage(JournalPadDesign.storageKey) private var storedPadDesign = JournalPadDesign.current.rawValue
+    @AppStorage(JournalTableArrangement.storageKey) private var storedArrangement = JournalTableArrangement.byMeal.rawValue
+    @State private var padNutrientID = MacroNutrientID.calories.rawValue
 
     init() {
         _journalLogs = Query(JournalDayData.fetchDescriptor(referenceDate: AppPresentationDate.now))
@@ -55,10 +59,14 @@ struct DailyLogView: View {
 
         NavigationStack {
             OFJTabletLayoutReader { layout, _ in
+                // iPhone and narrow iPad windows always keep the iPhone Journal.
+                let padDesign = layout.isTablet ? JournalPadDesign.resolved(stored: storedPadDesign) : .current
                 ZStack(alignment: .bottom) {
                     JournalCalorieBackground(progress: selectedCalorieProgress)
 
                     switch layout {
+                    case .stacked where padDesign != .current, .split where padDesign != .current:
+                        experimentalJournal(padDesign, log: log, totals: totals, progressByDate: progressByDate)
                     case .compact:
                         phoneJournal(log: log, totals: totals, progressByDate: progressByDate)
                         radialMenu
@@ -74,13 +82,17 @@ struct DailyLogView: View {
                         // iPad: a labeled, keyboard-reachable Add menu complements
                         // the radial button, which stays the touch accelerator.
                         ToolbarItem(id: "journal.add-menu", placement: .topBarTrailing) {
-                            addMenu
+                            // The experimental designs have no radial button, so
+                            // the toolbar says what + does.
+                            addMenu(showsTitle: padDesign != .current)
                         }
                     }
                 }
+                .navigationTitle(selectedMonthAndYear)
+                // The experimental designs draw the full date beside the week strip.
+                .navigationBarTitleDisplayMode(padDesign == .current ? .large : .inline)
+                .toolbar(removing: padDesign == .current ? nil : .title)
             }
-            .navigationTitle(selectedMonthAndYear)
-            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if !isShowingToday {
                     ToolbarItem(id: "journal.today", placement: .topBarTrailing) {
@@ -137,6 +149,10 @@ struct DailyLogView: View {
             case .foodBank:
                 FoodBankView(logDate: selectedDate)
                     .environment(\.closeFoodBrowsersForAssistant, { presentedSheet = nil })
+            case .foodBankForMeal(let meal):
+                FoodBankView(logDate: selectedDate)
+                    .environment(\.closeFoodBrowsersForAssistant, { presentedSheet = nil })
+                    .environment(\.preferredMealType, meal)
             case .containers:
                 ContainerListView(logDate: selectedDate)
             case .logSuggestion(let food, let recommendation):
@@ -307,6 +323,35 @@ struct DailyLogView: View {
         .padding(.trailing, OFJTabletMetrics.columnGutter)
     }
 
+    /// Focus or Table, from Settings → Experiments.
+    private func experimentalJournal(
+        _ design: JournalPadDesign,
+        log: DailyLog?,
+        totals: JournalDayTotals,
+        progressByDate: [Date: Double]
+    ) -> some View {
+        JournalPadView(
+            design: design,
+            arrangement: .resolved(stored: storedArrangement),
+            selectedDate: $selectedDate,
+            nutrientID: $padNutrientID,
+            log: log,
+            totals: totals,
+            progressByDate: progressByDate,
+            actions: JournalPadActions(
+                edit: { entry in
+                    selectedEntry = entry
+                    presentedSheet = .editEntry(entry)
+                },
+                delete: { entry in withAnimation(OFJMotion.standardSpring) { deleteEntry(entry) } },
+                add: { meal in presentedSheet = .foodBankForMeal(meal) },
+                logSuggestion: { food, recommendation in
+                    presentedSheet = .logSuggestion(food, recommendation)
+                }
+            )
+        )
+    }
+
     private func calendarRow(progressByDate: [Date: Double]) -> some View {
         WeeklyCalendarStrip(
             selectedDate: $selectedDate,
@@ -402,7 +447,7 @@ struct DailyLogView: View {
         ])
     }
 
-    private var addMenu: some View {
+    private func addMenu(showsTitle: Bool) -> some View {
         Menu {
             Button {
                 scanDate = selectedDate
@@ -423,7 +468,15 @@ struct DailyLogView: View {
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
         } label: {
-            Label("Add", systemImage: "plus")
+            if showsTitle {
+                HStack(spacing: OFJSpace.s6) {
+                    Image(systemName: "plus")
+                    Text("Add food")
+                }
+                .padding(.horizontal, OFJSpace.s4)
+            } else {
+                Label("Add", systemImage: "plus")
+            }
         }
         .accessibilityIdentifier("journal.add-menu")
     }
@@ -502,6 +555,7 @@ enum DailyLogSheet: Identifiable {
     case manualEntry
     case editEntry(NutritionEntry)
     case foodBank
+    case foodBankForMeal(MealType)
     case containers
     case logSuggestion(SavedFood, ShelfRecommendation)
 
@@ -511,6 +565,7 @@ enum DailyLogSheet: Identifiable {
         case .manualEntry: "manualEntry"
         case .editEntry(let e): "edit-\(e.id)"
         case .foodBank: "foodBank"
+        case .foodBankForMeal(let meal): "foodBank-\(meal.rawValue)"
         case .containers: "containers"
         case .logSuggestion(let food, _): "shelf-\(food.id)"
         }

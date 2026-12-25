@@ -81,38 +81,88 @@ private struct PreviewSampleJournalModule: View {
 /// Release ignores them.
 struct SettingsHubExperimentsPage: View {
     @AppStorage(JournalCalendarStyle.storageKey) private var storedStyle = JournalCalendarStyle.classic.rawValue
+    @AppStorage(JournalPadDesign.storageKey) private var storedDesign = JournalPadDesign.current.rawValue
+    @AppStorage(JournalTableArrangement.storageKey) private var storedArrangement = JournalTableArrangement.byMeal.rawValue
 
     var body: some View {
         SettingsHubPage(title: "Experiments") {
+            // Both choices are stored on this device, so they only appear where they work.
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let design = JournalPadDesign.resolved(stored: storedDesign)
+                SettingsHubModule(
+                    "iPad Journal",
+                    footer: "Changes Journal on this iPad. Narrow windows keep the iPhone design.",
+                    iconRows: false
+                ) {
+                    ForEach(JournalPadDesign.allCases) { option in
+                        choice(
+                            option.title, detail: option.detail, selected: design == option,
+                            identifier: "settings.experiments.journal.\(option.rawValue)"
+                        ) { storedDesign = option.rawValue }
+                    }
+                }
+                if design == .table {
+                    let arrangement = JournalTableArrangement.resolved(stored: storedArrangement)
+                    SettingsHubModule("Table layout", iconRows: false) {
+                        ForEach(JournalTableArrangement.allCases) { option in
+                            choice(
+                                option.title, detail: option.detail, selected: arrangement == option,
+                                identifier: "settings.experiments.table.\(option.rawValue)"
+                            ) { storedArrangement = option.rawValue }
+                        }
+                    }
+                }
+            }
             SettingsHubModule(
                 "Journal calendar",
                 footer: "Changes the week strip at the top of Journal on this device. Classic is the App Store design.",
                 iconRows: false
             ) {
                 ForEach(JournalCalendarStyle.allCases) { style in
-                    let selected = JournalCalendarStyle.resolved(stored: storedStyle) == style
-                    Button { storedStyle = style.rawValue } label: {
-                        HStack(spacing: SettingsHubMetrics.rowSpacing) {
-                            Text(style.title)
-                                .font(.body)
-                                .foregroundStyle(SettingsHubColor.primaryText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            JournalCalendarStyleSample(style: style)
-                                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                                .padding(.vertical, 10)
-                            SettingsHubIconView(.check, scale: 20 / 22)
-                                .foregroundStyle(.tint)
-                                .opacity(selected ? 1 : 0)
-                        }
-                        .settingsHubRowFrame()
+                    choice(
+                        style.title, selected: JournalCalendarStyle.resolved(stored: storedStyle) == style,
+                        identifier: "settings.experiments.calendar.\(style.rawValue)",
+                        action: { storedStyle = style.rawValue }
+                    ) {
+                        JournalCalendarStyleSample(style: style)
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                            .padding(.vertical, 10)
                     }
-                    .buttonStyle(SettingsHubRowButtonStyle())
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(selected ? [.isSelected] : [])
-                    .accessibilityIdentifier("settings.experiments.calendar.\(style.rawValue)")
                 }
             }
         }
+    }
+
+    private func choice(
+        _ title: String, detail: String? = nil, selected: Bool, identifier: String,
+        action: @escaping () -> Void, @ViewBuilder sample: () -> some View = { EmptyView() }
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: SettingsHubMetrics.rowSpacing) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(SettingsHubColor.primaryText)
+                    if let detail {
+                        Text(detail)
+                            .font(.subheadline)
+                            .foregroundStyle(SettingsHubColor.secondaryText)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, detail == nil ? 0 : 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                sample()
+                SettingsHubIconView(.check, scale: 20 / 22)
+                    .foregroundStyle(.tint)
+                    .opacity(selected ? 1 : 0)
+            }
+            .settingsHubRowFrame()
+        }
+        .buttonStyle(SettingsHubRowButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier(identifier)
     }
 }
 

@@ -144,6 +144,9 @@ struct SettingsHubTests {
         #expect(JournalCalendarStyle.resolved(stored: "pills", in: .preview) == .pills)
         #expect(JournalCalendarStyle.resolved(stored: "pills", in: .release) == .classic)
         #expect(SettingsHubSearchIndex.results(for: "bundle", in: .debug).map(\.route) == [.environment])
+        #expect(SettingsHubSearchIndex.results(for: "ipad journal table", in: .preview, isPad: true).map(\.route) == [.experiments])
+        #expect(SettingsHubSearchIndex.results(for: "ipad journal table", in: .preview, isPad: false).isEmpty)
+        #expect(SettingsHubSearchIndex.results(for: "ipad journal table", in: .release, isPad: true).isEmpty)
     }
 
     // MARK: Formatting and assets
