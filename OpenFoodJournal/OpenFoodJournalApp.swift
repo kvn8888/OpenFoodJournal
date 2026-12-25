@@ -237,9 +237,9 @@ struct MacrosApp: App {
 
         if !isTest && !container.configurations.contains(where: { $0.isStoredInMemoryOnly }) {
             let root = URL.cachesDirectory.appendingPathComponent("AssistantPhotos", isDirectory: true)
-            #if DEBUG
+            #if DEBUG || PREVIEW
             let cloud = AssistantPhotoCloud(identifier: Self.cloudKitContainerIdentifier)
-            _chatService.wrappedValue.memory = AssistantMemory(
+            _chatService.wrappedValue.memoryStore = AssistantMemory(
                 root: URL.applicationSupportDirectory.appendingPathComponent("ReviewedPreferences"),
                 owner: { try await cloud.owner() }
             )
@@ -252,6 +252,13 @@ struct MacrosApp: App {
         }
 
         #if DEBUG
+        if ProcessInfo.processInfo.environment["OFJ_SCREENSHOT_MODE"] == "1",
+           ProcessInfo.processInfo.environment["OFJ_MEMORY_FIXTURE"] == "1" {
+            _chatService.wrappedValue.memoryStore = AssistantMemory(
+                root: URL.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                owner: { "fixture" }
+            )
+        }
         if AssistantPhotoStorageFixture.isRequested {
             let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             let fixtureStore = AssistantPhotoStore(
