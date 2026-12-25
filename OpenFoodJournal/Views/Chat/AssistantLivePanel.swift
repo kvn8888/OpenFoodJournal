@@ -248,7 +248,12 @@ struct AssistantLivePanel: View {
 
     private var videoControls: some View {
         HStack(spacing: 0) {
-            overlayButton("Stop video", "video.slash.fill", action: toggleVideo)
+            // Photos sit at the leading edge, where the Camera app keeps them.
+            ZStack {
+                if camera.frames.isEmpty { emptyPhotoSlot }
+                photoStack
+            }
+            .frame(width: Self.control, height: Self.control)
             Spacer(minLength: OFJSpace.s4)
             overlayButton(camera.muted ? "Unmute" : "Mute", camera.muted ? "mic.slash.fill" : "mic.fill",
                           inverted: camera.muted, action: toggleMute)
@@ -267,16 +272,22 @@ struct AssistantLivePanel: View {
             .accessibilityLabel("Add photo")
             .accessibilityHint(atPhotoLimit ? "Photo limit reached" : "Keeps this view for your next request")
             Spacer(minLength: OFJSpace.s4)
-            ZStack {
-                Color.clear
-                photoStack
-            }
-            .frame(width: Self.control, height: Self.control)
+            overlayButton("Stop video", "video.slash.fill", action: toggleVideo)
             Spacer(minLength: OFJSpace.s4)
             endButton
         }
         .padding(.horizontal, OFJSpace.s14)
         .padding(.bottom, OFJSpace.s14)
+    }
+
+    /// Holds the thumbnail's place so nothing shifts when the first photo lands.
+    private var emptyPhotoSlot: some View {
+        RoundedRectangle(cornerRadius: OFJRadius.control, style: .continuous)
+            .strokeBorder(.white.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+            .overlay {
+                Image(systemName: "photo").font(.body).foregroundStyle(.white.opacity(0.6))
+            }
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
