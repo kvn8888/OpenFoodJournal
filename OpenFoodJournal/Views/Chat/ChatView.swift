@@ -1095,7 +1095,7 @@ struct ChatView: View {
             ContentUnavailableView {
                 Label("Ask the Assistant", systemImage: "sparkles")
             } description: {
-                Text("It can read your journal, log foods with your approval, search the web, and build nutrition calculators from menus or PDFs. [AI-generated responses are not medical advice.](ofj://assistant-sources)")
+                Text("It can read your journal, log foods with your approval, search the web, and save restaurant menus from photos or PDFs. [AI-generated responses are not medical advice.](ofj://assistant-sources)")
                     .tint(.secondary)
                     .environment(\.openURL, OpenURLAction { _ in
                         showHealthSources = true
