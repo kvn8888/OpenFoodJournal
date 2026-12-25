@@ -1,4 +1,19 @@
-Assistant container tracking
-Where: OFJ Preview → Assistant, then Journal → + → Containers.
-Test: With a disposable saved food, start two 500 g containers. Ask to finish one, identify it, approve 350 g, repeat, then correct to 360 g. Cancel deletion before approving it. Also try completing a fresh container from Journal.
-Expected: The Assistant asks which container when needed. One journal entry changes from 150 g to 140 g. The other container stays active. Cancelling keeps the record. Confirming removes tracking only. Older weigh-ins without a journal link cannot be corrected.
+iPad Journal designs: Focus and Table
+Where: OFJ Preview on iPad → Journal → gear → Experiments → iPad Journal.
+Test: Pick Focus, tap each macro card, then change the day. Pick Table and try By meal, By size and Side cards. Tap a food for its macros, Edit and Delete. Tap an empty meal's plate, log a food and check its meal. Turn the iPad and narrow the window.
+Expected: The chosen card changes the amount under every food. In By size, bigger food added more of that nutrient. "Add dinner" logs to Dinner at any time of day. Narrow windows and iPhone keep the usual Journal. Current is the default. These designs have no swipe actions, so use the tap or long-press menu.
+
+Calendar pills
+Where: OFJ Preview → Journal → gear → Experiments → Journal calendar.
+Test: Pick Pills, then swipe between weeks and select days in light and dark mode.
+Expected: Each day is a pill and the selected day is solid. Classic is the default.
+
+Log Food layout
+Where: OFJ Preview → Saved Foods, then tap a food (iPhone), or log from Journal → + → Saved Foods.
+Test: Change the amount and unit, edit with the pencil, scroll, then close by swiping down.
+Expected: Artwork, name and amount sit above the nutrition card. Logging works as before. iPhone closes with a swipe; iPad and editing also show Close.
+
+Restaurant Menu
+Where: OFJ Preview → Saved Foods → + → Restaurant Menu.
+Test: Open an existing menu, build a meal and log it.
+Expected: Nutrition Calculator is now called Restaurant Menu. Existing menus and logged meals are unchanged.
