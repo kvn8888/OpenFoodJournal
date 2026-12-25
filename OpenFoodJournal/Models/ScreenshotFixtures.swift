@@ -62,6 +62,12 @@ enum ScreenshotConfiguration {
         defaults.set(true, forKey: JournalAppearanceSettings.showFoodImagesKey)
         defaults.set(FoodCollectionName.defaultUsePantry, forKey: FoodCollectionName.usePantryKey)
         defaults.set(JournalPalette().encoded, forKey: JournalPalette.storageKey)
+        // iPad Journal experiments: `OFJ_FIXTURE_JOURNAL_DESIGN=focus|table` and
+        // `OFJ_FIXTURE_JOURNAL_TABLE=byMeal|bySize|sideCards`.
+        defaults.set(JournalPadDesign.resolved(stored: environment["OFJ_FIXTURE_JOURNAL_DESIGN"]).rawValue,
+                     forKey: JournalPadDesign.storageKey)
+        defaults.set(JournalTableArrangement.resolved(stored: environment["OFJ_FIXTURE_JOURNAL_TABLE"]).rawValue,
+                     forKey: JournalTableArrangement.storageKey)
         // Only explicitly selected native interaction captures use a non-default
         // accent. The normal screenshot gallery remains Blue.
         let requestedAccent = ProcessInfo.processInfo.environment["OFJ_FIXTURE_ACCENT_THEME"]
@@ -216,6 +222,39 @@ enum ScreenshotFixtures {
                 entry.dailyLog = log
                 entries.append(entry)
             }
+            // `OFJ_FIXTURE_BUSY_DAY=1`: nine foods today, over several goals, with
+            // one linked to no saved food so the fallback symbol is visible.
+            if offset == 0, ProcessInfo.processInfo.environment["OFJ_FIXTURE_BUSY_DAY"] == "1" {
+                let extras: [(String, String?, MealType, Int, Int, Double, Double, Double, Double, Double, Double)] = [
+                    ("Coffee with milk", "☕️", .breakfast, 8, 20, 60, 3, 6, 3, 0, 45),
+                    ("Banana", "🍌", .snack, 10, 15, 105, 1, 27, 0, 3, 1),
+                    ("Side salad", nil, .lunch, 12, 10, 140, 4, 12, 9, 4, 210),
+                    ("Salmon roll", "🍣", .dinner, 18, 45, 420, 26, 58, 8, 3, 760),
+                    ("Oat cookie", "🍪", .snack, 20, 30, 150, 2, 20, 7, 1, 95),
+                ]
+                for (index, extra) in extras.enumerated() {
+                    let nutrients = ["fiber": MicronutrientValue(value: extra.9, unit: "g"),
+                                     "sodium": MicronutrientValue(value: extra.10, unit: "mg")]
+                    let entry = NutritionEntry(
+                        id: id(4_000 + index),
+                        timestamp: Calendar.current.date(bySettingHour: extra.3, minute: extra.4, second: 0, of: day)!,
+                        name: extra.0, mealType: extra.2,
+                        calories: extra.5, protein: extra.6, carbs: extra.7, fat: extra.8, micronutrients: nutrients
+                    )
+                    if let emoji = extra.1 {
+                        let food = SavedFood(
+                            id: id(50 + index), name: extra.0, emoji: emoji, generatedIconImageData: icon(emoji),
+                            generatedIconImageMimeType: "image/png", generatedIconImageUpdatedAt: date, createdAt: date,
+                            calories: extra.5, protein: extra.6, carbs: extra.7, fat: extra.8, micronutrients: nutrients
+                        )
+                        context.insert(food)
+                        entry.savedFoodID = food.id
+                    }
+                    context.insert(entry)
+                    entry.dailyLog = log
+                    entries.append(entry)
+                }
+            }
             log.entries = entries
         }
 
@@ -251,6 +290,12 @@ enum ScreenshotFixtures {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
         format.opaque = false
+        // The experimental iPad designs show pictures large; real ones are, too.
+        if ProcessInfo.processInfo.environment["OFJ_FIXTURE_JOURNAL_DESIGN"] != nil {
+            return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).pngData { _ in
+                (emoji as NSString).draw(at: CGPoint(x: 8, y: 0), withAttributes: [.font: UIFont.systemFont(ofSize: 200)])
+            }
+        }
         return UIGraphicsImageRenderer(size: CGSize(width: 80, height: 80), format: format)
             .pngData { _ in
                 (emoji as NSString).draw(in: CGRect(x: 8, y: 4, width: 64, height: 72),

@@ -105,9 +105,6 @@ struct MealSectionView: View {
 /// Tap and long-press behavior shared by Journal and History. Swipe actions
 /// intentionally live ONLY in MealSectionView, the Journal's List wrapper.
 struct JournalEntryButton: View {
-    @Environment(\.foodCollectionName) private var foodCollectionName
-    @Environment(NutritionStore.self) private var nutritionStore
-    @State private var foodBankMessage: String?
     let entry: NutritionEntry
     let onSelect: (NutritionEntry) -> Void
     let onDelete: (NutritionEntry) -> Void
@@ -121,7 +118,21 @@ struct JournalEntryButton: View {
         // paints an opaque system fill over the selected-day gradient.
         .listRowBackground(Color.clear)
         // Use the native preview of this actual row, like Saved Foods.
-        .contextMenu {
+        .modifier(JournalEntryMenu(entry: entry, onSelect: onSelect, onDelete: onDelete))
+    }
+}
+
+/// The long-press menu for a logged food, shared by rows and large pictures.
+struct JournalEntryMenu: ViewModifier {
+    @Environment(\.foodCollectionName) private var foodCollectionName
+    @Environment(NutritionStore.self) private var nutritionStore
+    @State private var foodBankMessage: String?
+    let entry: NutritionEntry
+    let onSelect: (NutritionEntry) -> Void
+    let onDelete: (NutritionEntry) -> Void
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
             Button { onSelect(entry) } label: { Label("Edit", systemImage: "pencil") }
             Button {
                 switch nutritionStore.saveJournalEntryToFoodBank(entry) {

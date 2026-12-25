@@ -193,24 +193,7 @@ struct JournalDayOverviewColumn: View {
                     onSelectMeal: onSelectMeal
                 )
                 JournalShelfFitsCard(date: date, onLog: onLogSuggestion)
-                NavigationLink {
-                    NutritionDetailView(referenceDate: date)
-                } label: {
-                    HStack {
-                        Label("All nutrients for this day", systemImage: "chart.bar.doc.horizontal")
-                            .font(.subheadline.weight(.medium))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, OFJSpace.s16)
-                    .frame(minHeight: OFJLayout.minimumHitTarget)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .modifier(JournalOverviewSurface())
-                .accessibilityIdentifier("journal.overview.all-nutrients")
+                JournalAllNutrientsLink(date: date)
             }
             .padding(.vertical, OFJSpace.s12)
             .padding(.bottom, OFJSpace.s24)
@@ -219,6 +202,32 @@ struct JournalDayOverviewColumn: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Day overview")
         .accessibilityIdentifier("journal.overview")
+    }
+}
+
+/// Opens every nutrient for the selected day.
+struct JournalAllNutrientsLink: View {
+    let date: Date
+
+    var body: some View {
+        NavigationLink {
+            NutritionDetailView(referenceDate: date)
+        } label: {
+            HStack {
+                Label("All nutrients for this day", systemImage: "chart.bar.doc.horizontal")
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, OFJSpace.s16)
+            .frame(minHeight: OFJLayout.minimumHitTarget)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .modifier(JournalOverviewSurface())
+        .accessibilityIdentifier("journal.overview.all-nutrients")
     }
 }
 

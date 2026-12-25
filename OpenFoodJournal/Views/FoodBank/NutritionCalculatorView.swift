@@ -35,7 +35,7 @@ struct NutritionCalculatorLibraryView: View {
                     calculatorList
                 }
             }
-            .navigationTitle("Nutrition Calculator")
+            .navigationTitle("Restaurant Menus")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $searchText, prompt: "Search restaurants")
             .toolbar {
@@ -87,16 +87,16 @@ struct NutritionCalculatorLibraryView: View {
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label(searchText.isEmpty ? "No Calculators" : "No Results", systemImage: "slider.horizontal.3")
+            Label(searchText.isEmpty ? "No Menus" : "No Results", systemImage: "slider.horizontal.3")
         } description: {
             Text(searchText.isEmpty
-                 ? "Add a restaurant or brand calculator, then build custom meals from portion options."
+                 ? "Add a restaurant’s menu once, then build your meal from its ingredients and portions."
                  : "Try another restaurant or brand.")
         } actions: {
             Button {
                 showNewCalculator = true
             } label: {
-                Label("Add Calculator", systemImage: "plus.circle")
+                Label("Add Menu", systemImage: "plus.circle")
             }
             .buttonStyle(.borderedProminent)
         }
@@ -161,7 +161,7 @@ struct NutritionCalculatorEditorView: View {
                     deleteSection
                 }
             }
-            .navigationTitle(isEditing ? "Edit Calculator" : "New Calculator")
+            .navigationTitle(isEditing ? "Edit Menu" : "New Menu")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -185,7 +185,7 @@ struct NutritionCalculatorEditorView: View {
                 }
             }
             .confirmationDialog(
-                "Delete Calculator?",
+                "Delete Menu?",
                 isPresented: $showDeleteConfirm,
                 titleVisibility: .visible
             ) {
@@ -197,7 +197,7 @@ struct NutritionCalculatorEditorView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Logged journal entries from this calculator will not change.")
+                Text("Meals you already logged from this menu will not change.")
             }
         }
     }
@@ -246,7 +246,7 @@ struct NutritionCalculatorEditorView: View {
             Button(role: .destructive) {
                 showDeleteConfirm = true
             } label: {
-                Label("Delete Calculator", systemImage: "trash")
+                Label("Delete Menu", systemImage: "trash")
                     .frame(maxWidth: .infinity, alignment: .center)
             }
         }
@@ -296,6 +296,7 @@ struct NutritionCalculatorBuildView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(NutritionStore.self) private var nutritionStore
     @Environment(MealTimeSettings.self) private var mealTimeSettings
+    @Environment(\.preferredMealType) private var preferredMealType
 
     @Bindable var calculator: SavedFood
     let logDate: Date
@@ -349,7 +350,7 @@ struct NutritionCalculatorBuildView: View {
             .onAppear {
                 applyDefaultMealTypeIfNeeded()
             }
-            .alert("Calculator", isPresented: Binding(
+            .alert("Restaurant Menu", isPresented: Binding(
                 get: { customizationMessage != nil },
                 set: { if !$0 { customizationMessage = nil } }
             )) {
@@ -384,7 +385,7 @@ struct NutritionCalculatorBuildView: View {
     private var ingredientsSection: some View {
         Section("Ingredients") {
             if calculator.calculatorIngredients.isEmpty {
-                Text("This calculator has no ingredients yet.")
+                Text("This menu has no ingredients yet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -458,7 +459,7 @@ struct NutritionCalculatorBuildView: View {
         } header: {
             Text("Saved Customizations")
         } footer: {
-            Text("Select a combination to fill the ingredients and quantities, then review before adding to Journal. Nutrition uses the calculator's current values; older journal entries never change.")
+            Text("Select a combination to fill the ingredients and quantities, then review before adding to Journal. Nutrition uses the menu’s current values; older journal entries never change.")
         }
     }
 
@@ -587,12 +588,12 @@ struct NutritionCalculatorBuildView: View {
     }
 
     private var mealTypeForLog: MealType {
-        mealTypeWasEdited ? mealType : mealTimeSettings.mealType()
+        mealTypeWasEdited ? mealType : preferredMealType ?? mealTimeSettings.mealType()
     }
 
     private func applyDefaultMealTypeIfNeeded() {
         guard !didApplyDefaultMealType else { return }
-        mealType = mealTimeSettings.mealType()
+        mealType = preferredMealType ?? mealTimeSettings.mealType()
         didApplyDefaultMealType = true
     }
 

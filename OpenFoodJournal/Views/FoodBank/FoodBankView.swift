@@ -438,7 +438,7 @@ struct FoodBankView: View {
             Button {
                 addSheet = .nutritionCalculator
             } label: {
-                Label("Nutrition Calculator", systemImage: "slider.horizontal.3")
+                Label("Restaurant Menu", systemImage: "slider.horizontal.3")
             }
 
             // Search Open Food Facts — opens the OFF search sheet

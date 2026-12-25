@@ -19,6 +19,8 @@ struct LogFoodNutritionCard: View {
     /// A draft is present exclusively in edit mode. Logging never mutates it.
     let editDraft: LogFoodEditDraft?
     let scaledMicronutrients: [String: MicronutrientValue]
+    /// Shows the pencil in the card's corner. Nil hides it.
+    var onEdit: (() -> Void)? = nil
 
     private var isEditing: Bool { editDraft != nil }
 
@@ -30,6 +32,8 @@ struct LogFoodNutritionCard: View {
             // when editing. Only their trailing values and bar heights change.
             VStack(alignment: .leading, spacing: isEditing ? 0 : OFJSpace.s16) {
                 calorieHeadline
+                    // Drops the day total below the pencil's touch area.
+                    .padding(.top, onEdit == nil ? 0 : OFJSpace.s9)
                 LogFoodGoalBar(
                     segments: LogFoodGoalSegments(
                         logged: currentDayTotals.calories,
@@ -56,6 +60,23 @@ struct LogFoodNutritionCard: View {
             micronutrientSection
         }
         .padding(OFJSpace.s16)
+        .overlay(alignment: .topTrailing) {
+            if let onEdit {
+                Button(action: onEdit) {
+                    Image(systemName: "pencil")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(accentColor)
+                        .frame(width: OFJLayout.minimumHitTarget, height: OFJLayout.minimumHitTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, OFJSpace.s2)
+                .padding(.trailing, OFJSpace.s6)
+                .accessibilityLabel("Edit")
+                .accessibilityIdentifier("log-food.edit")
+                .transition(.identity)
+            }
+        }
         .modifier(NutritionSurface())
         .accessibilityElement(children: .contain)
     }

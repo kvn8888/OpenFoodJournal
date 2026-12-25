@@ -263,7 +263,7 @@ final class ScreenshotTests: XCTestCase {
                     app.buttons["Cancel"].firstMatch.tap()
                     XCTAssertTrue(units.isHittable)
                 }
-                app.buttons["log-food.close"].tap()
+                app.closeLogFood()
                 XCTAssertTrue(food.waitForExistence(timeout: 10))
             }
         }
@@ -751,5 +751,16 @@ extension XCUIApplication {
         food.tap()
         let log = buttons["food-bank.preview.log"].firstMatch
         if log.exists && log.isHittable { log.tap() }
+    }
+
+    /// iPhone logging closes with the sheet grabber; iPad and editing keep an X.
+    func closeLogFood() {
+        let close = buttons["log-food.close"].firstMatch
+        if close.exists { return close.tap() }
+        let window = windows.firstMatch
+        let grabber = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.085))
+        grabber.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+                      withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(buttons["log-food.submit"].firstMatch.waitForNonExistence(timeout: 8))
     }
 }

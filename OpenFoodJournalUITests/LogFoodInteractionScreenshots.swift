@@ -64,7 +64,7 @@ extension ScreenshotTests {
         app.tapGalleryTab("Saved Foods")
         waitForTap(food)
         app.openGalleryLogFood(food)
-        waitForTap(close)
+        waitForTap(pencil)
         XCTAssertTrue(app.descendants(matching: .any)["log-food.date"].firstMatch.waitForExistence(timeout: 5))
         let originalName = "Berry yogurt bowl"
 
@@ -143,11 +143,13 @@ extension ScreenshotTests {
         if screens.contains("log-food-edit") || screens.contains("log-food-toast") {
             // Two servings demonstrate that saving per-serving values
             // recalculates the existing log draft rather than resetting it.
-            waitForLabel(submit, containing: "380 kcal")
+            XCTAssertTrue(app.staticTexts["380"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertFalse(submit.label.contains("kcal"))
             let increment = app.buttons["log-food.quantity.increment"].firstMatch
             waitForTap(increment)
             increment.tap()
-            waitForLabel(submit, containing: "760 kcal")
+            XCTAssertTrue(app.staticTexts["760"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertFalse(submit.label.contains("kcal"))
 
             waitForTap(pencil)
             pencil.tap()
@@ -204,7 +206,8 @@ extension ScreenshotTests {
             waitForTap(submit)
             submit.tap()
             XCTAssertTrue(pencil.waitForExistence(timeout: 10))
-            waitForLabel(submit, containing: "800 kcal")
+            XCTAssertTrue(app.staticTexts["800"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertFalse(submit.label.contains("kcal"))
             XCTAssertTrue(name.waitForNonExistence(timeout: 5))
             let sodium = app.staticTexts["log-food.micro.sodium.value"]
             XCTAssertFalse(sodium.isHittable, "Saving must return to the collapsed micronutrient list.")
@@ -216,8 +219,7 @@ extension ScreenshotTests {
 
             // Reopen using the real Saved Foods context menu: the saved food
             // must retain its identity, updated values, and direct edit route.
-            waitForTap(close)
-            close.tap()
+            app.closeLogFood()
             waitForTap(food)
             food.press(forDuration: 1)
             let editFromList = app.buttons["Edit"].firstMatch
