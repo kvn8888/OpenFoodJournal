@@ -482,7 +482,7 @@ struct ChatToolTests {
         let request = try #require(harness.permissions.requests.last)
         let draft = try #require(request.calculatorDraft)
 
-        #expect(request.title == "Create Nutrition Calculator")
+        #expect(request.title == "Create Restaurant Menu")
         #expect(draft.existingID == nil)
         #expect(draft.name == "Build a Sub")
         #expect(draft.ingredients.first?.portions.first?.protein == 18)

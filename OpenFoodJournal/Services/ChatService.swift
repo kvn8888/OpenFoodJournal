@@ -3657,7 +3657,7 @@ final class ChatService {
 
     private func getCalculator(_ args: JSONValue) -> ToolOutcome {
         guard let calculator = savedFood(fromIDArg: args["calculator_id"]), calculator.kind == .calculator else {
-            return ToolOutcome(result: .object(["error": .string("Calculator not found")]), status: .failed)
+            return ToolOutcome(result: .object(["error": .string("Restaurant menu not found")]), status: .failed)
         }
         let ingredients: [JSONValue] = calculator.calculatorIngredients.map { ingredient in
             .object([
@@ -4172,7 +4172,7 @@ final class ChatService {
         }
         guard food.kind != .calculator else {
             return ToolOutcome(
-                result: .object(["error": .string("Nutrition calculators must be built from their ingredient selections before logging.")]),
+                result: .object(["error": .string("Restaurant menus must be built from their ingredient selections before logging.")]),
                 status: .failed
             )
         }
@@ -4410,7 +4410,7 @@ final class ChatService {
 
         case "create_calculator":
             let ingredients = Self.parseIngredients(args["ingredients"])
-            let name = args["name"]?.stringValue ?? "Calculator"
+            let name = args["name"]?.stringValue ?? "Restaurant Menu"
             var lines = ["\(name) — \(ingredients.count) ingredients"]
             let preview = ingredients.prefix(5).map(\.name).joined(separator: ", ")
             if !preview.isEmpty {
@@ -4418,7 +4418,7 @@ final class ChatService {
             }
             return ChatPermissionRequest(
                 toolName: call.name,
-                title: "Create Nutrition Calculator",
+                title: "Create Restaurant Menu",
                 detailLines: lines,
                 calculatorDraft: CalculatorReviewDraft(
                     existingID: nil,
@@ -4431,15 +4431,15 @@ final class ChatService {
         case "update_calculator":
             let existing = savedFood(fromIDArg: args["calculator_id"])
             let newIngredients = args["ingredients"].map { Self.parseIngredients($0) }
-            let name = args["name"]?.stringValue ?? existing?.name ?? "Calculator"
+            let name = args["name"]?.stringValue ?? existing?.name ?? "Restaurant Menu"
             let ingredients = newIngredients ?? existing?.calculatorIngredients ?? []
             var lines = ["\(name) — \(ingredients.count) ingredients"]
             if existing == nil {
-                lines.append("Warning: calculator not found; saving creates a new one")
+                lines.append("Warning: menu not found; saving creates a new one")
             }
             return ChatPermissionRequest(
                 toolName: call.name,
-                title: "Update Nutrition Calculator",
+                title: "Update Restaurant Menu",
                 detailLines: lines,
                 calculatorDraft: CalculatorReviewDraft(
                     existingID: existing?.id,

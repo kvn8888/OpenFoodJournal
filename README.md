@@ -23,7 +23,7 @@ Built with SwiftUI, SwiftData, and Liquid Glass for iOS 26+.
 ### Saved Foods
 - **Save foods for reuse** — Any scanned or manually entered food can be saved to your personal library.
 - **Composite foods** — Combine saved foods into one reusable portion while keeping ingredient snapshots independent from future source-food edits.
-- **Nutrition calculators** — Build restaurant or brand calculators with runtime groups, user-defined portion labels, Gemini OCR import from screenshots, reusable presets, and journal logs that snapshot the selected nutrition.
+- **Restaurant menus** — Save a restaurant or brand menu once and build meals from it, with runtime groups, user-defined portion labels, Gemini OCR import from screenshots, reusable presets, and journal logs that snapshot the selected nutrition.
 - **Search, sort, log** — Find saved foods by name, sort by last used or alphabetical, swipe right to log directly.
 - **Cosmetic archive** — Foods not logged in over two weeks hide from the main list, but stay searchable and available from the Archive menu.
 - **Serving mappings** — Define per-food unit conversions (e.g., "1 cup = 244g") for accurate re-logging in different portions.

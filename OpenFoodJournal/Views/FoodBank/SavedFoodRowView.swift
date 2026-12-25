@@ -186,7 +186,7 @@ struct FoodSummaryRowView<Trailing: View>: View {
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
 
             if summary.kind == .calculator {
-                Label("Calculator · \(summary.ingredientCount) ingredient\(summary.ingredientCount == 1 ? "" : "s")", systemImage: "slider.horizontal.3")
+                Label("Menu · \(summary.ingredientCount) ingredient\(summary.ingredientCount == 1 ? "" : "s")", systemImage: "slider.horizontal.3")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

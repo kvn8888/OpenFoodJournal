@@ -324,7 +324,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Scanning")
                 } footer: {
-                    Text("When enabled, food photo scans and calculator OCR use the provider's Pro model. Lite mode is faster and uses less quota.")
+                    Text("When enabled, food photo scans and restaurant menu imports use the provider's Pro model. Lite mode is faster and uses less quota.")
                 }
 
                 // MARK: Assistant

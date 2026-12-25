@@ -38,7 +38,7 @@ nonisolated struct SavedFoodEntity: AppEntity {
         name = food.name
         let portion = food.servingSize ??
             "\((food.servingQuantity ?? 1).formatted()) \(food.servingUnit ?? "serving")"
-        let nutrition = food.kind == .calculator ? "Nutrition calculator" :
+        let nutrition = food.kind == .calculator ? "Restaurant menu" :
             "\(food.calories.formatted(.number.precision(.fractionLength(0...1)))) kcal per \(portion)"
         subtitle = [food.brand, nutrition].compactMap { $0 }.joined(separator: " · ")
     }

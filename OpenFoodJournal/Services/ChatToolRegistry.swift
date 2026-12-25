@@ -284,13 +284,13 @@ nonisolated enum ChatToolRegistry {
         ),
         ChatToolSpec(
             name: "list_calculators",
-            description: "List the user's nutrition calculators (build-your-own-meal templates, e.g. a sandwich shop menu).",
+            description: "List the user's restaurant menus, called calculators in tool names (build-your-own-meal templates, e.g. a sandwich shop menu).",
             parameters: nil,
             isWrite: false
         ),
         ChatToolSpec(
             name: "get_calculator",
-            description: "Get one nutrition calculator with all ingredients and portion options.",
+            description: "Get one restaurant menu (calculator) with all ingredients and portion options.",
             parameters: obj(["calculator_id": str("Calculator UUID from list_calculators or search_food_bank")], required: ["calculator_id"]),
             isWrite: false
         ),
@@ -443,9 +443,9 @@ nonisolated enum ChatToolRegistry {
         ),
         ChatToolSpec(
             name: "create_calculator",
-            description: "Create a nutrition calculator (build-your-own-meal template with ingredients and portion options, e.g. parsed from a restaurant's nutrition PDF). The user reviews and can edit everything before saving.",
+            description: "Create a restaurant menu, called a calculator in tool names (build-your-own-meal template with ingredients and portion options, e.g. parsed from a restaurant's nutrition PDF). The user reviews and can edit everything before saving.",
             parameters: obj([
-                "name": str("Calculator name, usually the restaurant/brand, e.g. \"Wegmans Subs\""),
+                "name": str("Menu name, usually the restaurant/brand, e.g. \"Wegmans Subs\""),
                 "brand": str("Optional brand note"),
                 "ingredients": arr("Ingredients with portion options", items: ingredientSchema),
             ], required: ["name", "ingredients"]),
@@ -453,7 +453,7 @@ nonisolated enum ChatToolRegistry {
         ),
         ChatToolSpec(
             name: "update_calculator",
-            description: "Update an existing nutrition calculator. Provide the full new ingredient list when changing ingredients — it replaces the old list. The user reviews before saving.",
+            description: "Update an existing restaurant menu (calculator). Provide the full new ingredient list when changing ingredients — it replaces the old list. The user reviews before saving.",
             parameters: obj([
                 "calculator_id": str("Calculator UUID"),
                 "name": str("New name"),
@@ -521,9 +521,9 @@ nonisolated enum ChatToolRegistry {
         case "get_active_energy":
             return "Read Apple Health energy: \(args["date"]?.stringValue ?? "today")"
         case "list_calculators":
-            return "Listed calculators"
+            return "Listed restaurant menus"
         case "get_calculator":
-            return "Read calculator"
+            return "Read restaurant menu"
         case "web_search":
             return "Searched the web: “\(args["query"]?.stringValue ?? "")”"
         case "fetch_url":
@@ -553,9 +553,9 @@ nonisolated enum ChatToolRegistry {
         case "update_goals":
             return "Updated goals"
         case "create_calculator":
-            return "Created calculator: \(args["name"]?.stringValue ?? "")"
+            return "Created restaurant menu: \(args["name"]?.stringValue ?? "")"
         case "update_calculator":
-            return "Updated calculator"
+            return "Updated restaurant menu"
         default:
             return name
         }

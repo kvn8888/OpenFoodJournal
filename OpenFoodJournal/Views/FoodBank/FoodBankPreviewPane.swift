@@ -60,7 +60,7 @@ struct FoodBankPreviewPane: View {
                 HStack(spacing: OFJSpace.s8) {
                     Text(servingText)
                     if food.kind != .single {
-                        Text(food.kind == .composite ? "Composite" : "Calculator")
+                        Text(food.kind == .composite ? "Composite" : "Restaurant menu")
                             .padding(.horizontal, OFJSpace.s6)
                             .padding(.vertical, OFJSpace.s2)
                             .background(Color.primary.opacity(0.08), in: Capsule())
