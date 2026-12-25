@@ -607,7 +607,7 @@ final class NutritionStore {
     }
 
     private static func normalizedBrand(_ brand: String?) -> String {
-        brand?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        FoodBrand.key(brand) ?? ""
     }
 
     /// Save an entry's edits locally
