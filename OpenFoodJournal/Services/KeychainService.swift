@@ -67,7 +67,7 @@ enum KeychainService {
     ///   - account: The Keychain account identifier (use `geminiAPIKeyAccount`)
     /// - Returns: `true` if the save/update succeeded, `false` otherwise
     @discardableResult
-    static func save(_ value: String, for account: String, deviceOnly: Bool = false) -> Bool {
+    static func save(_ value: String, for account: String) -> Bool {
         // Convert the string to raw bytes — Keychain stores Data, not String
         guard let data = value.data(using: .utf8) else { return false }
 
@@ -86,7 +86,6 @@ enum KeychainService {
         // Now add the new value
         var addQuery = query
         addQuery[kSecValueData as String] = data
-        if deviceOnly { addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly }
 
         let status = SecItemAdd(addQuery as CFDictionary, nil)
         return status == errSecSuccess

@@ -19,6 +19,21 @@ struct AssistantPreference: Codable, Equatable, Identifiable {
         return terms.isEmpty ? 1 : terms.intersection(words).count * 2
     }
 
+    /// Models may wrap the object in a code fence or leave out a field.
+    init?(suggestion text: String) {
+        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end,
+              let object = try? JSONDecoder().decode([String: String?].self, from: Data(text[start...end].utf8))
+        else { return nil }
+        self.init(topic: (object["topic"] ?? nil) ?? "", preference: (object["preference"] ?? nil) ?? "",
+                  keywords: (object["keywords"] ?? nil) ?? "")
+    }
+
+    init(topic: String = "", preference: String = "", keywords: String = "") {
+        self.topic = topic
+        self.preference = preference
+        self.keywords = keywords
+    }
+
     static func words(_ text: String) -> Set<String> {
         Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
     }
@@ -26,7 +41,8 @@ struct AssistantPreference: Codable, Equatable, Identifiable {
 
 @MainActor
 struct AssistantMemory {
-    enum Failure: Error { case unavailable, invalid, changed }
+    enum Failure: Error { case unavailable, invalid, changed, nothingFound }
+    static let maximumSuggestionLength = 1500
 
     struct Snapshot {
         fileprivate let file: URL
