@@ -151,6 +151,7 @@ and the user reviews it in the existing calculator editor before saving.
 | `search_food_bank(query)` | includes composites and calculators |
 | `get_goals()` / `get_active_energy(date)` | goals, HealthKit burn |
 | `list_calculators()` / `get_calculator(id)` | calculator reads |
+| `list_brands()` | saved-food brands, food counts and other spellings in use |
 | `web_search(query)` | grounded sub-request (see below) |
 | `fetch_url(url)` | on-device download of PDF/HTML (see below) |
 

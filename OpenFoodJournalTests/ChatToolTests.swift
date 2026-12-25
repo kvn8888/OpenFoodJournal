@@ -9,7 +9,7 @@ import Testing
 struct ChatToolTests {
     private static let expectedTools: Set<String> = [
         "list_containers", "start_container", "record_container_weight", "delete_container",
-        "get_daily_summary", "query_entries", "search_food_bank", "get_goals",
+        "get_daily_summary", "query_entries", "search_food_bank", "list_brands", "get_goals",
         "get_active_energy", "list_calculators", "get_calculator", "web_search",
         "fetch_url", "log_entry", "update_entry", "delete_entry", "save_food",
         "log_saved_food", "update_food",
@@ -19,7 +19,7 @@ struct ChatToolTests {
 
     @Test func registryContainsExactlyTheCoveredProviderNeutralTools() {
         let specs = ChatToolRegistry.all
-        #expect(specs.count == 24)
+        #expect(specs.count == 25)
         #expect(Set(specs.map(\.name)) == Self.expectedTools)
         #expect(Set(specs.map(\.name)).count == specs.count)
         #expect(specs.allSatisfy { !$0.description.isEmpty })

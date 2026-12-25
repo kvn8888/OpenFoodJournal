@@ -668,13 +668,14 @@ struct OpenFoodJournalTests {
         #expect(options.contains { $0.name == "Wegmans" && $0.count == 2 })
     }
 
-    @Test func foodBankBrandFilterMatchesExactTrimmedBrandAndUnbranded() throws {
+    @Test func foodBankBrandFilterIgnoresCapitalsAndFindsUnbranded() throws {
         let wegmans = savedFood(name: "Milk", brand: " Wegmans ")
         let lower = savedFood(name: "Yogurt", brand: "wegmans")
         let unbranded = savedFood(name: "Apple", brand: "")
 
         #expect(FoodBankBrandCatalog.matches(wegmans, filter: .brand("Wegmans")))
-        #expect(!FoodBankBrandCatalog.matches(lower, filter: .brand("Wegmans")))
+        #expect(FoodBankBrandCatalog.matches(lower, filter: .brand("Wegmans")))
+        #expect(!FoodBankBrandCatalog.matches(unbranded, filter: .brand("Wegmans")))
         #expect(FoodBankBrandCatalog.matches(unbranded, filter: .unbranded))
         #expect(FoodBankBrandCatalog.matches(lower, filter: .all))
     }
@@ -696,13 +697,13 @@ struct OpenFoodJournalTests {
         #expect(candidates.map(\.id) == [active.id, archived.id, caseVariant.id, unbranded.id])
 
         let options = FoodBankBrandCatalog.options(in: candidates, includeUnbranded: true)
-        #expect(options.contains { $0.filter == .brand("Harbor Valley") && $0.count == 2 })
-        #expect(options.contains { $0.filter == .brand("harbor valley") && $0.count == 1 })
+        #expect(options.contains { $0.filter == .brand("Harbor Valley") && $0.count == 3 })
+        #expect(!options.contains { $0.filter == .brand("harbor valley") })
         #expect(options.contains { $0.filter == .unbranded && $0.count == 1 })
         #expect(options.map(\.count).reduce(0, +) == candidates.count)
 
         let filtered = candidates.filter { FoodBankBrandCatalog.matches($0, filter: .brand("Harbor Valley")) }
-        #expect(filtered.map(\.id) == [active.id, archived.id])
+        #expect(filtered.map(\.id) == [active.id, archived.id, caseVariant.id])
         #expect(candidates.filter { FoodBankBrandCatalog.matches($0, filter: .brand("Summit")) }.isEmpty)
 
         let archiveOnly = candidates.filter {
@@ -731,7 +732,7 @@ struct OpenFoodJournalTests {
         #expect(sorted.map(\.name) == ["Beans", "Rice", "Milk", "Banana"])
     }
 
-    @Test func foodBankBrandConsolidationUpdatesOnlyExactSourceBrand() throws {
+    @Test func foodBankBrandConsolidationIncludesEverySpellingOfTheSource() throws {
         let foods = [
             savedFood(name: "Milk", brand: "Wegman's"),
             savedFood(name: "Yogurt", brand: "Wegman's"),
@@ -745,10 +746,10 @@ struct OpenFoodJournalTests {
             in: foods
         )
 
-        #expect(updated == 2)
+        #expect(updated == 3)
         #expect(foods[0].brand == "Wegmans")
         #expect(foods[1].brand == "Wegmans")
-        #expect(foods[2].brand == "wegmans")
+        #expect(foods[2].brand == "Wegmans")
         #expect(foods[3].brand == "Chipotle")
     }
 

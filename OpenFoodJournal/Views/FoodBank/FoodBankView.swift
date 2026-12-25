@@ -792,28 +792,27 @@ struct FoodBankBrandOption: Identifiable, Hashable {
 }
 
 enum FoodBankBrandCatalog {
-    static func normalizedBrand(_ brand: String?) -> String? {
-        guard let trimmed = brand?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty else {
-            return nil
-        }
-        return trimmed
-    }
+    static func normalizedBrand(_ brand: String?) -> String? { FoodBrand.trimmed(brand) }
 
     static func options(in foods: [SavedFood], includeUnbranded: Bool) -> [FoodBankBrandOption] {
-        var counts: [String: Int] = [:]
+        // Spellings that mean the same brand share one option.
+        var spellings: [String: [String: Int]] = [:]
         var unbrandedCount = 0
 
         for food in foods {
-            if let brand = normalizedBrand(food.brand) {
-                counts[brand, default: 0] += 1
+            if let brand = normalizedBrand(food.brand), let key = FoodBrand.key(brand) {
+                spellings[key, default: [:]][brand, default: 0] += 1
             } else {
                 unbrandedCount += 1
             }
         }
 
-        var options = counts
-            .map { FoodBankBrandOption(kind: .brand($0.key), count: $0.value) }
+        var options = spellings.values
+            .compactMap { counts in
+                FoodBrand.preferredSpelling(counts).map {
+                    FoodBankBrandOption(kind: .brand($0), count: counts.values.reduce(0, +))
+                }
+            }
             .sorted { lhs, rhs in
                 let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
                 if order == .orderedSame {
@@ -836,7 +835,7 @@ enum FoodBankBrandCatalog {
         case .unbranded:
             return normalizedBrand(food.brand) == nil
         case .brand(let brand):
-            return normalizedBrand(food.brand) == normalizedBrand(brand)
+            return FoodBrand.key(food.brand) == FoodBrand.key(brand)
         }
     }
 
@@ -854,7 +853,8 @@ enum FoodBankBrandCatalog {
         }
 
         var updatedCount = 0
-        for food in foods where normalizedBrand(food.brand) == source {
+        let sourceKey = FoodBrand.key(source)
+        for food in foods where FoodBrand.key(food.brand) == sourceKey && food.brand != target {
             food.brand = target
             updatedCount += 1
         }
@@ -862,8 +862,8 @@ enum FoodBankBrandCatalog {
     }
 
     static func count(sourceBrand: String, in foods: [SavedFood]) -> Int {
-        guard let source = normalizedBrand(sourceBrand) else { return 0 }
-        return foods.filter { normalizedBrand($0.brand) == source }.count
+        guard let source = FoodBrand.key(sourceBrand) else { return 0 }
+        return foods.filter { FoodBrand.key($0.brand) == source }.count
     }
 
     private static func compareByBrand(_ lhs: SavedFood, _ rhs: SavedFood) -> Bool {
