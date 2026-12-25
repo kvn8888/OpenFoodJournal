@@ -17,3 +17,18 @@ Restaurant Menu
 Where: OFJ Preview → Saved Foods → + → Restaurant Menu.
 Test: Open an existing menu, build a meal and log it.
 Expected: Nutrition Calculator is now called Restaurant Menu. Existing menus and logged meals are unchanged.
+
+Live voice and camera
+Where: OFJ Preview → Assistant → + → Live. Needs your saved OpenAI key with GPT Live access.
+Test: Set an OpenAI spending limit first. Start a call, talk, turn the camera on, capture a label, review the request and send it. Refuse the camera once, then end the call.
+Expected: OpenAI bills your key for calls. The camera starts off. Refusing it keeps the voice call going. Nothing is logged until you approve it in the chat. Live has not been tried on a paid account yet.
+
+Assistant memory
+Where: OFJ Preview → Assistant → chat history → Memory.
+Test: Add a preference, ask a related question, edit it, then forget it.
+Expected: Only preferences you save are kept, on this device. They are sent with regular chats, never temporary ones.
+
+Brand matching
+Where: OFJ Preview → Saved Foods → filter, and + → Manage Brands.
+Test: Save foods as LACTAID and lactaid, then filter by brand.
+Expected: Both appear as one brand. Similar names such as Kirkland and Kirkland Signature stay separate until you merge them.
