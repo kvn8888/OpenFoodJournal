@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || PREVIEW
 import SwiftUI
 import CloudKit
 
@@ -14,16 +14,28 @@ struct AssistantLivePanel: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var sample: Bool {
+    @State private var pairing = false
+    @State private var account: String?
+    @State private var domain: String?
+    @State private var checking = false
+
+    private var sampleImage: UIImage? {
+        #if DEBUG
         let env = ProcessInfo.processInfo.environment
-        return env["OFJ_SCREENSHOT_MODE"] == "1" && env["OFJ_LIVE_FIXTURE"] == "1"
+        if env["OFJ_SCREENSHOT_MODE"] == "1", env["OFJ_LIVE_FIXTURE"] == "1", env["OFJ_UI_TEST_MODE"] == "1" {
+            return AssistantComposerDemo.sampleImage(index: 0)
+        }
+        #endif
+        return nil
     }
+
+    private var sample: Bool { sampleImage != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: OFJSpace.s8) {
             ZStack {
-                if sample {
-                    Image(uiImage: AssistantComposerDemo.sampleImage(index: 0))
+                if let sampleImage {
+                    Image(uiImage: sampleImage)
                         .resizable().scaledToFill()
                 } else {
                     AssistantLivePreview(camera: camera)
@@ -41,6 +53,9 @@ struct AssistantLivePanel: View {
                 Text("GPT Live 1.2").font(.headline)
                 Text("OpenAI receives your voice. Camera starts off. Review before saving requests to chat and sharing replies with Live. Usage is billed.")
                     .font(.footnote).foregroundStyle(.secondary)
+                Button(domain ?? "Set up private relay", systemImage: "lock.shield") {
+                    pairing = true
+                }.font(.subheadline).disabled(account == nil)
                 HStack {
                     Button("Cancel", action: dismiss)
                     Spacer()
@@ -48,9 +63,13 @@ struct AssistantLivePanel: View {
                         if sample {
                             camera.video = true
                             camera.phase = .active
-                        } else { camera.start() }
+                        } else {
+                            checking = true
+                            Task { await checkPairing(start: true) }
+                        }
                     }
                         .buttonStyle(.glassProminent)
+                        .disabled(!sample && (checking || domain == nil))
                 }
             case .connecting, .ending:
                 HStack {
@@ -79,7 +98,7 @@ struct AssistantLivePanel: View {
                     }
                     if camera.video {
                         control("Add angle", "camera") {
-                            if sample, let data = AssistantPhotoHandoffEncoder.jpegData(for: AssistantComposerDemo.sampleImage(index: 0)) {
+                            if let sampleImage, let data = AssistantPhotoHandoffEncoder.jpegData(for: sampleImage) {
                                 camera.frames.append(ChatDraftAttachment(data: data, mimeType: "image/jpeg", filename: "sample.jpg"))
                             } else { camera.command("frame") }
                         }
@@ -112,8 +131,14 @@ struct AssistantLivePanel: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
         .animation(reduceMotion ? nil : .spring(duration: 0.32), value: camera.video)
         .onAppear { bridge = AssistantLiveTurn(service: service) }
+        .task { if !sample { await checkPairing(start: false) } }
+        .sheet(isPresented: $pairing) {
+            if let account {
+                AssistantLivePairingView(account: account, domain: $domain)
+            }
+        }
         .onDisappear { end() }
-        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in end() }
+        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in pairing = false; end() }
         .onChange(of: scene) { _, phase in if phase == .background { end() } }
         .onChange(of: camera.phase) { _, phase in
             if phase == .ending || phase == .ended { reviewing = false; bridge?.close() }
@@ -153,7 +178,29 @@ struct AssistantLivePanel: View {
             .buttonStyle(.glass).accessibilityLabel(label)
     }
 
+    private func checkPairing(start: Bool) async {
+        defer { checking = false }
+        guard let owner = try? await service.memoryStore?.owner(), !owner.isEmpty else {
+            camera.notice = "Live requires an available iCloud account."
+            return
+        }
+        guard !Task.isCancelled, camera.phase == .idle else { return }
+        let key = AssistantLiveRelay.account(owner)
+        let relay = AssistantLiveRelay.load(key)
+        if start {
+            guard account == key, let relay, domain == relay.endpoint.host, !service.hasActiveRun else {
+                end()
+                return
+            }
+            camera.start(relay)
+        } else {
+            account = key
+            domain = relay?.endpoint.host
+        }
+    }
+
     private func end() {
+        pairing = false
         bridge?.close()
         camera.end()
     }
@@ -175,6 +222,57 @@ struct AssistantLivePanel: View {
             } catch {
                 camera.reply("The request was not confirmed. Check chat before retrying.", id: id)
             }
+        }
+    }
+}
+private struct AssistantLivePairingView: View {
+    let account: String
+    @Binding var domain: String?
+    @State private var host = ""
+    @State private var token = ""
+    @State private var failed = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("relay.example.com", text: $host)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Pairing token", text: $token)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                } header: {
+                    Text("Private HTTPS relay")
+                } footer: {
+                    Text("Use a server you control. It receives connection details and chooses the media destination. Enter only its ofj_live_ token. Keep your OpenAI key on your server. Pairing stays on this device.")
+                }
+                if let domain {
+                    Button("Forget " + domain, role: .destructive) {
+                        if KeychainService.delete(for: account) {
+                            self.domain = nil
+                            dismiss()
+                        } else { failed = true }
+                    }
+                }
+                if failed { Text("Couldn’t update Keychain. Reopen Live before retrying.") }
+            }
+            .navigationTitle("Live relay")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let relay = AssistantLiveRelay(domain: host, token: token) else { return }
+                        if relay.save(account) {
+                            domain = relay.endpoint.host
+                            dismiss()
+                        } else { failed = true }
+                    }
+                    .disabled(AssistantLiveRelay(domain: host, token: token) == nil)
+                }
+            }
+            .onAppear { host = domain ?? "" }
+            .onDisappear { token = "" }
         }
     }
 }

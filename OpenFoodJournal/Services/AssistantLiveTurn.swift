@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || PREVIEW
 import Foundation
 
 /// One instance per peer connection. A Live event only requests review.

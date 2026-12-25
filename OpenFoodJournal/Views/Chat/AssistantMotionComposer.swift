@@ -649,7 +649,7 @@ private struct AssistantMotionAttachmentTile: View {
 struct AssistantAttachmentMenuOption: Identifiable, Equatable {
     enum Action: Equatable {
         case camera, library, pdf
-        #if DEBUG
+        #if DEBUG || PREVIEW
         case live
         #endif
     }
@@ -667,7 +667,7 @@ struct AssistantAttachmentMenuOption: Identifiable, Equatable {
         case .camera: "assistant.attach.camera"
         case .library: "assistant.attach.library"
         case .pdf: "assistant.attach.pdf"
-        #if DEBUG
+        #if DEBUG || PREVIEW
         case .live: "assistant.attach.live"
         #endif
         }

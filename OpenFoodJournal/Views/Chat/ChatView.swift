@@ -124,7 +124,7 @@ struct ChatView: View {
     @Environment(AssistantSavedPromptStore.self) private var savedPrompts
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var composerText = AssistantComposerTextController()
-    #if DEBUG
+    #if DEBUG || PREVIEW
     @State private var showingMemory = false
     @State private var showingLive = false
     #endif
@@ -244,7 +244,7 @@ struct ChatView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             setKeyboardVisible(false)
         }
-        #if DEBUG
+        #if DEBUG || PREVIEW
         .sheet(isPresented: $showingMemory) {
             if let memory = chatService.memory, composerCapabilities.persistentContext {
                 AssistantMemoryView(memory: memory, latest: messages.last { $0.role == .user }?.text ?? "")
@@ -316,13 +316,15 @@ struct ChatView: View {
                         .disabled(chatService.isStreaming || messages.isEmpty)
                     }
                 }
-                #if DEBUG
+                #if DEBUG || PREVIEW
                 if composerCapabilities.persistentContext && chatService.memory != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Memory", systemImage: "bookmark") { showingMemory = true }
                             .disabled(chatService.hasActiveRun || showingLive)
                     }
                 }
+                #endif
+                #if DEBUG
                 if composerCapabilities.persistentContext && AssistantComposerDemo.mode == .interactive && !isPlayingComposerDemo && messages.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
@@ -718,7 +720,7 @@ struct ChatView: View {
                     }
                 }
                 .onChange(of: currentThread?.id) { previous, _ in
-                    #if DEBUG
+                    #if DEBUG || PREVIEW
                     if previous != nil { showingLive = false }
                     #endif
                     guard composerCapabilities.persistentContext else { return }
@@ -1414,7 +1416,7 @@ struct ChatView: View {
     private var motionInputBar: some View {
         let scope = temporarySessionID
         return VStack(spacing: 6) {
-            #if DEBUG
+            #if DEBUG || PREVIEW
             if showingLive && composerCapabilities.persistentContext && isSelected {
                 AssistantLivePanel(service: chatService, thread: {
                     if let currentThread { return currentThread }
@@ -1568,7 +1570,7 @@ struct ChatView: View {
             cameraAvailable: composerCameraAvailable,
             isSample: AssistantComposerDemo.isActive && AssistantComposerDemo.mode != .menuReview
         )
-        #if DEBUG
+        #if DEBUG || PREVIEW
         if composerCapabilities.persistentContext && !AssistantComposerDemo.isActive {
             items.append(.init(action: .live, title: "Live camera", subtitle: "Talk and show food",
                                systemImage: "video", isEnabled: !showingLive && !chatService.hasActiveRun))
@@ -1668,7 +1670,7 @@ struct ChatView: View {
         let request = AttachmentRequest(sessionID: temporarySessionID)
         pickerRequest = request
         switch action {
-        #if DEBUG
+        #if DEBUG || PREVIEW
         case .live:
             pickerRequest = nil
             dismissComposerOverlay()

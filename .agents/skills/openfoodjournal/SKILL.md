@@ -749,3 +749,5 @@ See [`docs/cloud-release-workflow.md`](../../../docs/cloud-release-workflow.md) 
 
 ### Preview and Debug — reviewed Assistant preferences
 The Memory sheet requests a proposal only on user action. The active provider gets one selected user message and existing topic names, without tools. Saving is a separate explicit action. AssistantMemory stores short reviewed rules by CloudKit owner, provider and endpoint in protected local files excluded from backup, outside SwiftData, iCloud sync and Turso. Regular turns rank matching keywords alongside global preferences. Preferences never authorize writes or supply nutrient evidence. Temporary sessions bypass memory entirely. See docs/assistant-memory.md. Keep Release disabled pending privacy and account-change UAT.
+
+Debug and Preview Live use a single-owner HTTPS relay. Keep project credentials off the device. See docs/assistant-live-memory.md. Run node --test tools/live/*.test.mjs offline. Require explicit request review before routing selected stills to ChatService. Never send raw WebRTC frames to chat automatically. Do not use real credentials in CI.

@@ -1,8 +1,8 @@
-#if DEBUG
+#if DEBUG || PREVIEW
 import SwiftUI
 import WebKit
 
-/// Simulator experiment. Only bundled script runs in this view. The project key
+/// Only bundled script runs in this view. The project key
 /// stays on the trusted relay and the pairing token never enters web content.
 @MainActor
 @Observable
@@ -18,20 +18,18 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
     var frames: [ChatDraftAttachment] = []
     @ObservationIgnored private var seen = Set<String>()
     @ObservationIgnored private(set) weak var web: WKWebView?
-    @ObservationIgnored private var pairing = ""
+    @ObservationIgnored private var relay: AssistantLiveRelay?
+    @ObservationIgnored private var negotiation: Task<Void, Never>?
 
     func attach(_ view: WKWebView) {
         web = view
-        view.loadHTMLString(Self.page, baseURL: URL(string: "http://127.0.0.1"))
+        view.loadHTMLString(Self.page, baseURL: URL(string: "https://ofj-live.invalid"))
     }
 
-    func start() {
+    func start(_ relay: AssistantLiveRelay) {
         guard phase == .idle else { return }
-        guard let token = ProcessInfo.processInfo.environment["OFJ_LIVE_PAIRING"], token.count >= 32 else {
-            notice = "Connect the Debug Live relay first. No audio or video was sent."
-            return
-        }
-        pairing = token
+        self.relay = relay
+        notice = ""
         phase = .connecting
         command("start")
         Task {
@@ -56,7 +54,8 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
         guard phase != .ending, phase != .ended else { return }
         notice = message
         phase = .ending
-        pairing = ""
+        relay = nil
+        negotiation?.cancel()
         spoken = ""
         frames = []
         delegation = nil
@@ -71,23 +70,18 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
         }
     }
 
-    private func exchange(_ offer: String) async {
-        guard phase == .connecting, !pairing.isEmpty,
-              let url = URL(string: "http://127.0.0.1:37841/session") else { return }
-        var request = URLRequest(url: url, timeoutInterval: 22)
-        request.httpMethod = "POST"
-        request.setValue("Bearer " + pairing, forHTTPHeaderField: "Authorization")
-        pairing = ""
-        request.httpBody = Data(offer.utf8)
-        do {
-            let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
-            guard phase == .connecting else { return }
-            guard let http = response as? HTTPURLResponse, http.statusCode == 201 else {
-                end("Live session refused. Check pairing and GPT Live 1.2 access.")
-                return
-            }
-            command("answer", value: String(decoding: data, as: UTF8.self))
-        } catch { end("Couldn’t reach the Live relay.") }
+    private func exchange(_ offer: String) {
+        guard phase == .connecting, let relay else { return }
+        self.relay = nil
+        negotiation = Task {
+            do {
+                let answer = try await relay.exchange(offer)
+                guard phase == .connecting, !Task.isCancelled else { return }
+                command("answer", value: answer)
+            } catch let failure as AssistantLiveRelay.Failure {
+                end(failure.localizedDescription)
+            } catch { end("Couldn’t connect. Check your relay and network.") }
+        }
     }
 
     func reply(_ content: String, id: String) {
@@ -108,6 +102,10 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
 
     func receive(_ event: [String: Any], type: String) {
         if type == "session.closed" {
+            frames = []
+            spoken = ""
+            delegation = nil
+            negotiation?.cancel()
             command("release")
             phase = .ended
             return
@@ -115,7 +113,7 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
         guard phase == .connecting || phase == .active else { return }
         switch type {
         case "offer":
-            if let sdp = event["sdp"] as? String { Task { await exchange(sdp) } }
+            if let sdp = event["sdp"] as? String { exchange(sdp) }
         case "session.started": phase = .active
         case "video":
             guard let epoch = event["epoch"] as? Int, epoch > generation else { return }
@@ -174,10 +172,18 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler {
         pc = new RTCPeerConnection()
         pc.ontrack = e => { if (e.track.kind === 'audio') document.querySelector('audio').srcObject = new MediaStream([e.track]) }
         channel = pc.createDataChannel('oai-events')
-        channel.onmessage = e => post(JSON.parse(e.data))
+        channel.onmessage = e => {
+          const event = JSON.parse(e.data)
+          if (['session.started','session.closed','session.input_transcript.delta',
+               'session.delegation.created','error'].includes(event.type)) post(event)
+        }
+        pc.onconnectionstatechange = () => {
+          if (!stopped && ['failed','closed','disconnected'].includes(pc.connectionState)) post({type:'error'})
+        }
         channel.onclose = () => { if (!stopped) post({type:'error'}) }
         mic = (await navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0]
         if (stopped) return mic.stop()
+        mic.onended = () => { if (!stopped) post({type:'error'}) }
         pc.addTrack(mic)
         sender = pc.addTransceiver('video',{direction:'sendonly'}).sender
         const offer = await pc.createOffer()

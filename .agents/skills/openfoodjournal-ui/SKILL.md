@@ -588,3 +588,5 @@ The native Assistant text view applies focus when the request changes. Begin/end
 On the Instructions page, one switch enables independent Assistant instructions and Food icon style editors. Each has a matching read-only default disclosure and can start from its own default. Restore Default clears both after confirmation.
 
 Preview and Debug Assistant Memory lives in the persistent conversation toolbar. Use a native form for review, topic replacement, editing and swipe-to-forget. Leave temporary mode free of preference controls.
+
+Debug and Preview Live belongs in the regular Assistant plus menu. Keep voice preflight, private relay setup, separate camera and mic indicators and a reviewable photo handoff. Use assistant-live and assistant-camera-sample screenshot routes with synthetic imagery only.

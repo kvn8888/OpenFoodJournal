@@ -1,0 +1,14 @@
+# One dedicated domain per private relay. No access logging.
+{$OFJ_LIVE_DOMAIN} {
+    @offer {
+        method POST
+        path /session
+    }
+    handle @offer {
+        request_body {
+            max_size 64KiB
+        }
+        reverse_proxy 127.0.0.1:37841
+    }
+    respond 404
+}
