@@ -238,9 +238,11 @@ struct LogFoodSheet: View {
     private static let expandedArtSize = LogFoodArtworkLayout.expandedSide
 
     /// Logging closes with the grabber. Editing keeps its X, which cancels and
-    /// anchors the discard question, and iPad keeps it because a form sheet
-    /// there has no reliable grabber.
-    private var showsCloseButton: Bool { isEditing || horizontalSizeClass == .regular }
+    /// anchors the discard question. iPad keeps it for pointer and keyboard
+    /// use; check the device, because a form sheet there reports compact width.
+    private var showsCloseButton: Bool {
+        isEditing || horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+    }
 
     // MARK: - Header and Scroll
 
