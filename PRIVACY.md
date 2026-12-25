@@ -122,3 +122,13 @@ We may update this policy when the App's data practices change. Updates are post
 The source code is available at [github.com/kvn8888/OpenFoodJournal](https://github.com/kvn8888/OpenFoodJournal).
 
 For privacy questions, requests, or concerns, open an issue at [github.com/kvn8888/OpenFoodJournal/issues](https://github.com/kvn8888/OpenFoodJournal/issues).
+
+### Reviewed Assistant memory in Preview
+
+Saving a preference is optional. Regular Assistant requests send matching rules to the selected provider. Suggestion requests share your last message and saved topic names only after confirmation. No conversation is automatically copied into memory. Rules are local to this installation, iCloud account, provider and endpoint. They are excluded from device backups, app exports, CloudKit sync and the Turso mirror. Temporary chats bypass memory. To forget a rule, open Memory in a regular chat and swipe the rule. This does not erase previous messages, responses or data already supplied to a provider.
+
+### Optional Live sessions in Preview
+
+Live uses the OpenAI key you saved in the App to start a paid OpenAI voice call. The key goes from your device to OpenAI and nowhere else.
+
+OpenAI receives live audio and, when enabled, video. Turning off video stops new capture but earlier frames can remain in session context. The App asks OpenAI not to store the session. Provider retention policies still apply. Only reviewed requests and selected photos submitted to Assistant enter the normal chat and sync flow. Your configured Assistant provider receives that context and the resulting answer can go back to OpenAI for speech.

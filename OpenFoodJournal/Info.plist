@@ -25,7 +25,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>OpenFoodJournal uses the camera to scan food items and nutrition labels.</string>
+	<string>$(INFOPLIST_KEY_NSCameraUsageDescription)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>$(INFOPLIST_KEY_NSMicrophoneUsageDescription)</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>OpenFoodJournal reads your active energy data to help track your daily calorie balance.</string>
 	<key>NSHealthUpdateUsageDescription</key>

@@ -12,6 +12,7 @@ import SwiftData
 struct AssistantThreadColumn: View {
     @Binding var activeThread: ChatThread?
     let currentThreadID: UUID?
+    var onMemory: (() -> Void)? = nil
     let onNewThread: () -> Void
 
     @Environment(ChatService.self) private var chatService
@@ -58,6 +59,10 @@ struct AssistantThreadColumn: View {
             .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: OFJRadius.control))
             .padding(.horizontal, OFJSpace.s16)
             .padding(.vertical, OFJSpace.s8)
+
+            if let onMemory, filter.isEmpty {
+                AssistantMemoryRow(action: onMemory).padding(.horizontal, OFJSpace.s8)
+            }
 
             if visibleThreads.isEmpty {
                 ContentUnavailableView {

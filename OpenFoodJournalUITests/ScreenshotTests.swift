@@ -15,7 +15,7 @@ final class ScreenshotTests: XCTestCase {
             .union(hubScreens).union(whatsNewScreens)
         let iconScreens: Set<String> = ["food-icon-default", "food-icon-editor"]
         let containerForms: Set<String> = ["container-list", "container-list-accent", "container-start", "container-weigh"]
-        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
+        let supported = galleryScreens.union(iconScreens).union(Self.logFoodArtworkScreens).union(containerForms).union(Self.journalInteractionScreens).union(Self.logFoodInteractionScreens).union(Self.editRowScreens).union(["assistant-camera-sample", "assistant-live", "assistant-memory", "log-food-expanded-editor", "scan-add-angle", "container-picker", "assistant-column", "assistant-serving-error",
                                             "assistant-temporary-inline", "assistant-temporary-inline-reply", "settings-about", "shelf-expiry", "shelf-expiry-archive"])
         let selection = environment["OFJ_SCREENSHOT_SCREENS"] ?? "all"
         let screens = selection == "all" ? galleryScreens : Set(selection.split(separator: ",").map(String.init))
@@ -31,6 +31,9 @@ final class ScreenshotTests: XCTestCase {
         if screens.contains("settings-onboarding-gradient") || screens.contains("settings-onboarding-weight-loss") || screens.contains("settings-food-icons") {
             app.launchEnvironment["OFJ_FIXTURE_ONBOARDING_OPTIONS"] = "1"
         }
+        let cameraSample = screens.contains("assistant-camera-sample")
+        if cameraSample || screens.contains("assistant-live") { app.launchEnvironment["OFJ_LIVE_FIXTURE"] = "1" }
+        if screens.contains("assistant-memory") { app.launchEnvironment["OFJ_MEMORY_FIXTURE"] = "1" }
         app.launchEnvironment["OFJ_UI_TEST_MODE"] = "1"
         app.launchEnvironment["OFJ_SCREENSHOT_MODE"] = "1"
         if environment["OFJ_SCREENSHOT_RECORD_VIDEO"] == "1" {
@@ -271,6 +274,72 @@ final class ScreenshotTests: XCTestCase {
             tab("History")
             XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))
             capture("history")
+        }
+        if screens.contains("assistant-memory") {
+            tab("Assistant")
+            // Wide iPad windows show the chat list without a button.
+            let history = app.buttons["assistant.sidebar.open"].firstMatch
+            if history.waitForExistence(timeout: 5) { history.tap() }
+            let memory = app.buttons["assistant.memory"].firstMatch
+            XCTAssertTrue(memory.waitForExistence(timeout: 10))
+            memory.tap()
+            let add = app.buttons["memory.add"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 8))
+            add.tap()
+            let topic = app.descendants(matching: .any)["memory.topic"].firstMatch
+            XCTAssertTrue(topic.waitForExistence(timeout: 8))
+            topic.tap()
+            topic.typeText("Recipe style")
+            let preference = app.descendants(matching: .any)["memory.preference"].firstMatch
+            preference.tap()
+            preference.typeText("Put substitutions first")
+            app.buttons["Save"].firstMatch.tap()
+            let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recipe style")).firstMatch
+            XCTAssertTrue(saved.waitForExistence(timeout: 8))
+            capture("assistant-memory")
+            app.buttons["Done"].firstMatch.tap()
+            memory.tap()
+            XCTAssertTrue(saved.waitForExistence(timeout: 8))
+            saved.swipeLeft()
+            app.buttons["Forget"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Nothing Remembered Yet"].waitForExistence(timeout: 5))
+            app.buttons["Done"].firstMatch.tap()
+        }
+        if cameraSample || screens.contains("assistant-live") {
+            tab("Assistant")
+            let add = app.buttons["assistant.attach"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 8))
+            add.tap()
+            let live = app.buttons["assistant.attach.live"].firstMatch
+            XCTAssertTrue(live.waitForExistence(timeout: 8))
+            live.tap()
+            let start = app.buttons["Start voice"].firstMatch
+            XCTAssertTrue(start.waitForExistence(timeout: 8))
+            if screens.contains("assistant-live") { capture("assistant-live") }
+            if cameraSample {
+                start.tap()
+                let share = app.buttons["Share camera"].firstMatch
+                XCTAssertTrue(share.waitForExistence(timeout: 8))
+                share.tap()
+                let photo = app.buttons["Add photo"].firstMatch
+                XCTAssertTrue(photo.waitForExistence(timeout: 8))
+                photo.tap()
+                XCTAssertTrue(app.buttons["Review 1 photo"].waitForExistence(timeout: 8))
+                XCTAssertTrue(app.buttons["assistant.live.review"].waitForExistence(timeout: 5))
+                capture("assistant-camera-sample")
+                app.buttons["assistant.live.review"].firstMatch.tap()
+                let send = app.buttons["Send"].firstMatch
+                XCTAssertTrue(send.waitForExistence(timeout: 5))
+                XCTAssertTrue(send.isEnabled)
+                send.tap()
+                XCTAssertTrue(app.buttons["Review 1 photo"].waitForNonExistence(timeout: 5))
+                app.buttons["Mute"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["Unmute"].waitForExistence(timeout: 5))
+                app.buttons["Stop video"].firstMatch.tap()
+                XCTAssertTrue(share.waitForExistence(timeout: 5))
+                app.buttons["End"].firstMatch.tap()
+                XCTAssertTrue(share.waitForNonExistence(timeout: 5))
+            } else { app.buttons["Close"].firstMatch.tap() }
         }
         if screens.contains("assistant") || screens.contains("assistant-column") {
             tab("Assistant")

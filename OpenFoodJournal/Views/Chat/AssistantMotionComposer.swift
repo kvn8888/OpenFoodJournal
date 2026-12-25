@@ -647,7 +647,12 @@ private struct AssistantMotionAttachmentTile: View {
 // MARK: - `+` → attachment panel surface
 
 struct AssistantAttachmentMenuOption: Identifiable, Equatable {
-    enum Action: Equatable { case camera, library, pdf }
+    enum Action: Equatable {
+        case camera, library, pdf
+        #if DEBUG || PREVIEW
+        case live
+        #endif
+    }
 
     let action: Action
     let title: String
@@ -662,6 +667,9 @@ struct AssistantAttachmentMenuOption: Identifiable, Equatable {
         case .camera: "assistant.attach.camera"
         case .library: "assistant.attach.library"
         case .pdf: "assistant.attach.pdf"
+        #if DEBUG || PREVIEW
+        case .live: "assistant.attach.live"
+        #endif
         }
     }
 
