@@ -243,6 +243,9 @@ private struct JournalPadHeader: View {
             WeeklyCalendarStrip(selectedDate: $selectedDate, calorieProgressByDate: progressByDate)
                 .frame(maxWidth: stacked ? .infinity : 460)
                 .fixedSize(horizontal: false, vertical: true)
+                // The date sits inside a fixed ring; larger text would replace it
+                // with an ellipsis. VoiceOver still reads the full date.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
 }
