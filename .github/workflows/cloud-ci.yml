@@ -31,6 +31,9 @@ jobs:
             .github/scripts
             ci/cloudkit
             OpenFoodJournal
+            tools/live
+      - name: Test Live camera controls offline
+        run: node --test tools/live/*.test.mjs
       - name: Verify CloudKit schema contract
         run: |
           python3 ci/cloudkit/schema_gate.py check --base HEAD^1

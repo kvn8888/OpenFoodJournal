@@ -4,6 +4,8 @@ On 2026-07-31, running a SwiftUI preview on the connected iPhone replaced the Te
 
 ## Verify on Cloud CI
 
+On pull requests the Linux input check runs `node --test tools/live/*.test.mjs` before evaluating changed paths. A camera test change alone exercises the bundled script with simulated media without asking for an app build. This check cannot verify WebKit or device permissions.
+
 Do not run local `xcodebuild` for the shipping iOS app or use the physical iPhone for local development previews or app runs. Local verification previously interfered with signing artifacts in shared DerivedData. The availability of local simulator destinations can also change; never allow a development run to fall back to hardware. Authorized device UAT uses the separately installed OFJ Preview TestFlight app, not a local build.
 
 [Cloud CI](../../../../.github/workflows/cloud-ci.yml) compiles all app and test targets on the hosted `xcode-27` runner, using job-local DerivedData, then executes the non-UI unit tests on a hosted simulator. Pull requests to `testflight` and `app-store` run it automatically. For an explicitly authorized manual verification run:
