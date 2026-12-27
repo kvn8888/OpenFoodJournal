@@ -276,6 +276,94 @@ struct ChatToolTests {
         #expect(harness.health.deletedEntryIDs == [doomed.id])
     }
 
+    @Test(arguments: ["update_entry", "delete_entry"])
+    func failedJournalWriteDoesNotLeakIntoLedgerSave(_ tool: String) async throws {
+        let harness = try ChatTestHarness()
+        let entry = Self.entry(name: "Toast", calories: 100)
+        let id = entry.id
+        try #require(harness.nutritionStore.log(entry, to: .now))
+        let logID = try #require(entry.dailyLog?.id)
+        let originalHash = entry.healthKitWriteHash
+        entry.healthKitSyncStatus = .failed
+        entry.healthKitLastError = "Previous export failed"
+        entry.healthKitLastWriteHash = originalHash
+        try harness.context.save()
+        harness.health.isNutritionSyncEnabled = true
+        var attempts = 0
+        harness.nutritionStore.saveHandler = { _ in
+            attempts += 1
+            throw CocoaError(.fileWriteUnknown)
+        }
+
+        var args: [String: JSONValue] = ["entry_id": .string(id.uuidString)]
+        if tool == "update_entry" {
+            args["name"] = .string("Butter")
+            args["calories"] = .number(180)
+        }
+        let record = try #require(await harness.runTool(tool, args: .object(args)))
+        let result = try #require(Self.result(record))
+        #expect(attempts == 1)
+        #expect(record.status == .failed)
+        #expect(result["error"]?.stringValue != nil)
+        #expect(result["status"] == nil)
+
+        // Inspect the terminal record before another explicit save can mask a missing write.
+        let ledgerReader = ModelContext(harness.container)
+        let before = try ledgerReader.fetch(FetchDescriptor<ChatWriteExecutionRecord>())
+        try #require(before.count == 1)
+        #expect(before.first?.approvalState == "approved")
+        #expect(before.first?.status == .failed)
+        let payload = try #require(before.first?.resultJSON)
+        #expect(JSONValue.parse(payload)?.objectValue?["error"]?.stringValue == result["error"]?.stringValue)
+
+        // Exercise one more shared-context save before reading from a fresh context.
+        try harness.context.save()
+        let reader = ModelContext(harness.container)
+        let writes = try reader.fetch(FetchDescriptor<ChatWriteExecutionRecord>())
+        try #require(writes.count == 1)
+        #expect(writes.first?.status == .failed)
+        let entries = try reader.fetch(FetchDescriptor<NutritionEntry>())
+        try #require(entries.count == 1)
+        let persisted = try #require(entries.first)
+        #expect(persisted.id == id)
+        #expect(persisted.name == "Toast")
+        #expect(persisted.calories == 100)
+        #expect(persisted.healthKitSyncStatus == .failed)
+        #expect(persisted.healthKitLastError == "Previous export failed")
+        #expect(persisted.healthKitLastWriteHash == originalHash)
+        #expect(persisted.healthKitWriteHash == originalHash)
+        #expect(persisted.dailyLog?.id == logID)
+        #expect(persisted.dailyLog?.safeEntries.map(\.id) == [id])
+        await Self.yieldForScheduledMutations()
+        #expect(harness.health.syncedEntryIDs.isEmpty)
+        #expect(harness.health.deletedEntryIDs.isEmpty)
+    }
+
+    @Test func pendingJournalEditsAreNotRolledBackByAssistant() async throws {
+        let harness = try ChatTestHarness()
+        let entry = Self.entry(name: "Toast", calories: 100)
+        try #require(harness.nutritionStore.log(entry, to: .now))
+        harness.service.writeLedgerSaveHandler = { context in
+            try context.save()
+            let writes = try context.fetch(FetchDescriptor<ChatWriteExecutionRecord>())
+            if writes.first?.status == .executing {
+                entry.name = "Pending edit"
+            }
+        }
+        var attempts = 0
+        harness.nutritionStore.saveHandler = { _ in
+            attempts += 1
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let record = try #require(await harness.runTool("update_entry", args: .object([
+            "entry_id": .string(entry.id.uuidString), "calories": .number(180)
+        ])))
+        #expect(record.status == .failed)
+        #expect(attempts == 0)
+        #expect(entry.name == "Pending edit")
+        #expect(entry.calories == 100)
+    }
+
     @Test func assistantJournalWriteDoesNotExportWhenAppleHealthIsDisabled() async throws {
         let harness = try ChatTestHarness(healthSyncEnabled: false)
         _ = try #require(await harness.runTool("log_entry", args: .object([

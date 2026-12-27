@@ -318,12 +318,13 @@ final class NutritionStore {
         _ = save(mirrorReason: "saved_food_deleted")
     }
 
-    func delete(_ entry: NutritionEntry) {
+    @discardableResult
+    func delete(_ entry: NutritionEntry) -> Bool {
         let entryID = entry.id
         modelContext.delete(entry)
-        if save() {
-            scheduleHealthDelete(forEntryID: entryID)
-        }
+        guard save() else { return false }
+        scheduleHealthDelete(forEntryID: entryID)
+        return true
     }
 
     func delete(_ log: DailyLog) {
