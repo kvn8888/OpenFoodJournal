@@ -98,6 +98,8 @@ See [references/models.md](references/models.md) for full property lists.
 
 See [references/services.md](references/services.md) for full API contracts.
 
+Assistant `update_entry` and `delete_entry` require a clean shared context after approval. Keep the check, mutation, save and failure rollback synchronous. Otherwise the next execution record save could persist a failed journal change.
+
 ### Azure configuration and API protocol (2026-10-09)
 
 - Azure Assistant Fast/Smart slots accept runtime-editable base model slugs plus

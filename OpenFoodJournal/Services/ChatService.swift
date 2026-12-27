@@ -4167,9 +4167,19 @@ final class ChatService {
         ]))
     }
 
+    // The approval ledger was just saved. Require a clean shared context so a
+    // synchronous rollback cannot discard another pending edit. Roll back before
+    // the next ledger save can commit a failed journal mutation.
+    private var canChangeJournalEntry: Bool {
+        modelContext === nutritionStore.modelContext && !modelContext.hasChanges
+    }
+
     private func updateEntry(_ args: JSONValue) -> ToolOutcome {
         guard let entry = nutritionEntry(fromIDArg: args["entry_id"]) else {
             return ToolOutcome(result: .object(["error": .string("Entry not found")]), status: .failed)
+        }
+        guard canChangeJournalEntry else {
+            return Self.persistenceFailure("The journal is busy. Check the entry before trying again.")
         }
         if let name = args["name"]?.stringValue { entry.name = name }
         if let calories = args["calories"]?.doubleValue { entry.calories = calories }
@@ -4179,7 +4189,10 @@ final class ChatService {
         if let brand = args["brand"]?.stringValue { entry.brand = brand }
         if let mealRaw = args["meal"]?.stringValue, let meal = MealType(rawValue: mealRaw) { entry.mealType = meal }
         Self.applyMicronutrientChanges(args, to: &entry.micronutrients)
-        nutritionStore.saveEntry(entry)
+        guard nutritionStore.saveEntry(entry) else {
+            modelContext.rollback()
+            return Self.persistenceFailure("The journal entry could not be updated.")
+        }
 
         return ToolOutcome(result: .object([
             "status": .string("updated"),
@@ -4192,8 +4205,14 @@ final class ChatService {
         guard let entry = nutritionEntry(fromIDArg: args["entry_id"]) else {
             return ToolOutcome(result: .object(["error": .string("Entry not found")]), status: .failed)
         }
+        guard canChangeJournalEntry else {
+            return Self.persistenceFailure("The journal is busy. Check the entry before trying again.")
+        }
         let name = entry.name
-        nutritionStore.delete(entry)
+        guard nutritionStore.delete(entry) else {
+            modelContext.rollback()
+            return Self.persistenceFailure("The journal entry could not be deleted.")
+        }
         return ToolOutcome(result: .object([
             "status": .string("deleted"),
             "name": .string(name),
