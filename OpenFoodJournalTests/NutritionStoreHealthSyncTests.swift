@@ -14,13 +14,16 @@ struct NutritionStoreHealthSyncTests {
             SavedFood.self,
             configurations: configuration
         )
-        let health = TestChatHealth()
-        health.isNutritionSyncEnabled = true
-        let store = NutritionStore(
-            modelContext: container.mainContext,
-            healthSyncer: health,
-            isHealthSyncEnabled: { health.isNutritionSyncEnabled }
-        )
+        // One spy per operation. A delayed duplicate cannot stand in for the next sync.
+        @MainActor func makeStore() -> (NutritionStore, TestChatHealth) {
+            let spy = TestChatHealth()
+            spy.isNutritionSyncEnabled = true
+            return (NutritionStore(
+                modelContext: container.mainContext,
+                healthSyncer: spy,
+                isHealthSyncEnabled: { spy.isNutritionSyncEnabled }
+            ), spy)
+        }
         let entry = NutritionEntry(
             name: "Centralized Mutation",
             calories: 200,
@@ -29,23 +32,33 @@ struct NutritionStoreHealthSyncTests {
             fat: 8
         )
 
-        store.log(entry, to: Date(timeIntervalSince1970: 1_721_433_600))
-        await waitUntil { health.syncedEntryIDs == [entry.id] }
+        let entryID = entry.id
+        let (createStore, createSpy) = makeStore()
+        try #require(createStore.log(entry, to: Date(timeIntervalSince1970: 1_721_433_600)))
+        try await waitForMutation(createSpy)
+        try #require(createSpy.syncedEntryIDs == [entryID], "Create")
+        try #require(createSpy.deletedEntryIDs.isEmpty, "Create")
 
-        health.resetNutritionMutations()
+        let (editStore, editSpy) = makeStore()
         entry.calories = 250
-        store.saveEntry(entry)
-        await waitUntil { health.syncedEntryIDs == [entry.id] }
+        try #require(editStore.saveEntry(entry))
+        try await waitForMutation(editSpy)
+        try #require(editSpy.syncedEntryIDs == [entryID], "Edit")
+        try #require(editSpy.deletedEntryIDs.isEmpty, "Edit")
 
-        health.resetNutritionMutations()
-        store.moveEntry(entry, to: Date(timeIntervalSince1970: 1_721_520_000))
-        await waitUntil { health.syncedEntryIDs == [entry.id] }
+        let (moveStore, moveSpy) = makeStore()
+        moveStore.moveEntry(entry, to: Date(timeIntervalSince1970: 1_721_520_000))
+        try await waitForMutation(moveSpy)
+        try #require(moveSpy.syncedEntryIDs == [entryID], "Move")
+        try #require(moveSpy.deletedEntryIDs.isEmpty, "Move")
 
-        health.resetNutritionMutations()
-        store.delete(entry)
-        await waitUntil { health.deletedEntryIDs == [entry.id] }
+        let (deleteStore, deleteSpy) = makeStore()
+        deleteStore.delete(entry)
+        try await waitForMutation(deleteSpy)
+        try #require(deleteSpy.deletedEntryIDs == [entryID], "Delete")
+        try #require(deleteSpy.syncedEntryIDs.isEmpty, "Delete")
 
-        #expect(store.fetchAllEntries().isEmpty)
+        #expect(deleteStore.fetchAllEntries().isEmpty)
     }
 
     @Test
@@ -106,10 +119,12 @@ struct NutritionStoreHealthSyncTests {
         #expect(store.entriesNeedingHealthSync().isEmpty)
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 {
-            if condition() { return }
-            await Task.yield()
+    // Wait for either callback. Each caller checks both arrays before resetting the spy.
+    private func waitForMutation(_ health: TestChatHealth) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while health.syncedEntryIDs.isEmpty && health.deletedEntryIDs.isEmpty {
+            if ContinuousClock.now >= deadline { break }
+            try await Task.sleep(for: .milliseconds(5))
         }
     }
 
