@@ -192,6 +192,11 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler, WKUIDelegate 
     const post = data => webkit.messageHandlers.live.postMessage(data)
     const preview = document.querySelector('video')
     let pc, channel, mic, camera, sender, stopped = false, epoch = 0, switching = false, lost
+    function stopCamera() {
+      camera?.stop()
+      camera = null
+      preview.srcObject = null
+    }
     function reportVideo() {
       post({type:'video',on:!!camera,epoch:++epoch})
       channel.send(JSON.stringify({
@@ -204,7 +209,7 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler, WKUIDelegate 
       if (action === 'stop' || action === 'release') {
         stopped = true
         mic?.stop()
-        camera?.stop()
+        stopCamera()
         clearTimeout(lost)
         if (action === 'stop' && channel?.readyState === 'open') channel.send(JSON.stringify({type:'session.close'}))
         else {
@@ -250,35 +255,38 @@ final class AssistantLiveCamera: NSObject, WKScriptMessageHandler, WKUIDelegate 
       if (action === 'mic') { mic.enabled = !mic.enabled; post({type:'mic',muted:!mic.enabled}) }
       if (action === 'video' && !switching) {
         switching = true
-        if (camera) {
-          camera.stop()
-          camera = null
-          preview.srcObject = null
-          await sender.replaceTrack(null)
-        } else {
-          let stream
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})
-          } catch {
-            // Voice keeps going without the camera.
-            switching = false
+        const turningOff = !!camera
+        try {
+          if (turningOff) {
+            stopCamera()
+            await sender.replaceTrack(null)
+          } else {
+            const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})
+            const next = stream.getVideoTracks()[0]
+            if (stopped) return next.stop()
+            // End must be able to stop capture even while attachment is pending.
+            camera = next
+            await sender.replaceTrack(next)
+            if (stopped) return
+            if (next.readyState === 'ended') throw new Error('Camera ended during attachment')
+            next.onended = () => {
+              if (camera === next && !stopped) {
+                stopCamera()
+                reportVideo()
+              }
+            }
+            preview.srcObject = stream
+          }
+        } catch {
+          // Even if detach fails, local capture stopped. Report voice only below.
+          if (!turningOff) {
+            stopCamera()
             if (!stopped) post({type:'camera.unavailable'})
             return
           }
-          const next = stream.getVideoTracks()[0]
-          if (stopped || camera) return next.stop()
-          camera = next
-          next.onended = () => {
-            if (camera === next && !stopped) {
-              camera = null
-              preview.srcObject = null
-              reportVideo()
-            }
-          }
-          preview.srcObject = stream
-          await sender.replaceTrack(camera)
+        } finally {
+          switching = false
         }
-        switching = false
         if (!stopped) reportVideo()
       }
       if (action === 'frame' && !switching && camera && preview.readyState >= 2 && preview.videoWidth) {
